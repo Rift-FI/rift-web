@@ -115,7 +115,7 @@ const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map((x: any) => (typ
 export async function approveDevice(id: string) {
   const { data: ch } = await riftRequest<any>("POST", `/v1/devices/${encodeURIComponent(id)}/approve/challenge`, {});
   const c = unwrap(ch);
-  const authProof = await signTicket({ hashToSign: c.hashToSign, allowCredentials: ids(c.allowCredentials) });
+  const authProof = await signTicket({ hashToSign: c.hashToSign, allowCredentials: ids(c.allowCredentials), ...(c.rpId ? { rpId: c.rpId } : {}) });
   const { data } = await riftRequest<any>("POST", `/v1/devices/${encodeURIComponent(id)}/approve`, { challengeId: c.challengeId, authProof });
   return unwrap(data) as { status: DeviceStatus };
 }

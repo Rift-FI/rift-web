@@ -164,6 +164,7 @@ export function useWalletConnectApprove() {
         authProof = await signTicket({
           hashToSign: preview.hash_to_sign,
           allowCredentials: preview.allowCredentials ?? [],
+          ...(preview.rpId ? { rpId: preview.rpId } : {}),
         });
       } catch (e: any) {
         return {

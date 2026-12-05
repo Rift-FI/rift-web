@@ -206,6 +206,8 @@ export async function previewRequest(
   hash_to_sign?: string;
   ticketId?: string;
   allowCredentials?: string[];
+  /** The domain these credentials are registered under, from the server. */
+  rpId?: string;
   requires_auth_proof: boolean;
   peerName?: string;
   smart_account_address?: string;
@@ -240,6 +242,7 @@ export async function previewRequest(
         hash_to_sign: ticket?.hashToSign ?? hash,
         ticketId: ticket?.ticketId,
         allowCredentials: ticket?.allowCredentials ?? [],
+        ...(ticket?.rpId ? { rpId: ticket.rpId } : {}),
         peerName: d.peerName,
         smart_account_address: d.smart_account_address,
         chain_id: d.chain_id ?? d.chainId,

@@ -22,6 +22,8 @@ import { ApiResponseError } from "./apiError";
 import {
   friendlyPasskeyError,
   friendlyWebAuthnError,
+  crossDomainPasskeyProblem,
+  rpIdFitsHost,
   normaliseSubmit,
   normaliseTicket,
   passkeyErrorCode,
@@ -131,7 +133,7 @@ async function postJson<T>(path: string, body: unknown, bearerToken?: string | n
  * "Confirm with your passkey…" while the OS sheet is up.
  */
 export async function signTicket(
-  ticket: Pick<NormalisedTicket, "hashToSign" | "allowCredentials">,
+  ticket: Pick<NormalisedTicket, "hashToSign" | "allowCredentials" | "rpId">,
   hooks: {
     onPromptStart?: (hashToSign: string) => void;
     onPromptDone?: () => void;
@@ -139,10 +141,18 @@ export async function signTicket(
   } = {}
 ): Promise<AuthProof> {
   const { passkeyRpId } = nonCustodialConfig();
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  // Say so before prompting, rather than letting the browser report a
+  // cross-domain credential as "no passkey found".
+  const wrongDomain = crossDomainPasskeyProblem(host, ticket.rpId);
+  if (wrongDomain) throw new Error(wrongDomain);
+  // Prefer where the server says the credential lives, as registration
+  // already does (passkeyWallet), but never past what this origin allows.
+  const rpId = ticket.rpId && rpIdFitsHost(host, ticket.rpId) ? ticket.rpId : passkeyRpId;
   hooks.onPromptStart?.(ticket.hashToSign);
   try {
     return await signWithPasskey({
-      rpId: passkeyRpId,
+      rpId,
       userOpHashHex: ticket.hashToSign,
       credIds: ticket.allowCredentials.length ? ticket.allowCredentials : hooks.credIds,
     });
@@ -153,9 +163,14 @@ export async function signTicket(
   }
 }
 
-/** Sign an arbitrary 32-byte hash with the user's passkey. */
-export async function signHash(hashToSign: string, credIds?: string[]): Promise<AuthProof> {
-  return signTicket({ hashToSign, allowCredentials: credIds ?? [] });
+/**
+ * Sign an arbitrary 32-byte hash with the user's passkey. `rpId` when the
+ * caller knows it; several challenge issuers (step-up, approvals,
+ * WalletConnect, statements) send only a hash, and those fall back to the
+ * host's own RP id.
+ */
+export async function signHash(hashToSign: string, credIds?: string[], rpId?: string): Promise<AuthProof> {
+  return signTicket({ hashToSign, allowCredentials: credIds ?? [], ...(rpId ? { rpId } : {}) });
 }
 
 export function requireTicket(raw: unknown, what: string): NormalisedTicket {

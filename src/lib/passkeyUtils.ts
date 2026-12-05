@@ -88,6 +88,13 @@ export interface NormalisedTicket {
   hashToSign: string;
   chainId?: number;
   allowCredentials: string[];
+  /**
+   * The RP id the allowed credentials are registered under, as the server
+   * computed it. Used to pick the right RP where the host permits it, and to
+   * explain the one case a browser can never satisfy (see
+   * crossDomainPasskeyProblem).
+   */
+  rpId?: string;
   expiresAt?: string | number;
   summary?: unknown;
 }
@@ -115,9 +122,14 @@ export function normaliseTicket(raw: unknown): NormalisedTicket | null {
   if (!ticketId || !hashToSign) return null;
   const chainRaw = src.chainId ?? src.chain_id;
   const allow = Array.isArray(src.allowCredentials) ? src.allowCredentials : [];
+  // allowCredentialEntries is the richer shape ({ id, rpId } per credential);
+  // either answers the only question we have, which is "one RP id please".
+  const entries = Array.isArray(src.allowCredentialEntries) ? src.allowCredentialEntries : [];
+  const rpId = firstString(src.rpId, src.rp_id, asBag(entries[0]).rpId);
   return {
     ticketId,
     hashToSign,
+    ...(rpId ? { rpId } : {}),
     ...(typeof chainRaw === "number" ? { chainId: chainRaw } : {}),
     allowCredentials: allow
       .map((c) => (typeof c === "string" ? c : firstString(asBag(c).id, asBag(c).cred_id_b64)))
@@ -262,6 +274,34 @@ export function resolveRpId(hostname: string, configured?: string): string {
   if (cfg && (host === cfg || host.endsWith("." + cfg))) return cfg;
   if (host === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return host;
   return cfg ? host : host.split(".").slice(-2).join(".");
+}
+
+/**
+ * The wallet host that CAN assert a credential registered under `rpId`.
+ *
+ * Rift serves the same bundle on wallet.riftfi.com and wallet.riftfi.xyz,
+ * and a credential belongs to whichever of those domains created it.
+ */
+export function walletHostFor(rpId: string): string {
+  const id = (rpId || "").toLowerCase().trim();
+  return id.includes(".") && id.split(".").length > 2 ? id : `wallet.${id}`;
+}
+
+/**
+ * Why this signature cannot happen here, or null when it can.
+ *
+ * A browser may only assert for an RP id that is a registrable suffix of its
+ * own origin, so unlike the mobile app there is nothing to retry and no other
+ * RP to fall back to: a passkey made on riftfi.xyz is unreachable from
+ * wallet.riftfi.com, permanently. The server tells us which domain the
+ * credential lives on (PreviewResponse.rpId), so the mismatch is knowable
+ * BEFORE we put up a prompt that can only fail. Without this the browser
+ * reports it as "no passkey found", which sends people off to create a second
+ * passkey they do not need and cannot approve.
+ */
+export function crossDomainPasskeyProblem(hostname: string, ticketRpId?: string): string | null {
+  if (!ticketRpId || rpIdFitsHost(hostname, ticketRpId)) return null;
+  return `Your passkey was created on ${ticketRpId}, so it can only approve this from ${walletHostFor(ticketRpId)}. Open ${walletHostFor(ticketRpId)} and try again.`;
 }
 
 export function rpIdFitsHost(hostname: string, rpId: string): boolean {

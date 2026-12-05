@@ -12,6 +12,7 @@ import {
   type WalletStatus,
 } from "@/lib/passkeyUtils";
 import { shortenString } from "@/lib/utils";
+import { cannotCreatePasskey, clearPasskeyBlocked, markPasskeyBlocked } from "@/lib/passkeyBlocked";
 import { WALLET_STATUS_KEY } from "@/hooks/wallet/use-wallet-status";
 import { ConfirmPasskeyPrompt, useGestureConfirm } from "./confirm-passkey";
 
@@ -46,6 +47,7 @@ export default function PasskeySetup(props: {
   const gesture = useGestureConfirm();
 
   const finish = async () => {
+    clearPasskeyBlocked(); // a passkey exists now
     await queryClient.invalidateQueries({ queryKey: WALLET_STATUS_KEY });
     onDone();
   };
@@ -73,6 +75,9 @@ export default function PasskeySetup(props: {
         setPhase({ kind: "done", walletAddress: res.status === "active" ? res.walletAddress : "", migrated: false });
       }
     } catch (e: any) {
+      // Record a failure that retrying cannot fix, so the gate can offer a
+      // way out instead of asking again forever.
+      if (cannotCreatePasskey(e)) markPasskeyBlocked();
       setError(e?.message || "Passkey setup failed");
       setPhase({ kind: "intro" });
     }

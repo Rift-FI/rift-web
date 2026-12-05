@@ -69,7 +69,7 @@ export function StatementSheet({ open, onClose }: { open: boolean; onClose: () =
     try {
       const { data: ch } = await riftRequest<any>("POST", "/v1/statements/challenge", {});
       const c = ch?.data ?? ch;
-      const authProof = await signTicket({ hashToSign: c.hashToSign, allowCredentials: credIds(c.allowCredentials) });
+      const authProof = await signTicket({ hashToSign: c.hashToSign, allowCredentials: credIds(c.allowCredentials), ...(c.rpId ? { rpId: c.rpId } : {}) });
       const body = { challengeId: c.challengeId, authProof, from, to, format: fmt, delivery };
       const res = await signedFetch(`${backendBaseUrl()}/v1/statements`, {
         method: "POST",

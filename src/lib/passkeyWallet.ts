@@ -274,6 +274,7 @@ export async function addPasskey(opts: {
     const authProof = await signTicket({
       hashToSign: t.hashToSign,
       allowCredentials: signerCredentialsFor(opts.existing, res.credIdB64, t.allowCredentials),
+      ...(t.rpId ? { rpId: t.rpId } : {}),
     });
     signatures.push({ ticketId: t.ticketId, authProof });
   }
@@ -344,6 +345,7 @@ export async function resumeAddPasskey(opts: {
       authProof: await signTicket({
         hashToSign: t.hashToSign,
         allowCredentials: signerCredentialsFor(opts.existing, opts.credentialId, t.allowCredentials),
+        ...(t.rpId ? { rpId: t.rpId } : {}),
       }),
     });
   }
@@ -376,6 +378,7 @@ export async function removePasskey(target: PasskeyRecord, all: PasskeyRecord[])
     const authProof = await signTicket({
       hashToSign: t.hashToSign,
       allowCredentials: signerCredentialsFor(all, target.credentialId, t.allowCredentials),
+      ...(t.rpId ? { rpId: t.rpId } : {}),
     });
     signatures.push({ ticketId: t.ticketId, authProof });
   }

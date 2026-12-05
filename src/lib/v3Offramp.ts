@@ -29,6 +29,8 @@ export interface OfframpInitResponse {
   ticketId: string;
   userOpHashHex: string;
   allowCredentials?: string[];
+  /** The domain these credentials are registered under, from the server. */
+  rpId?: string;
   expiresAtMs: number;
   ttlMs: number;
   chainId: number;
@@ -76,6 +78,7 @@ export async function initOfframp(
     ticketId: ticket.ticketId,
     userOpHashHex: ticket.hashToSign,
     allowCredentials: ticket.allowCredentials,
+    ...(ticket.rpId ? { rpId: ticket.rpId } : {}),
     expiresAtMs: Number(data.expiresAtMs),
     ttlMs: Number(data.ttlMs),
     chainId: Number(data.chainId),
@@ -113,6 +116,7 @@ export async function runV3Offramp(
   const authProof = await signTicket({
     hashToSign: init.userOpHashHex,
     allowCredentials: init.allowCredentials ?? [],
+    ...(init.rpId ? { rpId: init.rpId } : {}),
   });
   return await finalizeOfframp({
     orderId: init.orderId,
