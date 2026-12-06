@@ -521,11 +521,39 @@ test.describe("the username prompt on open", () => {
     expect(where).toEqual({ session: "1", local: null });
   });
 
-  test("the close button dismisses it too", async ({ page }) => {
+  /**
+   * Three ways out, because this opens by itself. It claims aria-modal, so it
+   * owes the keyboard an exit, and a backdrop that looks dismissible has to be.
+   */
+  test("the close button, Escape and the backdrop all dismiss it", async ({ page }) => {
     await installConsoleMocks(page, { rich: true });
+
     await page.goto("/app");
     await page.getByTestId("handle-prompt-close").click();
     await expect(page.getByTestId("handle-prompt")).toBeHidden();
+
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expect(page.getByTestId("handle-prompt")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expect(page.getByTestId("handle-prompt")).toBeVisible();
+    // The backdrop, not the card: clicking inside must not dismiss.
+    await page.getByTestId("handle-input").click();
+    await expect(page.getByTestId("handle-prompt")).toBeVisible();
+    await page.getByTestId("handle-prompt").click({ position: { x: 5, y: 5 } });
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+  });
+
+  /** The keyboard must not be thrown up before the ask has been read. */
+  test("does not grab focus when it opens by itself", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app");
+    await expect(page.getByTestId("handle-prompt")).toBeVisible();
+    await expect(page.getByTestId("handle-input")).not.toBeFocused();
   });
 
   /** A name someone else holds is refused here exactly as it is on Settings. */

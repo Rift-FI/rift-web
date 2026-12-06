@@ -9,7 +9,7 @@
  * Shown on the home screen only — see handle-prompt-state for why that is an
  * allow-list rather than "everywhere except Settings".
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { AtSign, X } from "lucide-react";
 import { useMyHandle } from "@/hooks/data/use-username";
@@ -34,6 +34,17 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
     pathname: location.pathname,
   });
 
+  // Escape closes it. It claims aria-modal, so it owes the keyboard an exit;
+  // the email gate has none because that one is not dismissible at all.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
   if (!open) return null;
 
   function close() {
@@ -48,6 +59,11 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
       aria-modal="true"
       aria-labelledby="handle-prompt-title"
       data-testid="handle-prompt"
+      onMouseDown={(e) => {
+        // Backdrop only: a mousedown that started inside the card is a drag,
+        // not a dismissal.
+        if (e.target === e.currentTarget) close();
+      }}
     >
       <div className="w-full max-w-[420px] rounded-t-2xl border border-hairline bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal sm:rounded-2xl sm:p-6 sm:pb-6">
         <div className="flex items-start gap-3">
@@ -72,9 +88,13 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
         </div>
 
         <div className="mt-4">
+          {/*
+            No autoFocus. This opens by itself the moment the app does, and
+            focusing the input there throws up the keyboard on a phone before
+            the person has read what they are being asked.
+          */}
           <HandleClaimForm
             suggestions={data?.suggestions}
-            autoFocus
             onClaimed={() => setClaimed(true)}
             footer={
               <button
