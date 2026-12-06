@@ -1,0 +1,94 @@
+/**
+ * First-run username prompt.
+ *
+ * Mirrors the notification-email nudge: anyone signed in without a username
+ * gets asked for one when they open the app. Unlike that one it is escapable —
+ * a username is not a security requirement — but "Not now" only lasts the
+ * session, so the next open asks again.
+ *
+ * Shown on the home screen only — see handle-prompt-state for why that is an
+ * allow-list rather than "everywhere except Settings".
+ */
+import { useState } from "react";
+import { useLocation } from "react-router";
+import { AtSign, X } from "lucide-react";
+import { useMyHandle } from "@/hooks/data/use-username";
+import useWalletStatus from "@/hooks/wallet/use-wallet-status";
+import HandleClaimForm from "@/v2/pages/profile/handle-claim-form";
+import { dismissHandlePrompt, handlePromptDismissed, shouldPromptForHandle } from "./handle-prompt-state";
+
+export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) {
+  const location = useLocation();
+  const { data, isLoading } = useMyHandle();
+  const { data: wallet } = useWalletStatus();
+  const [dismissed, setDismissed] = useState(() => handlePromptDismissed());
+  const [claimed, setClaimed] = useState(false);
+
+  const open = shouldPromptForHandle({
+    enabled,
+    loading: isLoading,
+    username: data ? data.username ?? null : undefined,
+    needsPasskeySetup: wallet?.needsPasskeySetup,
+    dismissed,
+    claimed,
+    pathname: location.pathname,
+  });
+
+  if (!open) return null;
+
+  function close() {
+    dismissHandlePrompt();
+    setDismissed(true);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[55] flex items-end justify-center bg-[#0b1214]/50 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="handle-prompt-title"
+      data-testid="handle-prompt"
+    >
+      <div className="w-full max-w-[420px] rounded-t-2xl border border-hairline bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal sm:rounded-2xl sm:p-6 sm:pb-6">
+        <div className="flex items-start gap-3">
+          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-teal-50">
+            <AtSign className="h-4 w-4 text-accent-primary" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="handle-prompt-title" className="text-[16px] font-semibold text-ink">
+              Pick your username
+            </h2>
+            <p className="mt-0.5 text-[13.5px] text-ink-3">People send you money with your username.</p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Not now"
+            data-testid="handle-prompt-close"
+            className="-mr-1 -mt-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-subtle hover:text-ink"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mt-4">
+          <HandleClaimForm
+            suggestions={data?.suggestions}
+            autoFocus
+            onClaimed={() => setClaimed(true)}
+            footer={
+              <button
+                type="button"
+                onClick={close}
+                data-testid="handle-prompt-later"
+                className="rounded-md px-2 py-1.5 text-[13px] font-medium text-ink-3 transition-colors hover:text-ink"
+              >
+                Not now
+              </button>
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

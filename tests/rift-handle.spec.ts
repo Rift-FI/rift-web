@@ -286,6 +286,41 @@ test.describe("riftfi.com/@name", () => {
     await expect(page.getByTestId("pay-amount")).toHaveText("$25.00");
   });
 
+  /**
+   * A link asking for 2,000 KES must not read as $2,000 on the only screen a
+   * stranger sees. Before this the page rendered every amount with a dollar
+   * sign and dropped ?currency= on the way to Send, so a shilling ask became a
+   * 129x dollar ask.
+   */
+  test("a closed link in local currency shows that currency, and the USDC under it", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await signOut(page);
+    await page.goto(`/@${PEER.username}?amount=2000&currency=KES`);
+    await expect(page.getByTestId("pay-amount")).toHaveText("2,000 KES");
+    await expect(page.getByTestId("pay-amount-usdc")).toHaveText("about 15.50 USDC");
+    // And it survives the sign-in hand-off, or the next screen would convert
+    // nothing and send 2,000 USDC. (Encoded: it rides inside ?next=.)
+    await page.getByRole("button", { name: /Continue/ }).click();
+    await expect(page).toHaveURL(/\/auth\?next=.*currency%3DKES/);
+  });
+
+  test("a currency nobody can quote still shows the number as typed", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await signOut(page);
+    await page.goto(`/@${PEER.username}?amount=2000&currency=ZZZ`);
+    await expect(page.getByTestId("pay-amount")).toHaveText("2,000 ZZZ");
+    await expect(page.getByTestId("pay-amount-usdc")).toHaveCount(0);
+  });
+
+  test("a hand-edited currency is shape-checked, and USDC is treated as no currency", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await signOut(page);
+    await page.goto(`/@${PEER.username}?amount=25&currency=${encodeURIComponent("<script>")}`);
+    await expect(page.getByTestId("pay-amount")).toHaveText("$25.00");
+    await page.goto(`/@${PEER.username}?amount=25&currency=USDC`);
+    await expect(page.getByTestId("pay-amount")).toHaveText("$25.00");
+  });
+
   test("a junk amount is dropped, not shown", async ({ page }) => {
     await installConsoleMocks(page, { rich: true });
     await signOut(page);
@@ -320,9 +355,19 @@ test.describe("payment links", () => {
     await page.goto("/app/payment-links");
     await expect(page.getByTestId("links-handle")).toHaveText("@amschel");
     await expect(page.getByTestId("handle-link")).toHaveText("riftfi.com/@amschel");
-    // The same link, with the amount filled in: nothing is created.
+    // The same link, with the amount filled in: nothing is created. The
+    // currency defaults to the one the account is actually in (KE -> KES),
+    // because "ask for 40" in Nairobi means shillings, not forty dollars.
     await page.getByTestId("handle-link-amount").fill("40");
+    await expect(page.getByTestId("handle-link-currency")).toHaveValue("KES");
+    await expect(page.getByTestId("handle-link")).toHaveText("riftfi.com/@amschel?amount=40&currency=KES");
+    await expect(page.getByText(/about 0\.31 USDC/)).toBeVisible();
+
+    // USDC is the one currency the link leaves out: it is the default a bare
+    // link already means, so adding it would be noise in every shared URL.
+    await page.getByTestId("handle-link-currency").selectOption("USDC");
     await expect(page.getByTestId("handle-link")).toHaveText("riftfi.com/@amschel?amount=40");
+
     await page.getByTestId("handle-link-amount").fill("");
     await expect(page.getByTestId("handle-link")).toHaveText("riftfi.com/@amschel");
   });
@@ -403,5 +448,94 @@ test.describe("activity", () => {
     await page.goto("/app/payments");
     await page.getByPlaceholder("Reference, address, amount").fill("pizza");
     await expect(page.locator("[data-testid=payment-row]:visible")).toHaveCount(1);
+  });
+});
+
+/**
+ * The first-run nudge. Modelled on the notification-email prompt: asked on
+ * open, not buried in Settings, because a username nobody claims is a feature
+ * nobody has.
+ */
+test.describe("the username prompt on open", () => {
+  test("asks for a username on the home screen, with a suggestion ready", async ({ page }) => {
+    const state = await installConsoleMocks(page, { rich: true });
+    await page.goto("/app");
+
+    const prompt = page.getByTestId("handle-prompt");
+    await expect(prompt).toBeVisible();
+    await expect(prompt.getByText("People send you money with your username.")).toBeVisible();
+    await expect(page.getByTestId("handle-input")).toHaveValue("acmetraders");
+
+    await page.getByTestId("handle-claim").click();
+    await expect(prompt).toBeHidden();
+
+    const put = state.requests.filter((r) => r.method === "PUT" && r.path.endsWith("/v1/me/username"));
+    expect(put).toHaveLength(1);
+    expect(put[0].body).toEqual({ username: "acmetraders" });
+  });
+
+  test("never asks someone who already has one", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: "acmetraders" });
+    await page.goto("/app");
+    await expect(page.getByTestId("console-shell")).toBeVisible();
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+  });
+
+  /**
+   * Home only. Settings already carries the claim card, and - the reason this
+   * is an allow-list rather than "everywhere but Settings" - landing on top of
+   * Send made somebody who opened a payment link dismiss a username prompt
+   * before they could pay.
+   */
+  test("stays out of the way of every page but home", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+
+    await page.goto("/app/settings");
+    await expect(page.getByTestId("handle-input")).toBeVisible();
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+    await expect(page.getByTestId("handle-input")).toHaveCount(1);
+
+    await page.goto("/app/send?method=rift");
+    await expect(page.getByTestId("rift-handle")).toBeVisible();
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+  });
+
+  test("Not now closes it for the session, and says so in sessionStorage not localStorage", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app");
+    await expect(page.getByTestId("handle-prompt")).toBeVisible();
+
+    await page.getByTestId("handle-prompt-later").click();
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+
+    // Still gone after a reload inside the same session...
+    await page.reload();
+    await expect(page.getByTestId("console-shell")).toBeVisible();
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+
+    // ...and the dismissal is session-scoped, so the next open asks again.
+    const where = await page.evaluate(() => ({
+      session: sessionStorage.getItem("rift.handle-prompt.dismissed"),
+      local: localStorage.getItem("rift.handle-prompt.dismissed"),
+    }));
+    expect(where).toEqual({ session: "1", local: null });
+  });
+
+  test("the close button dismisses it too", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app");
+    await page.getByTestId("handle-prompt-close").click();
+    await expect(page.getByTestId("handle-prompt")).toBeHidden();
+  });
+
+  /** A name someone else holds is refused here exactly as it is on Settings. */
+  test("rejects a taken name without closing", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app");
+    const input = page.getByTestId("handle-input");
+    await input.fill(PEER.username);
+    await expect(page.locator("#handle-status")).toContainText("taken");
+    await expect(page.getByTestId("handle-claim")).toBeDisabled();
+    await expect(page.getByTestId("handle-prompt")).toBeVisible();
   });
 });

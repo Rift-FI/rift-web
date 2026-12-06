@@ -6,8 +6,9 @@
  * come first, the amount second.
  *
  * Two modes, from the URL:
- *   /@amschel            open   — the payer types the amount
- *   /@amschel?amount=25  closed — the amount is already set
+ *   /@amschel                           open   — the payer types the amount
+ *   /@amschel?amount=25                 closed — the amount is already set
+ *   /@amschel?amount=2000&currency=KES  closed, in the asker's own currency
  *
  * It is the SAME link either way. That is the point: a user has one permanent
  * link to share, not a fresh random code per request.
@@ -20,6 +21,8 @@ import { useEffect } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { useResolvedHandle } from "@/hooks/data/use-username";
+import { useRates } from "@/hooks/data/use-rates";
+import { TOKEN_CURRENCY, formatApprox, formatMoney, toUsdc } from "@/lib/rates";
 import { handleLink } from "@/lib/username";
 import { Button, Card, Page } from "@/v2/ui";
 import { HandleAvatar } from "@/v2/ui/handle";
@@ -35,6 +38,18 @@ function parseAmount(raw: string | null): number | null {
 const usd = (n: number) =>
   "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/**
+ * The currency the asker typed in, if any. Shape-checked rather than trusted:
+ * this is a public URL anyone can hand-edit, and whatever comes out of it is
+ * rendered as the amount somebody is about to pay. USDC is dropped because a
+ * bare link already means USDC.
+ */
+function parseCurrency(raw: string | null): string | null {
+  if (!raw) return null;
+  const c = raw.trim().toUpperCase();
+  return /^[A-Z]{3,5}$/.test(c) && c !== TOKEN_CURRENCY ? c : null;
+}
+
 export default function PayHandle() {
   /**
    * Mounted at "/:atHandle" rather than "/@:handle": React Router has no
@@ -47,21 +62,34 @@ export default function PayHandle() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const amount = parseAmount(params.get("amount"));
+  const currency = parseCurrency(params.get("currency"));
   const { looking, person, notFound } = useResolvedHandle(handle);
   const signedIn = !!localStorage.getItem("token");
   // Anything in this slot that is not a handle is somebody else URL, not ours.
   const isHandleUrl = atHandle.startsWith("@") && handle.length > 0;
 
+  /*
+    The rate is read here only to show the ask in USDC as well. The conversion
+    that moves money happens once, on the send screen, off the same offramp
+    rate - so the figure the payer confirms is the figure that leaves. A
+    currency we cannot quote still shows the number as the asker typed it.
+  */
+  const { data: rates } = useRates();
+  const inUsdc = amount && currency ? toUsdc(amount, currency, rates) : null;
+
   const sendPath = (username: string) => {
     const q = new URLSearchParams({ method: "rift", to: username });
     if (amount) q.set("amount", String(amount));
+    // Forwarded, not converted. Dropping it here would quietly turn an ask for
+    // "2,000 KES" into 2,000 USDC on the next screen.
+    if (amount && currency) q.set("currency", currency);
     return "/app/send?" + q.toString();
   };
 
   // Signed in: hand straight off to the real send flow, prefilled.
   useEffect(() => {
     if (signedIn && person) navigate(sendPath(person.username), { replace: true });
-  }, [signedIn, person, amount]);
+  }, [signedIn, person, amount, currency]);
 
   if (!isHandleUrl) return <Navigate to="/" replace />;
 
@@ -104,9 +132,16 @@ export default function PayHandle() {
           {person.displayName ? <p className="mt-0.5 text-[14px] text-ink-3">{person.displayName}</p> : null}
 
           {amount ? (
-            <p className="mt-5 text-[32px] font-semibold tabular-numeric text-ink" data-testid="pay-amount">
-              {usd(amount)}
-            </p>
+            <>
+              <p className="mt-5 text-[32px] font-semibold tabular-numeric text-ink" data-testid="pay-amount">
+                {currency ? formatMoney(amount, currency) : usd(amount)}
+              </p>
+              {inUsdc ? (
+                <p className="mt-1 text-[13px] text-ink-3" data-testid="pay-amount-usdc">
+                  about {formatApprox(inUsdc)}
+                </p>
+              ) : null}
+            </>
           ) : (
             <p className="mt-5 text-[13.5px] text-ink-3">You will choose the amount on the next step.</p>
           )}

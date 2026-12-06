@@ -10,6 +10,7 @@ import { usePendingApprovals } from "@/hooks/data/use-approvals";
 import { handleSuspension } from "@/utils/api-suspension-handler";
 import { useOnboardingDemo } from "@/contexts/OnboardingDemoContext";
 import NotificationEmailSetup from "@/components/ui/notification-email-setup";
+import HandlePrompt from "./handle-prompt";
 import PasskeySetupGate from "@/components/passkey/passkey-setup-gate";
 import PendingApprovalsBanner from "@/components/passkey/pending-approvals-banner";
 import { DeviceGate } from "@/v2/pages/devices/approve-panel";
@@ -303,6 +304,8 @@ export default function ConsoleShell({ children }: { children: ReactNode }) {
       </div>
       <MobileTabs />
       <NotificationEmailSetup isOpen={showEmailSetup} onComplete={() => setShowEmailSetup(false)} />
+      {/* Asked after the email nudge, never alongside it. */}
+      <HandlePrompt enabled={!showEmailSetup} />
     </div>
   );
 }

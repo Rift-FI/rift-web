@@ -6,11 +6,13 @@
  * SAME link is closed (the amount is already filled in). Nothing is created
  * here, so nothing expires and no code can collide.
  */
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
 import { AtSign } from "lucide-react";
 import { useMyHandle } from "@/hooks/data/use-username";
+import { useRates } from "@/hooks/data/use-rates";
+import { TOKEN_CURRENCY, formatApprox, quotable, rateFor, toUsdc } from "@/lib/rates";
 import { handleLink, handleLinkWithAmount } from "@/lib/username";
 import { Button, Card, CardHeader, CopyButton, Field, INPUT_CLASS } from "@/v2/ui";
 import { HandleAvatar } from "@/v2/ui/handle";
@@ -20,11 +22,24 @@ export function HandleLinkCard() {
   const { data, isLoading } = useMyHandle();
   const [amount, setAmount] = useState("");
   const username = data?.username ?? null;
+  // Asking for "2,000" in Nairobi means shillings, not two thousand dollars.
+  // The link carries the currency so the payer sees the same number you typed.
+  const { data: rates } = useRates();
+  const [currency, setCurrency] = useState("");
+  const [currencyTouched, setCurrencyTouched] = useState(false);
+  useEffect(() => {
+    if (currencyTouched || currency || !rates) return;
+    const local = rates.defaultCurrency;
+    setCurrency(local && rateFor(rates, local) ? local : TOKEN_CURRENCY);
+  }, [rates, currency, currencyTouched]);
+  const ccy = currency || TOKEN_CURRENCY;
+  const options = useMemo(() => [TOKEN_CURRENCY, ...quotable(rates).map((c) => c.currency)], [rates]);
 
   const n = Number(amount);
   const closed = amount.trim() !== "" && Number.isFinite(n) && n > 0;
-  const link = username ? (closed ? handleLinkWithAmount(username, amount.trim()) : handleLink(username)) : "";
+  const link = username ? (closed ? handleLinkWithAmount(username, amount.trim(), ccy) : handleLink(username)) : "";
   const url = link ? `https://${link}` : "";
+  const inUsdc = closed && ccy !== TOKEN_CURRENCY ? toUsdc(amount.trim(), ccy, rates) : null;
 
   if (isLoading) {
     return (
@@ -75,18 +90,46 @@ export function HandleLinkCard() {
 
         <Field
           label="Ask for an amount (optional)"
-          hint={closed ? "They will see the amount already filled in." : "Leave it empty and they choose the amount."}
+          hint={
+            closed
+              ? inUsdc
+                ? `They will see ${amount.trim()} ${ccy} already filled in - about ${formatApprox(inUsdc)}.`
+                : "They will see the amount already filled in."
+              : "Leave it empty and they choose the amount."
+          }
           htmlFor="handle-link-amount"
         >
-          <input
-            id="handle-link-amount"
-            data-testid="handle-link-amount"
-            className={INPUT_CLASS}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-            placeholder="any amount"
-            inputMode="decimal"
-          />
+          <div className="flex items-center gap-2">
+            <input
+              id="handle-link-amount"
+              data-testid="handle-link-amount"
+              className={`${INPUT_CLASS} flex-1`}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+              placeholder="any amount"
+              inputMode="decimal"
+            />
+            {/* Native select: one tap on a phone, correct for free, short list. */}
+            <label htmlFor="handle-link-currency" className="sr-only">
+              Currency
+            </label>
+            <select
+              id="handle-link-currency"
+              data-testid="handle-link-currency"
+              value={ccy}
+              onChange={(e) => {
+                setCurrency(e.target.value);
+                setCurrencyTouched(true);
+              }}
+              className="cursor-pointer rounded-full bg-surface-subtle px-2.5 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-hairline hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+            >
+              {options.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
         </Field>
 
         <div className="flex flex-col items-center">
@@ -94,7 +137,7 @@ export function HandleLinkCard() {
             <QRCodeSVG value={url} size={176} level="M" fgColor="#0B1620" bgColor="#ffffff" />
           </div>
           <p className="mt-2 text-[12.5px] text-ink-3">
-            {closed ? "Scan to pay that amount" : "Scan to pay any amount"}
+            {closed ? `Scan to pay ${amount.trim()} ${ccy}` : "Scan to pay any amount"}
           </p>
         </div>
       </div>

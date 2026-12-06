@@ -27,9 +27,12 @@ export const handleLink = (username: string) => `${HANDLE_HOST}/@${username}`;
  * existed keeps meaning exactly what it meant.
  */
 export const handleLinkWithAmount = (username: string, amount: number | string, currency?: string | null) => {
-  const q = new URLSearchParams({ amount: String(amount) });
-  if (currency && currency.toUpperCase() !== "USDC") q.set("currency", currency.toUpperCase());
-  return `${handleLink(username)}?${q.toString()}`;
+  // encodeURIComponent, not URLSearchParams: the latter form-encodes a space
+  // as "+", and these links get pasted into bios, chats and QR codes where
+  // percent-escapes are the only form every reader agrees on.
+  const q = [`amount=${encodeURIComponent(String(amount))}`];
+  if (currency && currency.toUpperCase() !== "USDC") q.push(`currency=${encodeURIComponent(currency.toUpperCase())}`);
+  return `${handleLink(username)}?${q.join("&")}`;
 };
 
 export type HandleProblem =

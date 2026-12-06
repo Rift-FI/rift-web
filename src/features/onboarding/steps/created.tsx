@@ -15,6 +15,8 @@ import rift from "@/lib/rift";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 import PasskeySetup from "@/components/passkey/passkey-setup";
 import useWalletStatus from "@/hooks/wallet/use-wallet-status";
+import { useMyHandle } from "@/hooks/data/use-username";
+import HandleClaimForm from "@/v2/pages/profile/handle-claim-form";
 
 export default function Created() {
   const { signInMutation, signUpMutation } = useFlow();
@@ -29,6 +31,13 @@ export default function Created() {
   const { data: walletStatus } = useWalletStatus(!loading && !error);
   const [passkeyDone, setPasskeyDone] = useState(false);
   const needsPasskey = !loading && !error && walletStatus?.needsPasskeySetup === true && !passkeyDone;
+  // Then the username, before the notification ask: it is the one thing a new
+  // account needs from the person, and asking here is the only moment they
+  // have nothing else to do.
+  const { data: myHandle } = useMyHandle();
+  const [handleDone, setHandleDone] = useState(false);
+  const needsHandle =
+    !loading && !error && !needsPasskey && !handleDone && !!myHandle && !myHandle.username;
 
   const navigate = useNavigate();
 
@@ -73,6 +82,42 @@ export default function Created() {
     return (
       <div className={`w-full h-full flex items-center justify-center ${isDesktop ? "p-8" : "p-5"}`}>
         <PasskeySetup status={walletStatus} onDone={() => setPasskeyDone(true)} />
+      </div>
+    );
+  }
+
+  if (needsHandle) {
+    return (
+      <div className={`w-full h-full flex items-center justify-center ${isDesktop ? "p-8" : "p-5"}`}>
+        <div
+          className={`w-full ${isDesktop ? "max-w-md bg-card rounded-2xl shadow-lg border border-hairline px-8 py-8" : ""}`}
+          data-testid="onboarding-handle-step"
+        >
+          <SlCheck className="text-3xl text-success" />
+          <h2 className="mt-3 text-[18px] font-semibold text-ink">Pick your username</h2>
+          <p className="mt-1 mb-4 text-[13.5px] text-ink-3">People send you money with your username.</p>
+          <HandleClaimForm
+            suggestions={myHandle?.suggestions}
+            autoFocus={isDesktop}
+            cta="Continue"
+            onClaimed={() => {
+              logEvent("ONBOARDING_HANDLE_CLAIMED");
+              setHandleDone(true);
+            }}
+            footer={
+              <button
+                onClick={() => {
+                  logEvent("ONBOARDING_HANDLE_SKIPPED");
+                  setHandleDone(true);
+                }}
+                data-testid="onboarding-handle-skip"
+                className="rounded-md px-2 py-1.5 text-[13px] font-medium text-ink-3 transition-colors hover:text-ink"
+              >
+                Skip for now
+              </button>
+            }
+          />
+        </div>
       </div>
     );
   }

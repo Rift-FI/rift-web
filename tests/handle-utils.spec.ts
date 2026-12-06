@@ -10,6 +10,7 @@ import {
   normalizeHandle,
 } from "../src/lib/username";
 import { counterpartyText, ledgerToPayment, paymentTitle, type LedgerEntry } from "../src/v2/lib/ledger-view";
+import { handlePromptAllowedOn, shouldPromptForHandle } from "../src/v2/shell/handle-prompt-state";
 
 /**
  * Unit tests for the Rift-handle helpers (Node, no browser).
@@ -258,5 +259,71 @@ test.describe("a Rift payment denominated in local currency", () => {
     );
     expect(p.fiatIntent).toBeNull();
     expect(p.currency).toBe("USDC");
+  });
+});
+
+/**
+ * The first-run username prompt's open/closed rule.
+ *
+ * Worth pinning away from a render because three of these branches are the
+ * difference between a helpful nudge and a modal that covers the very form it
+ * is asking you to fill in, or that fights the mandatory passkey gate for
+ * focus on a brand-new account.
+ */
+test.describe("username prompt gating", () => {
+  const BASE = {
+    enabled: true,
+    loading: false,
+    username: null as string | null | undefined,
+    needsPasskeySetup: false,
+    dismissed: false,
+    claimed: false,
+    pathname: "/app",
+  };
+
+  test("asks a signed-in user with no username", () => {
+    expect(shouldPromptForHandle(BASE)).toBe(true);
+  });
+
+  test("stays shut until the handle has actually loaded", () => {
+    expect(shouldPromptForHandle({ ...BASE, loading: true })).toBe(false);
+    // Loaded-with-none is `null`; not-loaded-yet is `undefined`. Conflating
+    // them flashes the modal at every signed-in user on every open.
+    expect(shouldPromptForHandle({ ...BASE, username: undefined })).toBe(false);
+  });
+
+  test("never asks someone who already has one", () => {
+    expect(shouldPromptForHandle({ ...BASE, username: "acmetraders" })).toBe(false);
+  });
+
+  test("yields to the mandatory passkey gate", () => {
+    expect(shouldPromptForHandle({ ...BASE, needsPasskeySetup: true })).toBe(false);
+  });
+
+  test("yields to the email nudge via enabled", () => {
+    expect(shouldPromptForHandle({ ...BASE, enabled: false })).toBe(false);
+  });
+
+  test("not now and a finished claim both close it", () => {
+    expect(shouldPromptForHandle({ ...BASE, dismissed: true })).toBe(false);
+    expect(shouldPromptForHandle({ ...BASE, claimed: true })).toBe(false);
+  });
+
+  test("asks on the home screen the app opens on", () => {
+    expect(handlePromptAllowedOn("/app")).toBe(true);
+    expect(handlePromptAllowedOn("/app/")).toBe(true);
+    expect(shouldPromptForHandle({ ...BASE, pathname: "/app" })).toBe(true);
+  });
+
+  /**
+   * The bug this pins: a deny-list of pages-that-already-ask also let the
+   * modal land on Send, so somebody who opened a payment link had to dismiss
+   * a username prompt before they could pay. Four send tests caught it.
+   */
+  test("never interrupts a page the user navigated to on purpose", () => {
+    for (const p of ["/app/send", "/app/settings", "/app/profile", "/app/payment-links", "/app/payments", "/app/add-funds", "/app/settings/devices"]) {
+      expect(handlePromptAllowedOn(p)).toBe(false);
+      expect(shouldPromptForHandle({ ...BASE, pathname: p })).toBe(false);
+    }
   });
 });
