@@ -67,7 +67,7 @@ export default function PayHandle() {
 
   if (looking) {
     return (
-      <Page width="narrow">
+      <Page width="narrow" className="flex min-h-[100svh] max-w-[440px] flex-col justify-center py-6 lg:py-6">
         <Card className="flex items-center justify-center px-6 py-16">
           <Loader2 className="h-5 w-5 animate-spin text-ink-3" aria-label="Loading" />
         </Card>
@@ -77,7 +77,7 @@ export default function PayHandle() {
 
   if (notFound || !person) {
     return (
-      <Page width="narrow">
+      <Page width="narrow" className="flex min-h-[100svh] max-w-[440px] flex-col justify-center py-6 lg:py-6">
         <Card className="px-6 py-14 text-center">
           <p className="text-[17px] font-semibold text-ink">That username is not on Rift</p>
           <p className="mx-auto mt-2 max-w-sm text-[13.5px] text-ink-3">
@@ -93,7 +93,7 @@ export default function PayHandle() {
   }
 
   return (
-    <Page width="narrow">
+    <Page width="narrow" className="flex min-h-[100svh] max-w-[440px] flex-col justify-center py-6 lg:py-6">
       <Card className="px-6 py-10 text-center">
         <div className="flex flex-col items-center">
           <HandleAvatar username={person.username} displayName={person.displayName} size="lg" />
