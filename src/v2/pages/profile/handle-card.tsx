@@ -24,7 +24,7 @@ export function HandleCard({ displayName }: { displayName?: string | null }) {
   const claim = useClaimHandle();
   const [draft, setDraft] = useState("");
   const [touched, setTouched] = useState(false);
-  const { checking, result } = useHandleAvailability(draft);
+  const { checking, result, error } = useHandleAvailability(draft);
   const typed = normalizeHandle(draft);
 
   // Prefill with the first suggestion so the box is never empty on arrival.
@@ -33,7 +33,10 @@ export function HandleCard({ displayName }: { displayName?: string | null }) {
   }, [data?.username, data?.suggestions]);
 
   const claimed = data?.username ?? null;
-  const canClaim = !!typed && result?.available === true && !checking && !claim.isPending;
+  // `error` means we could not reach the check, not that the name is taken.
+  // Let the claim through and let the server be the authority, rather than
+  // leaving a dead button with nothing to act on.
+  const canClaim = !!typed && !checking && !claim.isPending && (result?.available === true || !!error);
 
   async function submit() {
     if (!canClaim) return;
@@ -153,6 +156,10 @@ export function HandleCard({ displayName }: { displayName?: string | null }) {
           ) : result && !result.available ? (
             <span className="font-medium text-danger">
               {result.message || (result.reason ? PROBLEM_TEXT[result.reason] : "Not available.")}
+            </span>
+          ) : error ? (
+            <span className="font-medium text-warning" data-testid="handle-check-failed">
+              Couldn’t check that one just now — you can still try to claim it.
             </span>
           ) : (
             <span className="text-ink-3">3 to {HANDLE_MAX} characters. Letters, numbers and underscores.</span>

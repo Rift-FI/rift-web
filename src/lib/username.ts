@@ -61,7 +61,18 @@ export function handleShapeProblem(raw: string): HandleProblem | null {
 
 function authHeaders(): Record<string, string> {
   const token = localStorage.getItem("token");
-  return { "content-type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  // x-api-key is NOT optional. authenticateJWT takes the session-token branch
+  // only for HS256 session tokens; a legacy ES256 sphere token - which is what
+  // most signed-in wallets still hold - falls through to a path that looks the
+  // project up by API key and 401s without one. Leaving it off made the claim
+  // screen 401 for real users while every test passed, because the mock
+  // backend never checked it.
+  const apiKey = import.meta.env.VITE_SDK_API_KEY as string | undefined;
+  return {
+    "content-type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(apiKey ? { "x-api-key": apiKey } : {}),
+  };
 }
 
 export interface ResolvedHandle {

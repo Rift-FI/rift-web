@@ -47,6 +47,7 @@ function useDebounced<T>(value: T, ms: number): T {
 export function useHandleAvailability(raw: string): {
   checking: boolean;
   result: Availability | null;
+  error: Error | null;
 } {
   const typed = normalizeHandle(raw);
   const debounced = useDebounced(typed, 350);
@@ -61,11 +62,16 @@ export function useHandleAvailability(raw: string): {
     retry: false,
   });
 
-  if (!typed) return { checking: false, result: null };
-  if (shape) return { checking: false, result: { username: typed, available: false, reason: shape } };
+  if (!typed) return { checking: false, result: null, error: null };
+  if (shape) return { checking: false, result: { username: typed, available: false, reason: shape }, error: null };
   // Still waiting for the debounce to catch up, or for the request itself.
-  if (!settled || q.isFetching) return { checking: true, result: null };
-  return { checking: false, result: q.data ?? null };
+  if (!settled || q.isFetching) return { checking: true, result: null, error: null };
+  // A failed check is NOT "unavailable". Swallowing it here is what left the
+  // claim button disabled with a neutral hint when the request 401'd - no
+  // answer, no error, nothing to act on. The caller surfaces it and lets the
+  // claim go through: the server re-checks and owns the real rejection.
+  if (q.error) return { checking: false, result: null, error: q.error as Error };
+  return { checking: false, result: q.data ?? null, error: null };
 }
 
 /** Resolve a handle to pay. Debounced; `null` data means nobody payable. */

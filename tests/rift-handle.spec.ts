@@ -40,6 +40,53 @@ test.describe("claiming a handle", () => {
     expect(put[0].body).toEqual({ username: "acmetraders" });
   });
 
+  /**
+   * The bug this pins: the handle calls were the only ones in the app built on
+   * a private authHeaders() that sent Authorization but no x-api-key.
+   * authenticateJWT only skips the key for HS256 session tokens - a legacy
+   * sphere token, which is what most signed-in wallets hold, falls through to
+   * a path that looks the project up by key and 401s without one. Every test
+   * still passed, because the mock backend never looked at the headers.
+   */
+  test("every authed handle call carries the API key, not just the bearer", async ({ page }) => {
+    // page.on("request") rather than page.route: the mock helper registers its
+    // own "**/v1/**" handler, and the last route registered wins.
+    const seen: { path: string; auth: boolean; key: boolean }[] = [];
+    page.on("request", (req) => {
+      const path = new URL(req.url()).pathname;
+      if (!/\/v1\/(me\/username|usernames\/)/.test(path)) return;
+      const h = req.headers();
+      seen.push({ path, auth: !!h["authorization"], key: !!h["x-api-key"] });
+    });
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/settings");
+    await expect(page.getByTestId("handle-input")).toHaveValue("acmetraders");
+    await page.getByTestId("handle-claim").click();
+    await expect(page.getByTestId("my-handle")).toHaveText("@acmetraders");
+
+    const authed = seen.filter((r) => /\/v1\/me\/username|availability/.test(r.path));
+    expect(authed.length).toBeGreaterThan(0);
+    for (const r of authed) {
+      expect(r.auth, `${r.path} sent no Authorization`).toBe(true);
+      expect(r.key, `${r.path} sent no x-api-key - it will 401 for a legacy token`).toBe(true);
+    }
+  });
+
+  /**
+   * A check that could not complete is not an answer of "taken". It used to
+   * leave the button disabled under the neutral hint, which is a dead end with
+   * nothing to act on.
+   */
+  test("a check that fails says so, and still lets you claim", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.route("**/v1/usernames/*/availability", (r) => r.fulfill({ status: 500, json: { error: "BOOM" } }));
+    await page.goto("/app/settings");
+    await expect(page.getByTestId("handle-check-failed")).toBeVisible();
+    await expect(page.getByTestId("handle-claim")).toBeEnabled();
+    await page.getByTestId("handle-claim").click();
+    await expect(page.getByTestId("my-handle")).toHaveText("@acmetraders");
+  });
+
   test("an account that already has one sees it, not the picker", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: "amschel" });
     await page.goto("/app/settings");
