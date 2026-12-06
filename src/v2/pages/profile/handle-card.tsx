@@ -85,9 +85,7 @@ export function HandleCard({ displayName }: { displayName?: string | null }) {
         <AtSign className="h-4 w-4 text-accent-primary" aria-hidden="true" />
         <p className="text-[15px] font-semibold text-ink">Pick your username</p>
       </div>
-      <p className="mt-1 text-[13.5px] text-ink-3">
-        People send you money with <strong className="text-ink">@yourname</strong> instead of a long wallet address.
-      </p>
+      <p className="mt-1 text-[13.5px] text-ink-3">People send you money with your username.</p>
 
       {data?.suggestions?.length ? (
         <div className="mt-3 flex flex-wrap gap-2">

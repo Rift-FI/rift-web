@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { AtSign, Building2, Receipt, Smartphone, Store, Wallet } from "lucide-react";
 import Pay from "@/features/pay";
@@ -33,6 +33,12 @@ export default function Send() {
   const raw = params.get("method") as Method | null;
   const method: Method = raw && DESTINATIONS.some((d) => d.value === raw) ? raw : "mobile";
 
+  // A deep link can select a rail that sits off the right edge on a phone.
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [method]);
+
   useEffect(() => {
     logEvent("PAGE_VISIT_SEND", { method });
   }, [method]);
@@ -40,24 +46,47 @@ export default function Send() {
   return (
     <Page>
       <PageHeader title="Send" />
-      <div role="radiogroup" aria-label="Send to" className="mb-6 grid max-w-[760px] grid-cols-3 gap-2 sm:grid-cols-6" data-testid="send-destinations">
+      {/*
+        A rail, not a grid of cards. Six ringed boxes stacked icon-over-label
+        put six borders and ~72px of chrome above the thing people came to do,
+        and gave every rail the same weight. One scrollable line of pills is
+        half the height, carries no borders at all, and scales past six.
+
+        Selected is INK, not teal: teal is this app's single accent and it
+        belongs to the action (Continue / Send). A teal selector competes with
+        the button underneath it. The one accent kept is the "Free" tag on
+        Rift, the only thing here a person cannot read off the label.
+      */}
+      <div
+        role="radiogroup"
+        aria-label="Send to"
+        className="-mx-1 mb-6 flex max-w-[760px] gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        data-testid="send-destinations"
+      >
         {DESTINATIONS.map((d) => {
           const active = d.value === method;
           return (
             <button
               key={d.value}
+              ref={active ? activeRef : undefined}
               type="button"
               role="radio"
               aria-checked={active}
               data-testid={`method-${d.value}`}
               onClick={() => setParams({ method: d.value }, { replace: true })}
               className={cn(
-                "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-3 transition-colors cursor-pointer",
-                active ? "bg-teal-50 text-accent-primary ring-2 ring-accent-primary" : "bg-card text-ink-2 ring-1 ring-hairline hover:ring-hairline-strong"
+                "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-semibold transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-1",
+                active ? "bg-ink text-card" : "text-ink-3 hover:bg-surface-subtle hover:text-ink"
               )}
             >
-              <d.icon className="h-5 w-5" aria-hidden="true" />
-              <span className="w-full truncate text-center text-[12px] font-semibold">{d.label}</span>
+              <d.icon className="h-[15px] w-[15px]" aria-hidden="true" />
+              {d.label}
+              {d.value === "rift" && !active ? (
+                <span className="rounded-full bg-teal-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-accent-primary">
+                  Free
+                </span>
+              ) : null}
             </button>
           );
         })}
