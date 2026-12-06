@@ -316,6 +316,14 @@ export async function signAndSubmitSpend(args: {
    * the fact. Display only; the backend sanitises and caps it.
    */
   note?: string | null;
+  /**
+   * What the sender typed, when they typed it in a local currency: "50 KES"
+   * for a transfer that moves the USDC equivalent. Sent on the preview so it
+   * is bound to the ticket, like the note. Display only - `amount` above is
+   * still the USDC that actually moves, and the backend re-checks the pair.
+   */
+  displayCurrency?: string | null;
+  displayAmount?: string | null;
 } & SignHooks): Promise<{ success: boolean; hash: string; transactionHash?: string }> {
   const { preview: _p, ...rest } = await previewSignSubmit({
     previewPath: "/v1/transactions/preview",
@@ -325,6 +333,9 @@ export async function signAndSubmitSpend(args: {
       recipient: args.recipient,
       amount: String(args.amount),
       ...(args.note ? { note: args.note } : {}),
+      ...(args.displayCurrency && args.displayAmount
+        ? { displayCurrency: args.displayCurrency, displayAmount: args.displayAmount }
+        : {}),
     },
     what: "Transfer",
     accessToken: args.accessToken,

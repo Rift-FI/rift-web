@@ -21,8 +21,16 @@ export const NOTE_MAX = 140;
 /** Where a handle is shared. Not a bare domain: the app lives on this host. */
 export const HANDLE_HOST = "riftfi.com";
 export const handleLink = (username: string) => `${HANDLE_HOST}/@${username}`;
-export const handleLinkWithAmount = (username: string, amount: number | string) =>
-  `${handleLink(username)}?amount=${encodeURIComponent(String(amount))}`;
+/**
+ * A closed link: the payer sees the amount already filled in. The currency is
+ * optional and omitted for USDC, so every link minted before currencies
+ * existed keeps meaning exactly what it meant.
+ */
+export const handleLinkWithAmount = (username: string, amount: number | string, currency?: string | null) => {
+  const q = new URLSearchParams({ amount: String(amount) });
+  if (currency && currency.toUpperCase() !== "USDC") q.set("currency", currency.toUpperCase());
+  return `${handleLink(username)}?${q.toString()}`;
+};
 
 export type HandleProblem =
   | "too_short" | "too_long" | "bad_shape" | "bad_start"

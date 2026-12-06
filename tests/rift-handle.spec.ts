@@ -137,6 +137,7 @@ test.describe("sending to a handle", () => {
     await expect(page.getByText(PEER.displayName)).toBeVisible();
     await expect(page.getByText(`@${PEER.username}`).first()).toBeVisible();
 
+    await page.getByTestId("rift-currency").selectOption("USDC");
     await page.getByTestId("rift-amount").fill("12.5");
     await page.getByTestId("rift-note").fill("pizza 🍕");
     await page.getByTestId("rift-review").click();
@@ -160,6 +161,7 @@ test.describe("sending to a handle", () => {
     await installConsoleMocks(page, { rich: true });
     await page.goto("/app/send?method=rift");
     await page.getByTestId("rift-handle").fill(PEER.username);
+    await page.getByTestId("rift-currency").selectOption("USDC");
     await page.getByTestId("rift-amount").fill("999999");
     await page.getByTestId("rift-amount").blur();
     await expect(page.getByText(/You can send up to/)).toBeVisible();
@@ -182,6 +184,86 @@ test.describe("sending to a handle", () => {
     await page.goto(`/app/send?method=rift&to=${PEER.username}&amount=25`);
     await expect(page.getByTestId("rift-handle")).toHaveValue(PEER.username);
     await expect(page.getByTestId("rift-amount")).toHaveValue("25");
+  });
+});
+
+/**
+ * "Send 50 KES" on a rail that only moves USDC.
+ *
+ * The amount box takes a currency because somebody in Nairobi thinks in
+ * shillings. The conversion uses the OFFRAMP rate - the side a payout quotes -
+ * so "I sent you 500 KES" survives the receiver cashing out. Both numbers are
+ * always on screen: nobody approves a payment whose real size is hidden.
+ *
+ * KES offramp in the mocks is 129, so 500 KES = 3.875968 USDC.
+ */
+test.describe("sending in a local currency", () => {
+  test("defaults to the currency for the country, not the token", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
+  });
+
+  test("shows what will actually be sent, and the rate it used", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-amount").fill("500");
+    // 500 / 129 = 3.8759..., shown to 2dp so it reads as a check, not a claim.
+    await expect(page.getByTestId("rift-conversion")).toContainText("3.88 USDC");
+    await expect(page.getByTestId("rift-conversion")).toContainText("1 USDC = 129 KES");
+  });
+
+  test("switching currency re-quotes the same typed number", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-amount").fill("1000");
+    await page.getByTestId("rift-currency").selectOption("NGN");
+    // 1000 / 1545 = 0.647
+    await expect(page.getByTestId("rift-conversion")).toContainText("0.65 USDC");
+  });
+
+  test("USDC is still offered, and then there is nothing to convert", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-currency").selectOption("USDC");
+    await page.getByTestId("rift-amount").fill("5");
+    await expect(page.getByTestId("rift-conversion")).toHaveCount(0);
+  });
+
+  test("review shows the amount typed AND the USDC that moves", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-amount").fill("500");
+    await page.getByTestId("rift-review").click();
+    await expect(page.getByTestId("rift-review-amount")).toContainText("500 KES");
+    await expect(page.getByTestId("rift-review-usdc")).toContainText("3.875969 USDC");
+  });
+
+  /** The balance is USDC; the ceiling has to be stated in what they typed. */
+  test("the ceiling is expressed in the currency being typed", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-amount").fill("99999999");
+    await page.getByTestId("rift-amount").blur();
+    await expect(page.getByText(/You can send up to .*KES/)).toBeVisible();
+  });
+
+  /**
+   * Every link minted before currencies existed meant USDC. Reading those as
+   * the local currency would quietly change what they ask for.
+   */
+  test("a closed link with no currency is still USDC", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia&amount=25");
+    await expect(page.getByTestId("rift-currency")).toHaveValue("USDC");
+    await expect(page.getByTestId("rift-amount")).toHaveValue("25");
+  });
+
+  test("a closed link can name its own currency", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true });
+    await page.goto("/app/send?method=rift&to=cynthia&amount=500&currency=KES");
+    await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
+    await expect(page.getByTestId("rift-conversion")).toContainText("3.88 USDC");
   });
 });
 

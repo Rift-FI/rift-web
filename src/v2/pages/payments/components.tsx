@@ -129,7 +129,13 @@ export function PaymentsTable({ payments, onOpen }: { payments: Payment[]; onOpe
 export function paymentReceiptLines(p: Payment): ReceiptLine[] {
   const lines: ReceiptLine[] = [{ label: "Amount", value: formatMoney(p.amount, p.currency) }];
   if (p.fiatAmount != null && p.fiatCurrency && p.fiatCurrency !== p.currency) lines.push({ label: "Local amount", value: formatMoney(p.fiatAmount, p.fiatCurrency) });
-  if (p.amountUsd != null && p.currency !== "USD" && !/USDC|USDT/.test(p.currency)) lines.push({ label: "USD equivalent", value: formatMoney(p.amountUsd, "USD") });
+  // A Rift payment sent as "500 KES" moved USDC. Name the token explicitly
+  // rather than calling it a USD equivalent: it is the actual amount, not a
+  // conversion for reference, and it is what reconciles against the chain.
+  if (p.fiatIntent && p.amountUsd != null)
+    lines.push({ label: "Sent as", value: formatMoney(p.amountUsd, p.token || "USDC") });
+  else if (p.amountUsd != null && p.currency !== "USD" && !/USDC|USDT/.test(p.currency))
+    lines.push({ label: "USD equivalent", value: formatMoney(p.amountUsd, "USD") });
   if (p.fee != null) lines.push({ label: "Fee", value: formatMoney(p.fee, p.feeCurrency || p.currency) });
   lines.push({ label: "Method", value: p.method });
   if (p.note) lines.push({ label: "Note", value: p.note, text: p.note });

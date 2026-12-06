@@ -319,6 +319,22 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
       const key = `${url.searchParams.get("token")}:${url.searchParams.get("chain")}`;
       return json(route, { data: [{ amount: rich ? BALANCES[key] ?? 0 : 0, token: url.searchParams.get("token"), chain: url.searchParams.get("chain") }] });
     }
+    // GET /v1/rates: the public list the Rift send's currency picker reads.
+    // Offramp is the side a send quotes; onramp sits ~5% away so a test that
+    // picked the wrong one would produce a visibly wrong number.
+    if (/\/v1\/rates$/.test(path)) {
+      return json(route, {
+        base: "USDC",
+        detectedCountry: "KE",
+        defaultCurrency: "KES",
+        currencies: Object.entries(RATES).map(([currency, offramp]) => ({
+          currency,
+          onramp: Math.round(offramp * 1.05 * 100) / 100,
+          offramp,
+          offrampAvailable: true,
+        })),
+      });
+    }
     if (/rates\/quote|preview_exchange_rate|preview-exchange-rate/.test(path)) {
       let cur = "KES";
       try {

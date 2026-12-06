@@ -194,3 +194,69 @@ test.describe("ledgerToPayment: everything else is untouched", () => {
     expect(p.counterparty).toBeNull();
   });
 });
+
+/**
+ * "Send 500 KES" on a rail that only moves USDC.
+ *
+ * The fiat figure is the sender's intent, carried in metadata so both people
+ * read the same number. It must NEVER come from fiat_amount / fiat_currency:
+ * those mean "fiat actually settled", which is an offramp, not this.
+ */
+test.describe("a Rift payment denominated in local currency", () => {
+  const ROW = (over: Partial<LedgerEntry> = {}): LedgerEntry =>
+    ({
+      id: "led_1",
+      createdAt: "2026-12-06T10:00:00Z",
+      type: "transfer_out",
+      direction: "debit",
+      status: "completed",
+      amount: "3.875969",
+      token: "USDC",
+      chain: "BASE",
+      counterparty: { address: "0x5C7e", username: "cynthia" },
+      metadata: { riftToRift: true, fiat: { currency: "KES", amount: "500" } },
+      ...over,
+    }) as LedgerEntry;
+
+  test("reads in the currency the sender typed", () => {
+    const p = ledgerToPayment(ROW());
+    expect(p.amount).toBe(500);
+    expect(p.currency).toBe("KES");
+    expect(p.fiatIntent).toEqual({ currency: "KES", amount: 500 });
+  });
+
+  test("still knows the token amount that actually moved", () => {
+    const p = ledgerToPayment(ROW());
+    expect(p.amountUsd).toBe(3.875969);
+    expect(p.token).toBe("USDC");
+  });
+
+  test("the fee stays in the token it was charged in", () => {
+    const p = ledgerToPayment(ROW({ fee: "0.01", feeToken: undefined } as any));
+    expect(p.feeCurrency).toBe("USDC");
+  });
+
+  test("an ordinary USDC Rift payment is untouched", () => {
+    const p = ledgerToPayment(ROW({ metadata: { riftToRift: true } }));
+    expect(p.fiatIntent).toBeNull();
+    expect(p.currency).toBe("USDC");
+    expect(p.amount).toBe(3.875969);
+  });
+
+  test("a junk intent is ignored rather than shown", () => {
+    for (const bad of [{ currency: "KES" }, { amount: "500" }, { currency: "KES", amount: "0" }, { currency: 5, amount: "5" }]) {
+      const p = ledgerToPayment(ROW({ metadata: { riftToRift: true, fiat: bad as any } }));
+      expect(p.fiatIntent).toBeNull();
+      expect(p.currency).toBe("USDC");
+    }
+  });
+
+  /** An external send is not a Rift payment and carries no intent. */
+  test("is only read for a Rift-to-Rift payment", () => {
+    const p = ledgerToPayment(
+      ROW({ counterparty: { address: "0x9999" }, metadata: { fiat: { currency: "KES", amount: "500" } } })
+    );
+    expect(p.fiatIntent).toBeNull();
+    expect(p.currency).toBe("USDC");
+  });
+});

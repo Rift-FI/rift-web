@@ -39,6 +39,12 @@ export interface Payment {
   counterparty?: string | null;
   /** A Rift handle, without the "@", when the other side is a Rift user. */
   handle?: string | null;
+  /**
+   * What the sender typed, when they typed a local currency. The payment
+   * still moved `token`; this is the figure both people saw. Kept separate
+   * from `amount`/`currency` so a receipt can show both.
+   */
+  fiatIntent?: { currency: string; amount: number } | null;
   /** The short message the sender attached, if any. */
   note?: string | null;
   reference?: string | null;
@@ -85,7 +91,13 @@ export interface LedgerEntry {
   txHash?: string | null;
   provider?: string | null;
   /** Free-form, written by the backend hook. `note` is the sender’s message. */
-  metadata?: { note?: string; riftToRift?: boolean; [k: string]: unknown } | null;
+  metadata?: {
+    note?: string;
+    riftToRift?: boolean;
+    /** Sender's local-currency intent on a Rift-to-Rift payment. */
+    fiat?: { currency?: string; amount?: string | number };
+    [k: string]: unknown;
+  } | null;
 }
 
 const LEDGER_TITLE: Record<LedgerEntry["type"], [string, string]> = {
@@ -146,8 +158,20 @@ export function ledgerToPayment(e: LedgerEntry): Payment {
   const fiat = e.fiatAmount != null ? Number(e.fiatAmount) : null;
   const isPayout = e.type === "offramp";
   const isOnramp = e.type === "onramp";
-  // Payouts and onramps read best in the local currency.
-  const showFiat = (isPayout || isOnramp) && fiat != null && !!e.fiatCurrency;
+  /**
+   * A Rift payment the sender denominated in their own currency. Read from
+   * metadata, never from fiat_amount / fiat_currency: those mean "fiat
+   * actually settled", and nothing settled in fiat here.
+   */
+  const rawIntent = e.metadata?.fiat;
+  const intentAmount = rawIntent?.amount != null ? Number(rawIntent.amount) : NaN;
+  const fiatIntent =
+    rift && typeof rawIntent?.currency === "string" && Number.isFinite(intentAmount) && intentAmount > 0
+      ? { currency: rawIntent.currency.toUpperCase(), amount: intentAmount }
+      : null;
+  // Payouts and onramps read best in the local currency, and so does a Rift
+  // payment someone sent as "500 KES".
+  const showFiat = ((isPayout || isOnramp) && fiat != null && !!e.fiatCurrency) || !!fiatIntent;
   return {
     id: `ledger:${e.id}`,
     kind: isOnramp ? "deposit" : isPayout ? "payout" : e.type === "swap" ? "swap" : e.type.startsWith("transfer") || e.type === "bridge" ? "transfer" : "other",
@@ -156,13 +180,14 @@ export function ledgerToPayment(e: LedgerEntry): Payment {
     method: !rift && e.chain && e.type !== "offramp" && e.type !== "onramp" ? `${method} · ${chainName(e.chain)}` : method,
     status: toAppStatus(e.status),
     rawStatus: e.providerStatus ?? e.status,
-    amount: showFiat ? fiat! : Number(e.amount || 0),
-    currency: showFiat ? e.fiatCurrency! : (e.token || "USDC").toUpperCase(),
+    amount: fiatIntent ? fiatIntent.amount : showFiat ? fiat! : Number(e.amount || 0),
+    currency: fiatIntent ? fiatIntent.currency : showFiat ? e.fiatCurrency! : (e.token || "USDC").toUpperCase(),
     amountUsd: /^(USDC|USDT)$/i.test(e.token || "") ? Number(e.amount || 0) : null,
     fee: e.fee != null ? Number(e.fee) : null,
-    feeCurrency: e.feeToken ?? (showFiat ? e.fiatCurrency : e.token) ?? null,
+    feeCurrency: e.feeToken ?? (fiatIntent ? e.token : showFiat ? e.fiatCurrency : e.token) ?? null,
     counterparty: counterpartyText(e.counterparty),
     handle: c.username ?? null,
+    fiatIntent,
     note,
     reference: e.reference ?? null,
     txHash: e.txHash ?? null,

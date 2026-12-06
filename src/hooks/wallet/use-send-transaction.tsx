@@ -14,6 +14,9 @@ export interface SendTransactionArgs {
   password?: string; // For external ID + password authentication
   /** Short message carried to both sides of a Rift-to-Rift payment. */
   note?: string | null;
+  /** The local currency the sender typed in, if they did. `amount` stays USDC. */
+  displayCurrency?: string | null;
+  displayAmount?: string | null;
 }
 
 export interface TransactionResult {
@@ -36,6 +39,8 @@ export async function commitTransaction(
     recipient: args.recipient,
     amount: args.amount,
     note: args.note ?? null,
+    displayCurrency: args.displayCurrency ?? null,
+    displayAmount: args.displayAmount ?? null,
   });
   return {
     hash: res.transactionHash || res.hash,

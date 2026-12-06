@@ -16,6 +16,8 @@ import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import useSendTranaction from "@/hooks/wallet/use-send-transaction";
 import useAnalytics from "@/hooks/use-analytics";
 import { useResolvedHandle } from "@/hooks/data/use-username";
+import useRates from "@/hooks/data/use-rates";
+import { TOKEN_CURRENCY, formatApprox, formatMoney, fromUsdc, quotable, rateFor, toUsdc } from "@/lib/rates";
 import { NOTE_MAX, normalizeHandle } from "@/lib/username";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { explorerTxUrl } from "@/v2/lib/payments";
@@ -39,11 +41,20 @@ export default function SendRift() {
   const [params] = useSearchParams();
   const { logEvent } = useAnalytics();
   const { data: balance } = useAggregateBalance({ currency: "USD" });
+  const { data: rates } = useRates();
   const { sendTransactionMutation } = useSendTranaction();
 
   const [stage, setStage] = useState<Stage>("form");
   const [handle, setHandle] = useState("");
   const [amount, setAmount] = useState("");
+  /**
+   * What the amount box is denominated in. A Rift payment always MOVES USDC;
+   * this is only what the sender types and what the receiver is told. Empty
+   * until the rates land, then the currency for the country they are in - a
+   * person in Nairobi should not have to convert shillings in their head.
+   */
+  const [currency, setCurrency] = useState("");
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState({ handle: false, amount: false });
   const [result, setResult] = useState<{ hash: string; at: Date } | null>(null);
@@ -55,10 +66,32 @@ export default function SendRift() {
    */
   const toParam = params.get("to");
   const amountParam = params.get("amount");
+  const currencyParam = params.get("currency");
   useEffect(() => {
     if (toParam) setHandle(normalizeHandle(toParam));
     if (amountParam && Number(amountParam) > 0) setAmount(String(Number(amountParam)));
-  }, [toParam, amountParam]);
+    // A closed link carries its own currency. Without one the amount is USDC,
+    // which is what every link minted before this existed meant - reading it
+    // as the local currency would quietly change what those links ask for.
+    if (amountParam && Number(amountParam) > 0) {
+      setCurrency(currencyParam ? currencyParam.toUpperCase() : TOKEN_CURRENCY);
+      setCurrencyTouched(true);
+    }
+  }, [toParam, amountParam, currencyParam]);
+
+  // Default to the local currency once the rates arrive, unless a link or the
+  // user already decided.
+  useEffect(() => {
+    if (currencyTouched || currency || !rates) return;
+    const local = rates.defaultCurrency;
+    setCurrency(local && rateFor(rates, local) ? local : TOKEN_CURRENCY);
+  }, [rates, currency, currencyTouched]);
+
+  const ccy = currency || TOKEN_CURRENCY;
+  const options = useMemo(() => {
+    const fiat = quotable(rates).map((c) => c.currency);
+    return [TOKEN_CURRENCY, ...fiat];
+  }, [rates]);
 
   const { looking, person, notFound, error: lookupError } = useResolvedHandle(handle);
   const typed = normalizeHandle(handle);
@@ -68,7 +101,15 @@ export default function SendRift() {
     [balance]
   );
   const max = maxSendable(available);
-  const amountNum = Number(amount);
+  /** What the user typed, in `ccy`. */
+  const typedNum = Number(amount);
+  /** What will actually move. null when a fiat amount cannot be converted. */
+  const usdc = toUsdc(amount, ccy, rates);
+  const amountNum = usdc ?? 0;
+  const isFiat = ccy !== TOKEN_CURRENCY;
+  const rate = rateFor(rates, ccy);
+  /** The balance, expressed in the currency being typed, for "Max" and errors. */
+  const maxInCcy = fromUsdc(max, ccy, rates);
 
   const handleError = !typed
     ? "Enter a Rift username"
@@ -79,11 +120,13 @@ export default function SendRift() {
         : null;
   const amountError = !amount
     ? "Enter an amount"
-    : !(amountNum > 0)
+    : !(typedNum > 0)
       ? "Amount must be greater than zero"
-      : amountNum > max
-        ? `You can send up to ${fmt(max)}`
-        : null;
+      : isFiat && usdc === null
+        ? `We can't convert ${ccy} right now. Try USDC.`
+        : amountNum > max
+          ? `You can send up to ${maxInCcy !== null ? formatMoney(maxInCcy, ccy) : fmt(max)}`
+          : null;
 
   const ready = !!person && !amountError;
 
@@ -99,14 +142,18 @@ export default function SendRift() {
       return;
     }
     setStage("processing");
-    logEvent("SEND_RIFT_SUBMIT", { hasNote: !!note.trim() });
+    logEvent("SEND_RIFT_SUBMIT", { hasNote: !!note.trim(), currency: ccy });
     try {
       const r = await sendTransactionMutation.mutateAsync({
         recipient: person.address,
+        // Always the USDC that moves. The fiat figure below is what the
+        // sender meant, and is display only on both sides.
         amount: String(amountNum),
         token: TOKEN,
         chain: CHAIN,
         note: note.trim() || null,
+        displayCurrency: isFiat ? ccy : null,
+        displayAmount: isFiat ? String(typedNum) : null,
       });
       setResult({ hash: r.hash, at: new Date() });
       setStage("done");
@@ -122,6 +169,7 @@ export default function SendRift() {
     setStage("form");
     setHandle("");
     setAmount("");
+    // Currency is a preference, not part of the payment: kept for the next one.
     setNote("");
     setTouched({ handle: false, amount: false });
     setResult(null);
@@ -133,7 +181,7 @@ export default function SendRift() {
       <div className="max-w-[560px]">
         <ReceiptCard
           title="Sent"
-          amount={fmt(amountNum)}
+          amount={isFiat ? formatMoney(typedNum, ccy) : fmt(amountNum)}
           date={result.at}
           toText={`@${person.username}`}
           reference={result.hash}
@@ -146,6 +194,9 @@ export default function SendRift() {
           lines={[
             ...(person.displayName ? [{ label: "Name", value: person.displayName }] : []),
             ...(note.trim() ? [{ label: "Note", value: note.trim() }] : []),
+            // Both numbers when a currency was chosen: the one they typed and
+            // the one that moved. Either alone is a half answer months later.
+            ...(isFiat ? [{ label: `Amount in ${ccy}`, value: formatMoney(typedNum, ccy) }] : []),
             { label: "Total", value: fmt(amountNum), strong: true },
             {
               label: "Transaction",
@@ -164,7 +215,7 @@ export default function SendRift() {
               text: result.hash || "Submitted",
             },
           ]}
-          shareText={`Sent ${fmt(amountNum)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
+          shareText={`Sent ${isFiat ? formatMoney(typedNum, ccy) : fmt(amountNum)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
         />
         <div className="mt-4 flex gap-2">
           <Button variant="secondary" block onClick={() => navigate("/app/payments")}>
@@ -291,11 +342,26 @@ export default function SendRift() {
         />
         <div className="space-y-3 p-5">
           {reviewing ? (
-            <p className="text-[22px] font-semibold text-ink">{fmt(amountNum)}</p>
+            <div>
+              <p className="text-[22px] font-semibold text-ink" data-testid="rift-review-amount">
+                {isFiat ? formatMoney(typedNum, ccy) : fmt(amountNum)}
+              </p>
+              {isFiat ? (
+                // Never only the fiat figure: USDC is what actually leaves the
+                // wallet, and the sender should see it before they approve.
+                <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-usdc">
+                  {fmt(amountNum)} will be sent
+                </p>
+              ) : null}
+            </div>
           ) : (
             <Field
               label="Amount"
-              hint={`${fmt(available)} available`}
+              hint={
+                isFiat && maxInCcy !== null
+                  ? `${formatMoney(maxInCcy, ccy)} available`
+                  : `${fmt(available)} available`
+              }
               error={touched.amount && amountError ? amountError : undefined}
               htmlFor="rift-amount"
             >
@@ -303,7 +369,7 @@ export default function SendRift() {
                 <input
                   id="rift-amount"
                   data-testid="rift-amount"
-                  className={cn(INPUT_CLASS, "pr-20")}
+                  className={cn(INPUT_CLASS, "pr-[8.5rem]")}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
                   onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
@@ -311,15 +377,61 @@ export default function SendRift() {
                   inputMode="decimal"
                   aria-invalid={!!(touched.amount && amountError)}
                 />
-                <button
-                  type="button"
-                  onClick={() => setAmount(String(max))}
-                  disabled={!(max > 0)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 disabled:opacity-40"
-                >
-                  Max
-                </button>
+                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAmount(String(isFiat && maxInCcy !== null ? maxInCcy : max))}
+                    disabled={!(max > 0)}
+                    className="rounded px-1.5 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 disabled:opacity-40"
+                  >
+                    Max
+                  </button>
+                  {/*
+                    A native select, not a custom menu: it is one tap on a
+                    phone, it is keyboard and screen-reader correct for free,
+                    and the list is short. Styled down to a chip so it reads as
+                    part of the field rather than a second control.
+                  */}
+                  <label htmlFor="rift-currency" className="sr-only">
+                    Currency
+                  </label>
+                  <select
+                    id="rift-currency"
+                    data-testid="rift-currency"
+                    value={ccy}
+                    onChange={(e) => {
+                      setCurrency(e.target.value);
+                      setCurrencyTouched(true);
+                    }}
+                    className="cursor-pointer rounded-full bg-surface-subtle px-2.5 py-1 text-[12px] font-semibold text-ink ring-1 ring-hairline hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                  >
+                    {options.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+              {/*
+                Shown the moment a fiat currency is picked, not only once an
+                amount is typed: the rate is the thing a person wants to check
+                before they commit to a number.
+              */}
+              {isFiat ? (
+                <p className="mt-1.5 text-[12.5px] text-ink-3" data-testid="rift-conversion">
+                  {usdc !== null ? (
+                    <>
+                      <span className="font-medium text-ink-2">≈ {formatApprox(usdc)}</span>
+                      {rate ? ` · 1 ${TOKEN_CURRENCY} = ${formatMoney(rate, ccy)}` : null}
+                    </>
+                  ) : rate ? (
+                    `1 ${TOKEN_CURRENCY} = ${formatMoney(rate, ccy)}`
+                  ) : (
+                    `We can't convert ${ccy} right now.`
+                  )}
+                </p>
+              ) : null}
             </Field>
           )}
 
