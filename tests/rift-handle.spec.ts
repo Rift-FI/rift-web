@@ -22,7 +22,7 @@ async function signOut(page: Page) {
 
 test.describe("claiming a handle", () => {
   test("opens with a suggestion already filled in and claims it", async ({ page }) => {
-    const state = await installConsoleMocks(page, { rich: true });
+    const state = await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/settings");
 
     const input = page.getByTestId("handle-input");
@@ -58,7 +58,7 @@ test.describe("claiming a handle", () => {
       const h = req.headers();
       seen.push({ path, auth: !!h["authorization"], key: !!h["x-api-key"] });
     });
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/settings");
     await expect(page.getByTestId("handle-input")).toHaveValue("acmetraders");
     await page.getByTestId("handle-claim").click();
@@ -78,7 +78,7 @@ test.describe("claiming a handle", () => {
    * nothing to act on.
    */
   test("a check that fails says so, and still lets you claim", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.route("**/v1/usernames/*/availability", (r) => r.fulfill({ status: 500, json: { error: "BOOM" } }));
     await page.goto("/app/settings");
     await expect(page.getByTestId("handle-check-failed")).toBeVisible();
@@ -95,7 +95,7 @@ test.describe("claiming a handle", () => {
   });
 
   test("a taken handle is refused, with the server's wording", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/settings");
     await page.getByTestId("handle-input").fill("cynthia");
     await expect(page.locator("#handle-status")).toContainText("That username is taken.");
@@ -103,7 +103,7 @@ test.describe("claiming a handle", () => {
   });
 
   test("a name that impersonates Rift is refused", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/settings");
     await page.getByTestId("handle-input").fill("support");
     await expect(page.locator("#handle-status")).toContainText("reserved");
@@ -115,7 +115,7 @@ test.describe("claiming a handle", () => {
    * keystroke would be slow AND a free way to enumerate who is on Rift.
    */
   test("a shape error is answered without asking the server", async ({ page }) => {
-    const state = await installConsoleMocks(page, { rich: true });
+    const state = await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/settings");
     await page.getByTestId("handle-input").fill("ab");
     await expect(page.locator("#handle-status")).toContainText("at least 3 characters");
@@ -130,7 +130,7 @@ test.describe("claiming a handle", () => {
 
 test.describe("sending to a handle", () => {
   test("resolve, amount, note, review", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift");
 
     await page.getByTestId("rift-handle").fill(PEER.username);
@@ -149,7 +149,7 @@ test.describe("sending to a handle", () => {
   });
 
   test("a handle nobody holds cannot be reviewed", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift");
     await page.getByTestId("rift-handle").fill("ghostuser");
     await expect(page.getByText(/No Rift account uses/)).toBeVisible();
@@ -158,7 +158,7 @@ test.describe("sending to a handle", () => {
   });
 
   test("more than the balance is refused before the passkey", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift");
     await page.getByTestId("rift-handle").fill(PEER.username);
     await page.getByTestId("rift-currency").selectOption("USDC");
@@ -171,7 +171,7 @@ test.describe("sending to a handle", () => {
   });
 
   test("Rift is offered as a destination, but is not the default", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send");
     await expect(page.getByTestId("method-rift")).toBeVisible();
     await expect(page.getByTestId("method-rift")).toHaveAttribute("aria-checked", "false");
@@ -180,7 +180,7 @@ test.describe("sending to a handle", () => {
   });
 
   test("a link's handle and amount arrive prefilled", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto(`/app/send?method=rift&to=${PEER.username}&amount=25`);
     await expect(page.getByTestId("rift-handle")).toHaveValue(PEER.username);
     await expect(page.getByTestId("rift-amount")).toHaveValue("25");
@@ -199,13 +199,13 @@ test.describe("sending to a handle", () => {
  */
 test.describe("sending in a local currency", () => {
   test("defaults to the currency for the country, not the token", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
     await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
   });
 
   test("shows what will actually be sent, and the rate it used", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
     await page.getByTestId("rift-amount").fill("500");
     // 500 / 129 = 3.8759..., shown to 2dp so it reads as a check, not a claim.
@@ -213,17 +213,41 @@ test.describe("sending in a local currency", () => {
     await expect(page.getByTestId("rift-conversion")).toContainText("1 USDC = 129 KES");
   });
 
-  test("switching currency re-quotes the same typed number", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+  /**
+   * The currency picker changes the UNIT, so it must move the NUMBER too.
+   *
+   * It used to leave the number alone, which meant switching KES -> USDC on a
+   * typed "2000" turned a 15.50 dollar payment into a 2000 dollar one - and
+   * the old "we can't convert KES right now, try USDC" error pointed straight
+   * at that switch. What the picker must never do is change how much money
+   * leaves while the person only touched the unit.
+   */
+  test("switching currency keeps the VALUE, not the digits", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
+    // 1000 KES at 129 is about 7.75 USDC.
     await page.getByTestId("rift-amount").fill("1000");
+    await expect(page.getByTestId("rift-conversion")).toContainText("7.75 USDC");
+
     await page.getByTestId("rift-currency").selectOption("NGN");
-    // 1000 / 1545 = 0.647
-    await expect(page.getByTestId("rift-conversion")).toContainText("0.65 USDC");
+    // Same money, restated in naira: the digits changed, the USDC did not.
+    await expect(page.getByTestId("rift-amount")).not.toHaveValue("1000");
+    await expect(page.getByTestId("rift-conversion")).toContainText("7.75 USDC");
+  });
+
+  test("switching to USDC does not turn 2,000 shillings into 2,000 dollars", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-amount").fill("2000");
+    await page.getByTestId("rift-currency").selectOption("USDC");
+    // The exact figure, because this is the one that moves.
+    await expect(page.getByTestId("rift-amount")).toHaveValue("15.503876");
+    await page.getByTestId("rift-review").click();
+    await expect(page.getByTestId("rift-review-amount")).toContainText("15.50");
   });
 
   test("USDC is still offered, and then there is nothing to convert", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
     await page.getByTestId("rift-currency").selectOption("USDC");
     await page.getByTestId("rift-amount").fill("5");
@@ -231,7 +255,7 @@ test.describe("sending in a local currency", () => {
   });
 
   test("review shows the amount typed AND the USDC that moves", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
     await page.getByTestId("rift-amount").fill("500");
     await page.getByTestId("rift-review").click();
@@ -241,7 +265,7 @@ test.describe("sending in a local currency", () => {
 
   /** The balance is USDC; the ceiling has to be stated in what they typed. */
   test("the ceiling is expressed in the currency being typed", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
     await page.getByTestId("rift-amount").fill("99999999");
     await page.getByTestId("rift-amount").blur();
@@ -253,14 +277,14 @@ test.describe("sending in a local currency", () => {
    * the local currency would quietly change what they ask for.
    */
   test("a closed link with no currency is still USDC", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia&amount=25");
     await expect(page.getByTestId("rift-currency")).toHaveValue("USDC");
     await expect(page.getByTestId("rift-amount")).toHaveValue("25");
   });
 
   test("a closed link can name its own currency", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia&amount=500&currency=KES");
     await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
     await expect(page.getByTestId("rift-conversion")).toContainText("3.88 USDC");
@@ -269,7 +293,7 @@ test.describe("sending in a local currency", () => {
 
 test.describe("riftfi.com/@name", () => {
   test("an open link says who is being paid and asks for a sign-in", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto(`/@${PEER.username}`);
     await expect(page.getByTestId("pay-handle")).toHaveText(`@${PEER.username}`);
@@ -280,7 +304,7 @@ test.describe("riftfi.com/@name", () => {
   });
 
   test("a closed link shows the amount up front", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto(`/@${PEER.username}?amount=25`);
     await expect(page.getByTestId("pay-amount")).toHaveText("$25.00");
@@ -293,7 +317,7 @@ test.describe("riftfi.com/@name", () => {
    * 129x dollar ask.
    */
   test("a closed link in local currency shows that currency, and the USDC under it", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto(`/@${PEER.username}?amount=2000&currency=KES`);
     await expect(page.getByTestId("pay-amount")).toHaveText("2,000 KES");
@@ -305,7 +329,7 @@ test.describe("riftfi.com/@name", () => {
   });
 
   test("a currency nobody can quote still shows the number as typed", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto(`/@${PEER.username}?amount=2000&currency=ZZZ`);
     await expect(page.getByTestId("pay-amount")).toHaveText("2,000 ZZZ");
@@ -313,7 +337,7 @@ test.describe("riftfi.com/@name", () => {
   });
 
   test("a hand-edited currency is shape-checked, and USDC is treated as no currency", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto(`/@${PEER.username}?amount=25&currency=${encodeURIComponent("<script>")}`);
     await expect(page.getByTestId("pay-amount")).toHaveText("$25.00");
@@ -322,7 +346,7 @@ test.describe("riftfi.com/@name", () => {
   });
 
   test("a junk amount is dropped, not shown", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto(`/@${PEER.username}?amount=-5`);
     await expect(page.getByTestId("pay-amount")).toHaveCount(0);
@@ -330,7 +354,7 @@ test.describe("riftfi.com/@name", () => {
   });
 
   test("a handle nobody holds says so, and offers Rift", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await signOut(page);
     await page.goto("/@ghostuser");
     await expect(page.getByText("That username is not on Rift")).toBeVisible();
@@ -338,10 +362,60 @@ test.describe("riftfi.com/@name", () => {
 
   /** Signed in, the link is a shortcut into the one flow that moves money. */
   test("a signed-in payer lands on the send flow, prefilled", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto(`/@${PEER.username}?amount=25`);
     await expect(page).toHaveURL(new RegExp(`/app/send\\?method=rift&to=${PEER.username}&amount=25`));
     await expect(page.getByTestId("rift-amount")).toHaveValue("25");
+  });
+
+  /**
+   * A signed-OUT payer must not lose the ask at the door.
+   *
+   * Continue used to hand /auth a ?next= that nothing ever read: every
+   * landing site in the flow called navigate("/app"), so the handle, the
+   * amount and the currency were dropped and the payer arrived at an empty
+   * dashboard with no idea what they had come for. See src/lib/afterAuth.ts.
+   */
+  test("a signed-out payer carries the whole ask into sign-in", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null });
+    await signOut(page);
+    await page.goto(`/@${PEER.username}?amount=2000&currency=KES`);
+    await page.getByRole("button", { name: /Continue/ }).click();
+
+    // The target is in the URL...
+    await expect(page).toHaveURL(/\/auth\?next=/);
+    const next = decodeURIComponent(new URL(page.url()).searchParams.get("next") || "");
+    expect(next).toContain(`to=${PEER.username}`);
+    expect(next).toContain("amount=2000");
+    expect(next).toContain("currency=KES");
+
+    // ...and stored, which is what survives the steps in between.
+    const stored = await page.evaluate(() => sessionStorage.getItem("rift.after-auth"));
+    expect(stored).toBe(next);
+  });
+});
+
+test.describe("the send rails", () => {
+  /**
+   * The rail tabs used to call setParams({ method }) with an OBJECT, which
+   * replaces the whole query string: a payer who arrived from a pay link lost
+   * the handle, the amount and the currency the moment they touched any tab -
+   * including tapping the rail they were already on.
+   */
+  test("switching rail keeps the pay link's prefill", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null });
+    await page.goto(`/app/send?method=rift&to=${PEER.username}&amount=2000&currency=KES`);
+    await expect(page.getByTestId("rift-amount")).toHaveValue("2000");
+
+    await page.getByTestId("method-bank").click();
+    await expect(page).toHaveURL(new RegExp(`to=${PEER.username}`));
+    await expect(page).toHaveURL(/amount=2000/);
+    await expect(page).toHaveURL(/currency=KES/);
+
+    // Back to Rift and the ask is still there.
+    await page.getByTestId("method-rift").click();
+    await expect(page.getByTestId("rift-amount")).toHaveValue("2000");
+    await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
   });
 });
 
@@ -373,7 +447,7 @@ test.describe("payment links", () => {
   });
 
   test("without a username it invites you to pick one", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/payment-links");
     await expect(page.getByRole("button", { name: "Pick your username" })).toBeVisible();
     await expect(page.getByTestId("handle-link")).toHaveCount(0);
@@ -409,7 +483,7 @@ test.describe("activity", () => {
   };
 
   test("a Rift payment reads as a conversation, not an address", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.route(/\/v1\/ledger(\?.*)?$/, LEDGER([SENT, RECEIVED]));
     await page.goto("/app/payments");
 
@@ -422,7 +496,7 @@ test.describe("activity", () => {
   });
 
   test("the receipt keeps the note, the chain and the hash", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.route(/\/v1\/ledger(\?.*)?$/, LEDGER([SENT]));
     await page.goto("/app/payments");
     await page.locator("[data-testid=payment-row]:visible").first().click();
@@ -433,7 +507,7 @@ test.describe("activity", () => {
   });
 
   test("searching by handle finds the payment", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.route(/\/v1\/ledger(\?.*)?$/, LEDGER([SENT, RECEIVED]));
     await page.goto("/app/payments");
     await page.getByPlaceholder("Reference, address, amount").fill(PEER.username);
@@ -443,7 +517,7 @@ test.describe("activity", () => {
   });
 
   test("searching by what was written in the note finds it too", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.route(/\/v1\/ledger(\?.*)?$/, LEDGER([SENT, RECEIVED]));
     await page.goto("/app/payments");
     await page.getByPlaceholder("Reference, address, amount").fill("pizza");
@@ -458,7 +532,7 @@ test.describe("activity", () => {
  */
 test.describe("the username prompt on open", () => {
   test("asks for a username on the home screen, with a suggestion ready", async ({ page }) => {
-    const state = await installConsoleMocks(page, { rich: true });
+    const state = await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app");
 
     const prompt = page.getByTestId("handle-prompt");
@@ -488,7 +562,7 @@ test.describe("the username prompt on open", () => {
    * before they could pay.
    */
   test("stays out of the way of every page but home", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
 
     await page.goto("/app/settings");
     await expect(page.getByTestId("handle-input")).toBeVisible();
@@ -501,7 +575,7 @@ test.describe("the username prompt on open", () => {
   });
 
   test("Not now closes it for the session, and says so in sessionStorage not localStorage", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app");
     await expect(page.getByTestId("handle-prompt")).toBeVisible();
 
@@ -526,7 +600,7 @@ test.describe("the username prompt on open", () => {
    * owes the keyboard an exit, and a backdrop that looks dismissible has to be.
    */
   test("the close button, Escape and the backdrop all dismiss it", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
 
     await page.goto("/app");
     await page.getByTestId("handle-prompt-close").click();
@@ -550,7 +624,7 @@ test.describe("the username prompt on open", () => {
 
   /** The keyboard must not be thrown up before the ask has been read. */
   test("does not grab focus when it opens by itself", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app");
     await expect(page.getByTestId("handle-prompt")).toBeVisible();
     await expect(page.getByTestId("handle-input")).not.toBeFocused();
@@ -558,7 +632,7 @@ test.describe("the username prompt on open", () => {
 
   /** A name someone else holds is refused here exactly as it is on Settings. */
   test("rejects a taken name without closing", async ({ page }) => {
-    await installConsoleMocks(page, { rich: true });
+    await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app");
     const input = page.getByTestId("handle-input");
     await input.fill(PEER.username);

@@ -14,6 +14,7 @@ import {
 import { usePlatformDetection, useSafeLaunchParams } from "@/utils/platform";
 import { colors } from "@/constants";
 
+import { landingPath } from "@/lib/afterAuth";
 export default function Splash() {
   const navigate = useNavigate();
   const { isTelegram } = usePlatformDetection();
@@ -30,7 +31,7 @@ export default function Splash() {
     if (address == null || token == null) {
       navigate("/auth");
     } else {
-      navigate("/app");
+      navigate(landingPath());
     }
   };
 

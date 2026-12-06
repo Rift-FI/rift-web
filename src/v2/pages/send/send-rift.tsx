@@ -17,7 +17,7 @@ import useSendTranaction from "@/hooks/wallet/use-send-transaction";
 import useAnalytics from "@/hooks/use-analytics";
 import { useResolvedHandle } from "@/hooks/data/use-username";
 import useRates from "@/hooks/data/use-rates";
-import { TOKEN_CURRENCY, formatApprox, formatMoney, fromUsdc, quotable, rateFor, toUsdc } from "@/lib/rates";
+import { TOKEN_CURRENCY, formatApprox, formatMoney, localCurrency, maxInCurrency, parseCurrencyParam, quotable, rateFor, redenominate, toUsdc } from "@/lib/rates";
 import { NOTE_MAX, normalizeHandle } from "@/lib/username";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { explorerTxUrl } from "@/v2/lib/payments";
@@ -45,6 +45,16 @@ export default function SendRift() {
   const { sendTransactionMutation } = useSendTranaction();
 
   const [stage, setStage] = useState<Stage>("form");
+  /**
+   * The conversion, frozen at the moment Review was tapped.
+   *
+   * Rates are a react-query read with a 5 minute staleTime and the default
+   * refetchOnWindowFocus, so a sender who opened Review, switched app and came
+   * back got a QUIETLY DIFFERENT figure to approve than the one they had read.
+   * What leaves the wallet is now what was on screen when they said yes; the
+   * form recomputes freely, this does not.
+   */
+  const [quote, setQuote] = useState<{ usdc: number; fiat: number; ccy: string } | null>(null);
   const [handle, setHandle] = useState("");
   const [amount, setAmount] = useState("");
   /**
@@ -74,7 +84,7 @@ export default function SendRift() {
     // which is what every link minted before this existed meant - reading it
     // as the local currency would quietly change what those links ask for.
     if (amountParam && Number(amountParam) > 0) {
-      setCurrency(currencyParam ? currencyParam.toUpperCase() : TOKEN_CURRENCY);
+      setCurrency(parseCurrencyParam(currencyParam) ?? TOKEN_CURRENCY);
       setCurrencyTouched(true);
     }
   }, [toParam, amountParam, currencyParam]);
@@ -83,8 +93,7 @@ export default function SendRift() {
   // user already decided.
   useEffect(() => {
     if (currencyTouched || currency || !rates) return;
-    const local = rates.defaultCurrency;
-    setCurrency(local && rateFor(rates, local) ? local : TOKEN_CURRENCY);
+    setCurrency(localCurrency(rates));
   }, [rates, currency, currencyTouched]);
 
   const ccy = currency || TOKEN_CURRENCY;
@@ -106,10 +115,15 @@ export default function SendRift() {
   /** What will actually move. null when a fiat amount cannot be converted. */
   const usdc = toUsdc(amount, ccy, rates);
   const amountNum = usdc ?? 0;
+  /** The USDC that will move: the frozen quote once reviewing, else live. */
+  const sendUsdc = quote ? quote.usdc : amountNum;
+  /** The fiat figure the sender meant, likewise frozen. */
+  const sendFiat = quote ? quote.fiat : typedNum;
+  const sendCcy = quote ? quote.ccy : ccy;
   const isFiat = ccy !== TOKEN_CURRENCY;
   const rate = rateFor(rates, ccy);
   /** The balance, expressed in the currency being typed, for "Max" and errors. */
-  const maxInCcy = fromUsdc(max, ccy, rates);
+  const maxInCcy = maxInCurrency(max, ccy, rates);
 
   const handleError = !typed
     ? "Enter a Rift username"
@@ -123,7 +137,7 @@ export default function SendRift() {
     : !(typedNum > 0)
       ? "Amount must be greater than zero"
       : isFiat && usdc === null
-        ? `We can't convert ${ccy} right now. Try USDC.`
+        ? `We can't convert ${ccy} right now. Pick USDC and enter the amount again.`
         : amountNum > max
           ? `You can send up to ${maxInCcy !== null ? formatMoney(maxInCcy, ccy) : fmt(max)}`
           : null;
@@ -132,10 +146,19 @@ export default function SendRift() {
 
   async function approve() {
     if (!person) return;
+    /*
+      Nothing reaches a passkey prompt for a zero. The Review button is
+      disabled while the amount is unusable, but the review screen itself is a
+      live React tree: a rate that went away after Review was tapped used to
+      leave the confirm button offering "Send 0.00 USDC", and tapping it spent
+      a passkey ceremony on a transfer the backend would refuse. The frozen
+      quote makes this nearly unreachable; this makes it unreachable.
+    */
+    if (!(sendUsdc > 0)) return;
     setError(null);
     // The same duplicate-send guard the other rails use: an accidental
     // second tap inside the lock window is refused, with the wait it needs.
-    const lockError = checkAndSetTransactionLock("send", amountNum, person.address, TOKEN);
+    const lockError = checkAndSetTransactionLock("send", sendUsdc, person.address, TOKEN);
     if (lockError) {
       setError(lockError);
       setStage("failed");
@@ -148,12 +171,12 @@ export default function SendRift() {
         recipient: person.address,
         // Always the USDC that moves. The fiat figure below is what the
         // sender meant, and is display only on both sides.
-        amount: String(amountNum),
+        amount: String(sendUsdc),
         token: TOKEN,
         chain: CHAIN,
         note: note.trim() || null,
-        displayCurrency: isFiat ? ccy : null,
-        displayAmount: isFiat ? String(typedNum) : null,
+        displayCurrency: isFiat ? sendCcy : null,
+        displayAmount: isFiat ? String(sendFiat) : null,
       });
       setResult({ hash: r.hash, at: new Date() });
       setStage("done");
@@ -165,7 +188,14 @@ export default function SendRift() {
     }
   }
 
+  /** Back to editing: the frozen quote must not outlive the review screen. */
+  function backToForm() {
+    setQuote(null);
+    setStage("form");
+  }
+
   function reset() {
+    setQuote(null);
     setStage("form");
     setHandle("");
     setAmount("");
@@ -254,7 +284,7 @@ export default function SendRift() {
           <p className="mt-3 text-[16px] font-semibold text-ink">Transfer not sent</p>
           <p className="mt-1 max-w-sm text-[13.5px] text-ink-3">{error}</p>
           <div className="mt-5 flex gap-2">
-            <Button variant="secondary" onClick={() => setStage("form")}>
+            <Button variant="secondary" onClick={() => backToForm()}>
               Edit details
             </Button>
             <Button onClick={approve}>Try again</Button>
@@ -274,7 +304,7 @@ export default function SendRift() {
           title="To"
           description={reviewing ? undefined : "Free and instant between Rift accounts."}
           action={reviewing && (
-            <Button variant="ghost" size="sm" onClick={() => setStage("form")}>
+            <Button variant="ghost" size="sm" onClick={() => backToForm()}>
               Edit
             </Button>
           )}
@@ -335,7 +365,7 @@ export default function SendRift() {
           step={2}
           title="Amount"
           action={reviewing && (
-            <Button variant="ghost" size="sm" onClick={() => setStage("form")}>
+            <Button variant="ghost" size="sm" onClick={() => backToForm()}>
               Edit
             </Button>
           )}
@@ -344,13 +374,13 @@ export default function SendRift() {
           {reviewing ? (
             <div>
               <p className="text-[22px] font-semibold text-ink" data-testid="rift-review-amount">
-                {isFiat ? formatMoney(typedNum, ccy) : fmt(amountNum)}
+                {isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc)}
               </p>
               {isFiat ? (
                 // Never only the fiat figure: USDC is what actually leaves the
                 // wallet, and the sender should see it before they approve.
                 <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-usdc">
-                  {fmt(amountNum)} will be sent
+                  {fmt(sendUsdc)} will be sent
                 </p>
               ) : null}
             </div>
@@ -400,7 +430,12 @@ export default function SendRift() {
                     data-testid="rift-currency"
                     value={ccy}
                     onChange={(e) => {
-                      setCurrency(e.target.value);
+                      const next = e.target.value;
+                      // The number must follow the unit. See redenominate:
+                      // carrying "2000" from KES to USDC unchanged is a 129x
+                      // overpay, and it used to be one tap away.
+                      setAmount((prev) => redenominate(prev, ccy, next, rates));
+                      setCurrency(next);
                       setCurrencyTouched(true);
                     }}
                     className="cursor-pointer rounded-full bg-surface-subtle px-2.5 py-1 text-[12px] font-semibold text-ink ring-1 ring-hairline hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
@@ -455,11 +490,11 @@ export default function SendRift() {
 
       {reviewing ? (
         <div className="flex gap-2">
-          <Button variant="secondary" block onClick={() => setStage("form")}>
+          <Button variant="secondary" block onClick={() => backToForm()}>
             Back
           </Button>
           <Button block onClick={approve} data-testid="rift-confirm">
-            Send {fmt(amountNum)}
+            Send {fmt(sendUsdc)}
           </Button>
         </div>
       ) : (
@@ -470,7 +505,11 @@ export default function SendRift() {
           data-testid="rift-review"
           onClick={() => {
             setTouched({ handle: true, amount: true });
-            if (ready) setStage("review");
+            if (!ready) return;
+            // Freeze before the stage flips: everything the next screen shows
+            // and sends comes from this snapshot.
+            setQuote({ usdc: amountNum, fiat: typedNum, ccy });
+            setStage("review");
           }}
         >
           Review

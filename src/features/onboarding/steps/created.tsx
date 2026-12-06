@@ -17,7 +17,9 @@ import PasskeySetup from "@/components/passkey/passkey-setup";
 import useWalletStatus from "@/hooks/wallet/use-wallet-status";
 import { useMyHandle } from "@/hooks/data/use-username";
 import HandleClaimForm from "@/v2/pages/profile/handle-claim-form";
+import { dismissHandlePrompt } from "@/v2/shell/handle-prompt-state";
 
+import { landingPath } from "@/lib/afterAuth";
 export default function Created() {
   const { signInMutation, signUpMutation } = useFlow();
   const loading = signInMutation?.isPending || signUpMutation?.isPending;
@@ -53,7 +55,7 @@ export default function Created() {
   const handleSkipToHome = () => {
     logEvent("WALLET_CREATED");
     logEvent("ONBOARDING_SKIP_TO_HOME");
-    navigate("/app");
+    navigate(landingPath());
   };
 
   const handleEnableNotifications = async () => {
@@ -108,6 +110,15 @@ export default function Created() {
               <button
                 onClick={() => {
                   logEvent("ONBOARDING_HANDLE_SKIPPED");
+                  /*
+                    Record the dismissal, or the shell's own prompt opens the
+                    moment this flow reaches /app - asking the same question
+                    twice about three seconds apart, which is exactly the nag
+                    the session-scoped dismissal exists to prevent. This step
+                    lives under /auth, outside ConsoleShell, so nothing else
+                    writes the key for us.
+                  */
+                  dismissHandlePrompt();
                   setHandleDone(true);
                 }}
                 data-testid="onboarding-handle-skip"

@@ -12,7 +12,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { AtSign } from "lucide-react";
 import { useMyHandle } from "@/hooks/data/use-username";
 import { useRates } from "@/hooks/data/use-rates";
-import { TOKEN_CURRENCY, formatApprox, quotable, rateFor, toUsdc } from "@/lib/rates";
+import { TOKEN_CURRENCY, formatApprox, localCurrency, quotable, toUsdc } from "@/lib/rates";
 import { handleLink, handleLinkWithAmount } from "@/lib/username";
 import { Button, Card, CardHeader, CopyButton, Field, INPUT_CLASS } from "@/v2/ui";
 import { HandleAvatar } from "@/v2/ui/handle";
@@ -29,8 +29,7 @@ export function HandleLinkCard() {
   const [currencyTouched, setCurrencyTouched] = useState(false);
   useEffect(() => {
     if (currencyTouched || currency || !rates) return;
-    const local = rates.defaultCurrency;
-    setCurrency(local && rateFor(rates, local) ? local : TOKEN_CURRENCY);
+    setCurrency(localCurrency(rates));
   }, [rates, currency, currencyTouched]);
   const ccy = currency || TOKEN_CURRENCY;
   const options = useMemo(() => [TOKEN_CURRENCY, ...quotable(rates).map((c) => c.currency)], [rates]);

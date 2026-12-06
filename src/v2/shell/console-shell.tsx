@@ -11,6 +11,7 @@ import { handleSuspension } from "@/utils/api-suspension-handler";
 import { useOnboardingDemo } from "@/contexts/OnboardingDemoContext";
 import NotificationEmailSetup from "@/components/ui/notification-email-setup";
 import HandlePrompt from "./handle-prompt";
+import { clearHandlePromptDismissal } from "./handle-prompt-state";
 import PasskeySetupGate from "@/components/passkey/passkey-setup-gate";
 import PendingApprovalsBanner from "@/components/passkey/pending-approvals-banner";
 import { DeviceGate } from "@/v2/pages/devices/approve-panel";
@@ -32,6 +33,10 @@ export function useSignOut() {
     logEvent("SIGN_OUT", { reason: "manual_logout" });
     posthog.reset();
     localStorage.clear();
+    // sessionStorage is NOT covered by localStorage.clear(), and the username
+    // prompt's "Not now" lives there. Left behind, the next person to sign in
+    // on this tab is never asked for a username.
+    clearHandlePromptDismissal();
     navigate("/auth");
   };
 }
@@ -229,7 +234,7 @@ export default function ConsoleShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { logEvent } = useAnalytics();
-  const { checkAndStartDemo } = useOnboardingDemo();
+  const { checkAndStartDemo, hasCompletedDemo } = useOnboardingDemo();
   const hasCheckedDemo = useRef(false);
   const { data: user } = useUser();
   const [showEmailSetup, setShowEmailSetup] = useState(false);
@@ -304,8 +309,22 @@ export default function ConsoleShell({ children }: { children: ReactNode }) {
       </div>
       <MobileTabs />
       <NotificationEmailSetup isOpen={showEmailSetup} onComplete={() => setShowEmailSetup(false)} />
-      {/* Asked after the email nudge, never alongside it. */}
-      <HandlePrompt enabled={!showEmailSetup} />
+      {/*
+        Last in the queue, deliberately. Three things can own a brand-new
+        account's first screen and all three outrank a username:
+
+          !!user          - showEmailSetup is only decided once the user loads,
+                            so without this the prompt paints first and is then
+                            unmounted under the email gate, losing the draft.
+          !showEmailSetup - a notification email is a security requirement.
+          hasCompletedDemo- checkAndStartDemo() fires 800ms after mount for any
+                            account that has not finished the tour, and the
+                            tour is a z-[9999] overlay with pointerEvents:auto.
+                            It would dim this modal to 20% and swallow every
+                            click, and a click aimed at its spotlight hole
+                            would land on our backdrop and dismiss us instead.
+      */}
+      <HandlePrompt enabled={!!user && !showEmailSetup && hasCompletedDemo} />
     </div>
   );
 }

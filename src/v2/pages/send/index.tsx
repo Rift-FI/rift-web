@@ -33,6 +33,21 @@ export default function Send() {
   const raw = params.get("method") as Method | null;
   const method: Method = raw && DESTINATIONS.some((d) => d.value === raw) ? raw : "mobile";
 
+  /**
+   * Switch rail, keeping everything else in the URL.
+   *
+   * This used to be setParams({ method }) - an object, which REPLACES the
+   * whole query string. A payer arriving from a pay link at
+   * ?method=rift&to=amschel&amount=2000&currency=KES lost the handle, the
+   * amount and the currency the moment they touched any tab, including
+   * tapping "Rift" again. Switching away and back now restores the prefill.
+   */
+  function selectMethod(value: Method) {
+    const next = new URLSearchParams(params);
+    next.set("method", value);
+    setParams(next, { replace: true });
+  }
+
   // A deep link can select a rail that sits off the right edge on a phone.
   const activeRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -73,7 +88,7 @@ export default function Send() {
               role="radio"
               aria-checked={active}
               data-testid={`method-${d.value}`}
-              onClick={() => setParams({ method: d.value }, { replace: true })}
+              onClick={() => selectMethod(d.value)}
               className={cn(
                 "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-semibold transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-1",

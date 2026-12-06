@@ -14,6 +14,7 @@ import useDesktopDetection from "@/hooks/use-desktop-detection";
 import DesktopPageLayout from "@/components/layouts/desktop-page-layout";
 import rift from "@/lib/rift";
 
+import { landingPath } from "@/lib/afterAuth";
 const usernamePasswordSchema = z.object({
   externalId: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -63,7 +64,7 @@ export default function UsernamePassword(props: Props) {
           password: values.password,
         });
 
-        navigate("/app");
+        navigate(landingPath());
       } catch (e) {
         
         toast.custom(

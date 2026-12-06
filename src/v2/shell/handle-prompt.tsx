@@ -14,6 +14,7 @@ import { useLocation } from "react-router";
 import { AtSign, X } from "lucide-react";
 import { useMyHandle } from "@/hooks/data/use-username";
 import useWalletStatus from "@/hooks/wallet/use-wallet-status";
+import { passkeySetupDeferred } from "@/lib/passkeyBlocked";
 import HandleClaimForm from "@/v2/pages/profile/handle-claim-form";
 import { dismissHandlePrompt, handlePromptDismissed, shouldPromptForHandle } from "./handle-prompt-state";
 
@@ -28,7 +29,11 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
     enabled,
     loading: isLoading,
     username: data ? data.username ?? null : undefined,
-    needsPasskeySetup: wallet?.needsPasskeySetup,
+    // Deferred counts as "not on screen". needsPasskeySetup stays true for
+    // somebody who tapped "View my account for now" in a webview that cannot
+    // make passkeys - PasskeySetupGate stops rendering, so suppressing on the
+    // raw flag would leave that cohort never asked for a username at all.
+    needsPasskeySetup: wallet?.needsPasskeySetup === true && !passkeySetupDeferred(),
     dismissed,
     claimed,
     pathname: location.pathname,
@@ -54,7 +59,7 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
 
   return (
     <div
-      className="fixed inset-0 z-[55] flex items-end justify-center bg-[#0b1214]/50 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[55] flex items-end justify-center overflow-y-auto overscroll-contain bg-[#0b1214]/50 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="handle-prompt-title"
@@ -65,7 +70,7 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
         if (e.target === e.currentTarget) close();
       }}
     >
-      <div className="w-full max-w-[420px] rounded-t-2xl border border-hairline bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal sm:rounded-2xl sm:p-6 sm:pb-6">
+      <div className="my-auto w-full max-w-[420px] flex-shrink-0 rounded-t-2xl border border-hairline bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal sm:rounded-2xl sm:p-6 sm:pb-6">
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-teal-50">
             <AtSign className="h-4 w-4 text-accent-primary" aria-hidden="true" />

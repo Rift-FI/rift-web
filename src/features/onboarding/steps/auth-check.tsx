@@ -4,6 +4,7 @@ import { useFlow } from "../context";
 import { usePlatformDetection } from "@/utils/platform";
 import rift from "@/lib/rift";
 
+import { landingPath } from "@/lib/afterAuth";
 export default function AuthCheck() {
   const flow = useFlow();
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function AuthCheck() {
 
     if (auth_token && address) {
       rift.setBearerToken(auth_token);
-      navigate("/app");
+      navigate(landingPath());
     } else {
       flow.goToNext("start");
     }

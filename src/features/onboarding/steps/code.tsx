@@ -21,6 +21,7 @@ import useDesktopDetection from "@/hooks/use-desktop-detection";
 import rift from "@/lib/rift";
 import DesktopPageLayout from "@/components/layouts/desktop-page-layout";
 
+import { landingPath } from "@/lib/afterAuth";
 const codeSchema = z.object({
   code: z.string().max(4),
 });
@@ -70,7 +71,7 @@ export default function Code(props: Props) {
           };
 
           await flow.signInMutation.mutateAsync(loginParams);
-          navigate("/app");
+          navigate(landingPath());
         } catch (loginError) {
           const message = friendlyApiErrorMessage(loginError, { otp: true });
           toast.custom(() => <RenderErrorToast message={message} />, {

@@ -102,7 +102,15 @@ export interface MockOptions {
   device?: "trusted" | "pending" | "cooling_off" | "revoked" | "none";
   /** GET /v1/devices/policy → enforced (money actions get 403 when not trusted). */
   deviceEnforced?: boolean;
-  /** This account’s Rift handle. `null` (default) = not claimed yet. */
+  /**
+   * This account’s Rift handle.
+   *
+   * Defaults to a CLAIMED one, because a signed-in user in almost every spec
+   * is an ordinary user and an ordinary user has a handle. It used to default
+   * to null, which meant the first-run username prompt opened on /app in every
+   * spec that never mentioned handles - a full-screen overlay that swallowed
+   * the clicks those specs were making. Pass null to get the unclaimed state.
+   */
   username?: string | null;
 }
 
@@ -123,6 +131,8 @@ const DIRECTORY: Record<string, { username: string; displayName: string | null; 
   [PEER.username]: PEER,
   amschel: { username: "amschel", displayName: null, address: "0x1b4F0e9851971998e732078544c96b36c3D1B9F2" },
 };
+/** What `username` is when a spec does not say. Must exist in DIRECTORY. */
+const DEFAULT_HANDLE = "amschel";
 const SUGGESTIONS = ["acmetraders", "acme_traders", "acmetraders704"];
 const RESERVED_HANDLES = new Set(["rift", "support", "admin", "wallet", "app"]);
 const HANDLE_MESSAGE: Record<string, string> = {
@@ -188,7 +198,7 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
     onrampPolls: 0,
     kycVerified: opts.kycVerified ?? true,
     beneficiaries: (opts.beneficiaries ?? rich) ? BENEFICIARIES.map((b) => ({ ...b })) : [],
-    username: opts.username ?? null,
+    username: opts.username === undefined ? DEFAULT_HANDLE : opts.username,
     device: { id: "dev_this", label: "", platform: "web", status: opts.device && opts.device !== "none" ? opts.device : "trusted", createdAt: new Date().toISOString(), lastSeenAt: new Date().toISOString(), coolingOffUntil: opts.device === "cooling_off" ? new Date(Date.now() + 23 * 3600_000).toISOString() : null },
     otherDevices: [
       { id: "dev_mac", label: "Safari on Mac", platform: "macos", status: "trusted", createdAt: "2026-09-01T09:00:00Z", lastSeenAt: new Date(Date.now() - 2 * 3600_000).toISOString(), trustedAt: "2026-09-01T09:00:00Z" },

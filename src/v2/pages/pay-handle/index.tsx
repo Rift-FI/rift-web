@@ -22,33 +22,32 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { ArrowRight, Loader2 } from "lucide-react";
 import { useResolvedHandle } from "@/hooks/data/use-username";
 import { useRates } from "@/hooks/data/use-rates";
-import { TOKEN_CURRENCY, formatApprox, formatMoney, toUsdc } from "@/lib/rates";
+import { TOKEN_CURRENCY, formatApprox, formatMoney, parseCurrencyParam, toUsdc } from "@/lib/rates";
 import { handleLink } from "@/lib/username";
 import { Button, Card, Page } from "@/v2/ui";
 import { HandleAvatar } from "@/v2/ui/handle";
+
+/**
+ * The largest ask a link may carry.
+ *
+ * Generous on purpose. The old cap was 1,000,000, which is about $7,750 in
+ * KES and $625 in NGN - everyday sums in both - so an ordinary request for
+ * "2,000,000 NGN" was refused. This is only a guard against an absurd or
+ * overflowing URL; what can actually be sent is bounded by the sender's
+ * balance on the send screen, not here.
+ */
+const MAX_ASK = 1_000_000_000;
 
 /** A positive, sanely-bounded amount, or null. Never trusted from a URL. */
 function parseAmount(raw: string | null): number | null {
   if (!raw) return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0 || n > 1000000) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_ASK) return null;
   return Math.round(n * 1e6) / 1e6;
 }
 
 const usd = (n: number) =>
   "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/**
- * The currency the asker typed in, if any. Shape-checked rather than trusted:
- * this is a public URL anyone can hand-edit, and whatever comes out of it is
- * rendered as the amount somebody is about to pay. USDC is dropped because a
- * bare link already means USDC.
- */
-function parseCurrency(raw: string | null): string | null {
-  if (!raw) return null;
-  const c = raw.trim().toUpperCase();
-  return /^[A-Z]{3,5}$/.test(c) && c !== TOKEN_CURRENCY ? c : null;
-}
 
 export default function PayHandle() {
   /**
@@ -62,7 +61,14 @@ export default function PayHandle() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const amount = parseAmount(params.get("amount"));
-  const currency = parseCurrency(params.get("currency"));
+  const currency = parseCurrencyParam(params.get("currency"));
+  /*
+    An amount was asked for and we refused it. Worth saying: silently falling
+    through to "you will choose the amount" let a mangled link look like a
+    deliberate open request, and the payer had no way to know a figure had
+    been dropped.
+  */
+  const amountDropped = !!params.get("amount") && amount === null;
   const { looking, person, notFound } = useResolvedHandle(handle);
   const signedIn = !!localStorage.getItem("token");
   // Anything in this slot that is not a handle is somebody else URL, not ours.
@@ -143,7 +149,11 @@ export default function PayHandle() {
               ) : null}
             </>
           ) : (
-            <p className="mt-5 text-[13.5px] text-ink-3">You will choose the amount on the next step.</p>
+            <p className="mt-5 text-[13.5px] text-ink-3" data-testid="pay-amount-open">
+              {amountDropped
+                ? "That link's amount didn't look right, so you'll enter it on the next step."
+                : "You will choose the amount on the next step."}
+            </p>
           )}
 
           <Button

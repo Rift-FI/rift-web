@@ -1,4 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
+import { useLocation } from "react-router";
+import { rememberNext } from "@/lib/afterAuth";
 import OnboardingContextProvider, { useFlow } from "./context";
 import Start from "./steps/start";
 import Identifier from "./steps/identifier";
@@ -21,6 +23,18 @@ export default function Onboarding() {
 
 export function _Onboarding() {
   const flow = useFlow();
+  /*
+    Where to go when this flow finishes. The public pay page sends a payer
+    here as "/auth?next=/app/send?...", and every landing site below used to
+    call navigate("/app") and throw that away - the payer arrived at an empty
+    dashboard with no idea what they had come for. Read once on mount, not per
+    step, so a step that rewrites the query string cannot lose it.
+  */
+  const { search } = useLocation();
+  useEffect(() => {
+    rememberNext(search);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const CURRENT_STEP = flow.currentStep;
 
   const RenderOnboardingStep = useCallback(() => {

@@ -78,6 +78,54 @@ export function fromUsdc(usdc: number, currency: string, r: Rates | undefined): 
 }
 
 /**
+ * The typed amount, re-denominated when the currency picker changes.
+ *
+ * Without this the picker changed the UNIT and left the NUMBER: "2000" picked
+ * in KES stayed "2000" when switched to USDC, which is about 129x what the
+ * person meant to send. The old "we can't convert KES right now, try USDC"
+ * error invited exactly that switch.
+ *
+ * Returns "" when the value cannot be carried across honestly - a cleared box
+ * asks for a number again, which is safe; a stale number is not. The caller
+ * must apply the result even when it is empty.
+ */
+export function redenominate(
+  amount: string,
+  from: string,
+  to: string,
+  r: Rates | undefined
+): string {
+  if (!amount.trim() || from === to) return amount;
+  const usdc = toUsdc(amount, from, r);
+  if (usdc === null) return "";
+  if (to === TOKEN_CURRENCY) {
+    // Trailing zeros trimmed: "15.50" is right, "15.500000" is noise.
+    return String(Math.round(usdc * 1e6) / 1e6);
+  }
+  const out = fromUsdc(usdc, to, r);
+  return out === null ? "" : String(out);
+}
+
+/**
+ * The biggest amount, in `currency`, that still converts to <= `maxUsdc`.
+ *
+ * fromUsdc rounds to the nearest cent, so it rounds UP half the time: the
+ * figure the Max button produced converted back to MORE USDC than the balance
+ * could cover, and the only thing standing between the user and a failed
+ * transfer was an error message on the amount they had just been handed.
+ * Stepping down to the cent below keeps Max sendable.
+ */
+export function maxInCurrency(maxUsdc: number, currency: string, r: Rates | undefined): number | null {
+  const n = fromUsdc(maxUsdc, currency, r);
+  if (n === null) return null;
+  if (currency === TOKEN_CURRENCY) return n;
+  const back = toUsdc(n, currency, r);
+  if (back !== null && back <= maxUsdc) return n;
+  const stepped = Math.round((n - 0.01) * 100) / 100;
+  return stepped > 0 ? stepped : 0;
+}
+
+/**
  * The "≈ 3.91 USDC" under the amount box. Two decimals, not six: this is a
  * sanity check a person reads in a second, and 3.908332 reads as precision
  * that the rate does not actually have. The exact figure is what gets sent
@@ -85,6 +133,40 @@ export function fromUsdc(usdc: number, currency: string, r: Rates | undefined): 
  */
 export function formatApprox(n: number): string {
   return `${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${TOKEN_CURRENCY}`;
+}
+
+/**
+ * The currency to pre-select in an amount box.
+ *
+ * Only ever a local currency when the server actually knows where the caller
+ * is. GET /rates falls back to KES when its IP lookup fails, which is fine as
+ * a display default but not for the box somebody types a payment into:
+ * someone in Lagos whose IP did not resolve would find KES pre-selected and
+ * type 5000 meaning naira, sending about 12x what they meant. USDC is never
+ * ambiguous, so it is what we fall back to.
+ */
+export function localCurrency(r: Rates | undefined): string {
+  if (!r || !r.detectedCountry) return TOKEN_CURRENCY;
+  const c = r.defaultCurrency;
+  return c && rateFor(r, c) ? c : TOKEN_CURRENCY;
+}
+
+/**
+ * A currency code off a URL, or null.
+ *
+ * One rule for every entry point - the public pay page, the send screen and a
+ * pasted link all used to apply their own, so the same link could mean three
+ * different things depending on how it was opened. Shape-checked rather than
+ * trusted: these arrive on links anyone can hand-edit, and whatever comes out
+ * is rendered as the amount somebody is about to pay.
+ *
+ * USDC returns null because a link without a currency already means USDC; the
+ * caller supplies that default itself.
+ */
+export function parseCurrencyParam(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const c = raw.trim().toUpperCase();
+  return /^[A-Z]{3,5}$/.test(c) && c !== TOKEN_CURRENCY ? c : null;
 }
 
 export function formatMoney(n: number, currency: string): string {

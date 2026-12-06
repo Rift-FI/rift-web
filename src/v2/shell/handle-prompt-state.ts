@@ -27,6 +27,19 @@ export function dismissHandlePrompt() {
 }
 
 /**
+ * Called on sign-out. The dismissal is per-session, not per-account, and
+ * `localStorage.clear()` does not touch sessionStorage — so without this, user
+ * B signing in on the same tab inherits user A's "Not now" and is never asked.
+ */
+export function clearHandlePromptDismissal() {
+  try {
+    sessionStorage.removeItem(HANDLE_PROMPT_DISMISS_KEY);
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+/**
  * Home only — an allow-list, not a deny-list.
  *
  * "Ask when they open the app" means the screen the app opens on. A deny-list
