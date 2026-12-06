@@ -11,8 +11,8 @@ import SendWallet from "./send-wallet";
 type Method = "rift" | "wallet" | "mobile" | "bank" | "till" | "paybill";
 
 const DESTINATIONS: { value: Method; label: string; icon: typeof Wallet }[] = [
-  // Rift first: it is the only free, instant destination, so it should be the
-  // one a user sees before they reach for a slower rail. The DEFAULT stays
+  // Rift first: it is the only destination Rift takes no cut on, so it should
+  // be the one a user sees before they reach for a dearer rail. The DEFAULT stays
   // "mobile" below, because that is where the existing volume goes and
   // changing a default silently re-routes habits.
   { value: "rift", label: "Rift", icon: AtSign },
@@ -69,8 +69,14 @@ export default function Send() {
 
         Selected is INK, not teal: teal is this app's single accent and it
         belongs to the action (Continue / Send). A teal selector competes with
-        the button underneath it. The one accent kept is the "Free" tag on
+        the button underneath it. The one accent kept is the "No fee" tag on
         Rift, the only thing here a person cannot read off the label.
+
+        It says "No fee", not "Free". Rift takes nothing on a Rift-to-Rift
+        transfer, which is the real difference from every other rail here -
+        those carry 2.7-7% inside the offramp rate. But the network still
+        charges gas, paid out of the sender's own balance, so "Free" was a
+        promise the balance would contradict.
       */}
       <div
         role="radiogroup"
@@ -99,7 +105,7 @@ export default function Send() {
               {d.label}
               {d.value === "rift" && !active ? (
                 <span className="rounded-full bg-teal-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-accent-primary">
-                  Free
+                  No fee
                 </span>
               ) : null}
             </button>

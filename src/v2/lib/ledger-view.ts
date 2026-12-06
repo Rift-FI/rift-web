@@ -135,8 +135,9 @@ export function ledgerToPayment(e: LedgerEntry): Payment {
   /**
    * A Rift-to-Rift payment is still an on-chain transfer underneath, but
    * naming the chain here would be noise: for the two people involved it is
-   * simply “Rift”, free and instant. The chain is still on the receipt via
-   * `chain` and `txHash`, so nothing is hidden — just not led with.
+   * simply “Rift”: instant, and with no cut taken. The chain is still on
+   * the receipt via `chain` and `txHash`, so nothing is hidden — just not
+   * led with.
    */
   const rift = !!e.metadata?.riftToRift || !!c.username;
   const note = typeof e.metadata?.note === "string" ? e.metadata.note : null;

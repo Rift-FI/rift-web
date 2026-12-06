@@ -15,6 +15,7 @@ import { useRates } from "@/hooks/data/use-rates";
 import { TOKEN_CURRENCY, formatApprox, localCurrency, quotable, toUsdc } from "@/lib/rates";
 import { handleLink, handleLinkWithAmount } from "@/lib/username";
 import { Button, Card, CardHeader, CopyButton, Field, INPUT_CLASS } from "@/v2/ui";
+import { CurrencyPicker } from "@/v2/ui/currency-picker";
 import { HandleAvatar } from "@/v2/ui/handle";
 
 export function HandleLinkCard() {
@@ -108,26 +109,24 @@ export function HandleLinkCard() {
               placeholder="any amount"
               inputMode="decimal"
             />
-            {/* Native select: one tap on a phone, correct for free, short list. */}
-            <label htmlFor="handle-link-currency" className="sr-only">
-              Currency
-            </label>
-            <select
-              id="handle-link-currency"
-              data-testid="handle-link-currency"
+            {/*
+              The shared picker, not a native <select>.
+              rift-ui.spec.ts:120 enforces "no native control on a main screen"
+              across every route, and /app/payment-links is one of them: I put a
+              native select here and broke a standing rule the rest of the app
+              already follows. Flags and full currency names come free with it.
+            */}
+            <CurrencyPicker
               value={ccy}
-              onChange={(e) => {
-                setCurrency(e.target.value);
+              codes={options}
+              variant="chip"
+              compact
+              testId="handle-link-currency"
+              onChange={(c) => {
+                setCurrency(c);
                 setCurrencyTouched(true);
               }}
-              className="cursor-pointer rounded-full bg-surface-subtle px-2.5 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-hairline hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-            >
-              {options.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         </Field>
 

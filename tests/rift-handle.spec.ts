@@ -137,7 +137,8 @@ test.describe("sending to a handle", () => {
     await expect(page.getByText(PEER.displayName)).toBeVisible();
     await expect(page.getByText(`@${PEER.username}`).first()).toBeVisible();
 
-    await page.getByTestId("rift-currency").selectOption("USDC");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
     await page.getByTestId("rift-amount").fill("12.5");
     await page.getByTestId("rift-note").fill("pizza 🍕");
     await page.getByTestId("rift-review").click();
@@ -161,10 +162,18 @@ test.describe("sending to a handle", () => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift");
     await page.getByTestId("rift-handle").fill(PEER.username);
-    await page.getByTestId("rift-currency").selectOption("USDC");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
     await page.getByTestId("rift-amount").fill("999999");
     await page.getByTestId("rift-amount").blur();
-    await expect(page.getByText(/You can send up to/)).toBeVisible();
+    /*
+      The shortfall is the Pay-from picker's to report, not the amount box's:
+      the picker is the thing that can also offer the move that fixes it, so
+      repeating it under the input would read as a dead end beside a panel
+      with a button. It quotes what was TYPED - the 1% gas headroom is in the
+      gate, and showing it would ask for 1% more than the person did.
+    */
+    await expect(page.getByText(/You need 999,999.00 USDC and have/)).toBeVisible();
     // Review is dead until the amount is sendable: there is nothing to confirm.
     await expect(page.getByTestId("rift-review")).toBeDisabled();
     await expect(page.getByTestId("rift-confirm")).toHaveCount(0);
@@ -188,6 +197,103 @@ test.describe("sending to a handle", () => {
 });
 
 /**
+ * Which balance pays.
+ *
+ * This screen used to pin itself to Base USDC and read exactly one row of the
+ * balance, so USDT on Base and USDC on any other chain were invisible to it:
+ * "0.00 available", Max dead, nobody payable - while the money sat on the home
+ * screen the whole time. Nothing underneath asked for that. A handle resolves
+ * to a single smart-account address, an ERC-4337 account has the same address
+ * on every EVM chain, and the backend writes both ledger entries from whatever
+ * chain and token the client names. It was a UI decision, and it cost people
+ * the use of their own funds.
+ *
+ * The default spread in the mocks is 12,480.55 USDC on Base, 1,520 USDC on
+ * Polygon and 860.25 USDT on Arbitrum. Under the old screen, $2,380 of that
+ * did not exist.
+ */
+test.describe("choosing which balance pays", () => {
+  test("money on another chain can still pay a handle", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null, balances: { "USDC:POLYGON": 420 } });
+    await page.goto("/app/send?method=rift&to=cynthia");
+
+    // Nothing on Base at all, and the screen still found the money.
+    await expect(page.getByTestId("source-polygon-usdc")).toBeVisible();
+    await expect(page.getByTestId("source-polygon-usdc")).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
+    await page.getByTestId("rift-amount").fill("100");
+    await expect(page.getByTestId("rift-review")).toBeEnabled();
+    await page.getByTestId("rift-review").click();
+    // The review names the balance, so nobody approves a chain by accident.
+    await expect(page.getByTestId("rift-review-source")).toContainText("USDC on Polygon");
+  });
+
+  test("a USDT balance pays too, and the unit says USDT, not USDC", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null, balances: { "USDT:ARBITRUM": 500 } });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await expect(page.getByTestId("source-arbitrum-usdt")).toHaveAttribute("aria-pressed", "true");
+
+    /*
+      The stablecoin option is labelled with the token that will actually
+      move. Saying "USDC" above a number that leaves as USDT is the same class
+      of lie as the 129x currency bug: the figure is right and the unit is not.
+    */
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDT/ }).click();
+    await expect(page.getByTestId("rift-currency")).toContainText("USDT");
+
+    await page.getByTestId("rift-amount").fill("40");
+    await page.getByTestId("rift-review").click();
+    await expect(page.getByTestId("rift-confirm")).toContainText("40.00 USDT");
+    await expect(page.getByTestId("rift-review-source")).toContainText("USDT on Arbitrum");
+  });
+
+  test("Base USDC is still what gets picked when it covers the amount", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    // The point of the picker is not to ASK - it is to stop being wrong. With
+    // a Base balance that covers it, the answer is the same as it always was,
+    // and the sender taps nothing.
+    await expect(page.getByTestId("source-base-usdc")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("switching the balance leaves the amount alone", async ({ page }) => {
+    await installConsoleMocks(page, { rich: true, username: null });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
+    await page.getByTestId("rift-amount").fill("25");
+
+    await page.getByTestId("source-polygon-usdc").click();
+    await expect(page.getByTestId("source-polygon-usdc")).toHaveAttribute("aria-pressed", "true");
+    /*
+      USDC and USDT are both dollar-pegged, so changing which balance pays
+      does not change the unit - and therefore must not change the number.
+      The currency picker had to learn this the expensive way (2,000 KES
+      becoming 2,000 USDC, a 129x overpay); the same rule holds on this axis
+      for the opposite reason.
+    */
+    await expect(page.getByTestId("rift-amount")).toHaveValue("25");
+  });
+
+  test("a balance that cannot cover it on its own offers the move that would", async ({ page }) => {
+    // 1,200 on Polygon + 900 on Base: neither covers 1,500, together they do.
+    await installConsoleMocks(page, { rich: true, username: null, balances: { "USDC:BASE": 900, "USDC:POLYGON": 1200 } });
+    await page.goto("/app/send?method=rift&to=cynthia");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
+    await page.getByTestId("rift-amount").fill("1500");
+    await page.getByTestId("rift-amount").blur();
+
+    // Not "you can't", but "here is the one step that makes it work".
+    await expect(page.getByTestId("move-first")).toBeVisible();
+    await expect(page.getByTestId("rift-review")).toBeDisabled();
+  });
+});
+
+/**
  * "Send 50 KES" on a rail that only moves USDC.
  *
  * The amount box takes a currency because somebody in Nairobi thinks in
@@ -201,7 +307,7 @@ test.describe("sending in a local currency", () => {
   test("defaults to the currency for the country, not the token", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
-    await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
+    await expect(page.getByTestId("rift-currency")).toContainText("KES");
   });
 
   test("shows what will actually be sent, and the rate it used", async ({ page }) => {
@@ -229,7 +335,8 @@ test.describe("sending in a local currency", () => {
     await page.getByTestId("rift-amount").fill("1000");
     await expect(page.getByTestId("rift-conversion")).toContainText("7.75 USDC");
 
-    await page.getByTestId("rift-currency").selectOption("NGN");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /NGN/ }).click();
     // Same money, restated in naira: the digits changed, the USDC did not.
     await expect(page.getByTestId("rift-amount")).not.toHaveValue("1000");
     await expect(page.getByTestId("rift-conversion")).toContainText("7.75 USDC");
@@ -239,7 +346,8 @@ test.describe("sending in a local currency", () => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
     await page.getByTestId("rift-amount").fill("2000");
-    await page.getByTestId("rift-currency").selectOption("USDC");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
     // The exact figure, because this is the one that moves.
     await expect(page.getByTestId("rift-amount")).toHaveValue("15.503876");
     await page.getByTestId("rift-review").click();
@@ -249,7 +357,8 @@ test.describe("sending in a local currency", () => {
   test("USDC is still offered, and then there is nothing to convert", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
-    await page.getByTestId("rift-currency").selectOption("USDC");
+    await page.getByTestId("rift-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
     await page.getByTestId("rift-amount").fill("5");
     await expect(page.getByTestId("rift-conversion")).toHaveCount(0);
   });
@@ -264,12 +373,39 @@ test.describe("sending in a local currency", () => {
   });
 
   /** The balance is USDC; the ceiling has to be stated in what they typed. */
+  /**
+   * The ceiling is stated BEFORE the mistake, not after it: the hint above the
+   * box carries it, in the currency being typed.
+   *
+   * The exact figure is worth pinning rather than matching loosely, because it
+   * is the output of three roundings that have to agree: maxSendable floors
+   * 12,480.55 x 0.99 to 6dp (12,355.744499), fromUsdc rounds x129 to cents
+   * (1,593,891.04), and maxInCurrency then converts that BACK and only steps
+   * down a cent if the round trip would exceed the balance - here it would not
+   * (12,355.744496 <= 12,355.744499). Get that chain wrong in the lenient
+   * direction and "Max" offers a number the wallet cannot actually send.
+   */
   test("the ceiling is expressed in the currency being typed", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia");
+    await expect(page.getByText(/1,593,891.04 KES available/)).toBeVisible();
+
+    // And it is sendable: Max fills exactly that, and nothing refuses it.
+    await page.getByTestId("rift-amount").fill("");
+    await page.getByRole("button", { name: "Max" }).click();
+    await expect(page.getByTestId("rift-amount")).toHaveValue("1593891.04");
+    await expect(page.getByTestId("rift-review")).toBeEnabled();
+
     await page.getByTestId("rift-amount").fill("99999999");
     await page.getByTestId("rift-amount").blur();
-    await expect(page.getByText(/You can send up to .*KES/)).toBeVisible();
+    /*
+      The ask itself is echoed back in KES, not silently converted. No
+      ".00": formatMoney keeps minimumFractionDigits 0 for fiat, so a whole
+      number of shillings reads as one. (The USDC branch forces 2dp, which
+      is why the sibling test above expects "999,999.00 USDC".)
+    */
+    await expect(page.getByText(/You need 99,999,999 KES and have/)).toBeVisible();
+    await expect(page.getByTestId("rift-review")).toBeDisabled();
   });
 
   /**
@@ -279,14 +415,14 @@ test.describe("sending in a local currency", () => {
   test("a closed link with no currency is still USDC", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia&amount=25");
-    await expect(page.getByTestId("rift-currency")).toHaveValue("USDC");
+    await expect(page.getByTestId("rift-currency")).toContainText("USDC");
     await expect(page.getByTestId("rift-amount")).toHaveValue("25");
   });
 
   test("a closed link can name its own currency", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send?method=rift&to=cynthia&amount=500&currency=KES");
-    await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
+    await expect(page.getByTestId("rift-currency")).toContainText("KES");
     await expect(page.getByTestId("rift-conversion")).toContainText("3.88 USDC");
   });
 });
@@ -415,7 +551,7 @@ test.describe("the send rails", () => {
     // Back to Rift and the ask is still there.
     await page.getByTestId("method-rift").click();
     await expect(page.getByTestId("rift-amount")).toHaveValue("2000");
-    await expect(page.getByTestId("rift-currency")).toHaveValue("KES");
+    await expect(page.getByTestId("rift-currency")).toContainText("KES");
   });
 });
 
@@ -433,13 +569,16 @@ test.describe("payment links", () => {
     // currency defaults to the one the account is actually in (KE -> KES),
     // because "ask for 40" in Nairobi means shillings, not forty dollars.
     await page.getByTestId("handle-link-amount").fill("40");
-    await expect(page.getByTestId("handle-link-currency")).toHaveValue("KES");
+    // A trigger button, not a native <select> -- rift-ui.spec.ts:120 forbids
+    // native controls on a main screen, and /app/payment-links is one.
+    await expect(page.getByTestId("handle-link-currency")).toContainText("KES");
     await expect(page.getByTestId("handle-link")).toHaveText("riftfi.com/@amschel?amount=40&currency=KES");
     await expect(page.getByText(/about 0\.31 USDC/)).toBeVisible();
 
     // USDC is the one currency the link leaves out: it is the default a bare
     // link already means, so adding it would be noise in every shared URL.
-    await page.getByTestId("handle-link-currency").selectOption("USDC");
+    await page.getByTestId("handle-link-currency").click();
+    await page.getByTestId("currency-picker").getByRole("option", { name: /USDC/ }).click();
     await expect(page.getByTestId("handle-link")).toHaveText("riftfi.com/@amschel?amount=40");
 
     await page.getByTestId("handle-link-amount").fill("");

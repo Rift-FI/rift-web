@@ -1,19 +1,28 @@
 /**
  * Send to another Rift user by handle.
  *
- * Deliberately narrower than the wallet send beside it: always Base USDC, no
- * network or token picker. Choosing a chain is a question about plumbing, and
- * the person paying @cynthia does not have one — both wallets are Rift's, so
- * Rift already knows the answer. What is left is who, how much, and a note.
+ * Narrower than the wallet send beside it in exactly one way: the recipient is
+ * a handle rather than an address. It funds the transfer from the same
+ * balances, through the same picker, because the alternative turned out worse
+ * than the question about plumbing it was meant to spare people. This screen
+ * used to pin itself to Base USDC and read only that one row of the balance,
+ * so a sender holding USDT on Base, or USDC on Polygon, was told "0.00
+ * available" and could not pay anybody - with the money sitting right there on
+ * the home screen. Base USDC is still what gets chosen FOR them whenever it
+ * covers the amount; it is no longer the only thing that can.
  *
  * Underneath it is the ordinary passkey-signed transfer: same preview, same
- * fees, same limits. The handle only resolves to an address.
+ * fee estimate, same limits. A handle resolves to a smart-account address, and
+ * an ERC-4337 account has the same address on every EVM chain, so every one of
+ * these balances reaches the same person.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AlertTriangle, Check, Fingerprint, Loader2, Search, XCircle } from "lucide-react";
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
+import { useTransactionFee } from "@/hooks/data/use-transaction-fee";
 import useSendTranaction from "@/hooks/wallet/use-send-transaction";
+import useAccountDeployed, { markAccountDeployed } from "@/hooks/wallet/use-account-deployed";
 import useAnalytics from "@/hooks/use-analytics";
 import { useResolvedHandle } from "@/hooks/data/use-username";
 import useRates from "@/hooks/data/use-rates";
@@ -21,18 +30,26 @@ import { TOKEN_CURRENCY, formatApprox, formatMoney, localCurrency, maxInCurrency
 import { NOTE_MAX, normalizeHandle } from "@/lib/username";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { explorerTxUrl } from "@/v2/lib/payments";
-import { Button, Card, CardHeader, Field, INPUT_CLASS, shortHash } from "@/v2/ui";
+import { Button, Card, CardHeader, Field, INPUT_CLASS, Row, Rows, shortHash } from "@/v2/ui";
+import { CurrencyPicker } from "@/v2/ui/currency-picker";
 import { HandleAvatar, HandleCard, HandleEmpty } from "@/v2/ui/handle";
 import { ReceiptCard } from "@/v2/ui/receipt";
+import { CHAIN_IDS, CHAIN_LABELS, SmartSourcePicker, sourceKey, useSources, type StableToken } from "./source-picker";
 import { cn } from "@/lib/utils";
 
-const CHAIN = "BASE";
-const TOKEN = "USDC";
 /** Same 1% gas headroom the wallet send keeps. */
 const MAX_FRACTION = 0.99;
+/**
+ * The first transfer on a new chain also deploys the smart account there, and
+ * that deployment is paid out of the same token balance. Below this the
+ * paymaster takes the whole amount and the transfer fails, so the wallet send
+ * refuses it up front and so does this one.
+ */
+const MIN_FIRST_SEND_USD = 3;
 const maxSendable = (b: number) => (b > 0 ? Math.floor(b * MAX_FRACTION * 1_000_000) / 1_000_000 : 0);
-const fmt = (n: number | string) =>
-  `${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${TOKEN}`;
+const fmt = (n: number | string, token: string) =>
+  `${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${token}`;
+const chainLabel = (chain: string) => CHAIN_LABELS[chain] ?? chain;
 
 type Stage = "form" | "review" | "processing" | "done" | "failed";
 
@@ -41,6 +58,7 @@ export default function SendRift() {
   const [params] = useSearchParams();
   const { logEvent } = useAnalytics();
   const { data: balance } = useAggregateBalance({ currency: "USD" });
+  const { sources, isLoading: sourcesLoading, refetch: refetchSources } = useSources("USD");
   const { data: rates } = useRates();
   const { sendTransactionMutation } = useSendTranaction();
 
@@ -52,16 +70,22 @@ export default function SendRift() {
    * refetchOnWindowFocus, so a sender who opened Review, switched app and came
    * back got a QUIETLY DIFFERENT figure to approve than the one they had read.
    * What leaves the wallet is now what was on screen when they said yes; the
-   * form recomputes freely, this does not.
+   * form recomputes freely, this does not. The balance it comes out of is
+   * frozen with it, for the same reason: the picker re-selects on its own when
+   * balances refresh, and it must not re-aim a transfer under review.
    */
-  const [quote, setQuote] = useState<{ usdc: number; fiat: number; ccy: string } | null>(null);
+  const [quote, setQuote] = useState<{ usdc: number; fiat: number; ccy: string; token: StableToken; chain: string } | null>(null);
   const [handle, setHandle] = useState("");
   const [amount, setAmount] = useState("");
+  /** Which balance pays. Base USDC unless the picker moves it. */
+  const [token, setToken] = useState<StableToken>("USDC");
+  const [network, setNetwork] = useState("BASE");
   /**
-   * What the amount box is denominated in. A Rift payment always MOVES USDC;
-   * this is only what the sender types and what the receiver is told. Empty
-   * until the rates land, then the currency for the country they are in - a
-   * person in Nairobi should not have to convert shillings in their head.
+   * What the amount box is denominated in. A Rift payment always MOVES a
+   * stablecoin; this is only what the sender types and what the receiver is
+   * told. Empty until the rates land, then the currency for the country they
+   * are in - a person in Nairobi should not have to convert shillings in
+   * their head.
    */
   const [currency, setCurrency] = useState("");
   const [currencyTouched, setCurrencyTouched] = useState(false);
@@ -97,33 +121,55 @@ export default function SendRift() {
   }, [rates, currency, currencyTouched]);
 
   const ccy = currency || TOKEN_CURRENCY;
-  const options = useMemo(() => {
-    const fiat = quotable(rates).map((c) => c.currency);
-    return [TOKEN_CURRENCY, ...fiat];
-  }, [rates]);
+  const isFiat = ccy !== TOKEN_CURRENCY;
+  /**
+   * The currency list. The stablecoin option is labelled with the token that
+   * will actually move, so a USDT send does not say "USDC" above the number.
+   * Both are dollar-pegged, which is why the rates layer keeps one unit for
+   * the pair (TOKEN_CURRENCY) and only the label changes - switching token
+   * must never move the amount.
+   */
+  const options = useMemo(() => [token, ...quotable(rates).map((c) => c.currency)], [rates, token]);
 
   const { looking, person, notFound, error: lookupError } = useResolvedHandle(handle);
   const typed = normalizeHandle(handle);
 
   const available = useMemo(
-    () => balance?.breakdown.find((b) => b.token === TOKEN && b.chain === CHAIN)?.amount ?? 0,
-    [balance]
+    () => balance?.breakdown.find((b) => b.token === token && b.chain === network)?.amount ?? 0,
+    [balance, token, network]
   );
   const max = maxSendable(available);
+  /**
+   * The most this person can send from any ONE balance. "Max" means that, not
+   * "the most out of whichever row happens to be selected" - the picker below
+   * moves the selection to the balance that covers it.
+   */
+  const largestMax = maxSendable(sources.filter((s) => CHAIN_LABELS[s.chain])[0]?.balance ?? 0);
   /** What the user typed, in `ccy`. */
   const typedNum = Number(amount);
   /** What will actually move. null when a fiat amount cannot be converted. */
   const usdc = toUsdc(amount, ccy, rates);
   const amountNum = usdc ?? 0;
-  /** The USDC that will move: the frozen quote once reviewing, else live. */
+  /** The stablecoin that will move: the frozen quote once reviewing, else live. */
   const sendUsdc = quote ? quote.usdc : amountNum;
   /** The fiat figure the sender meant, likewise frozen. */
   const sendFiat = quote ? quote.fiat : typedNum;
   const sendCcy = quote ? quote.ccy : ccy;
-  const isFiat = ccy !== TOKEN_CURRENCY;
+  const sendToken = quote ? quote.token : token;
+  const sendChain = quote ? quote.chain : network;
   const rate = rateFor(rates, ccy);
   /** The balance, expressed in the currency being typed, for "Max" and errors. */
-  const maxInCcy = maxInCurrency(max, ccy, rates);
+  const maxInCcy = maxInCurrency(largestMax, ccy, rates);
+
+  /**
+   * Whether this is the first transfer on this chain, and so carries the
+   * account-deployment cost. Gated on a definite `false`, not on "not yet
+   * true": the check is a live read of public RPCs, and treating "still
+   * loading" or "every endpoint refused us" as undeployed would put a 3 USDC
+   * floor on a Base send for someone whose account was deployed months ago.
+   */
+  const { isDeployed } = useAccountDeployed(CHAIN_IDS[network]);
+  const needsFirstMin = isDeployed === false;
 
   const handleError = !typed
     ? "Enter a Rift username"
@@ -137,12 +183,33 @@ export default function SendRift() {
     : !(typedNum > 0)
       ? "Amount must be greater than zero"
       : isFiat && usdc === null
-        ? `We can't convert ${ccy} right now. Pick USDC and enter the amount again.`
+        ? `We can't convert ${ccy} right now. Pick ${token} and enter the amount again.`
         : amountNum > max
-          ? `You can send up to ${maxInCcy !== null ? formatMoney(maxInCcy, ccy) : fmt(max)}`
-          : null;
+          ? `Not enough ${token} on ${chainLabel(network)}. Pick another balance below.`
+          : needsFirstMin && amountNum < MIN_FIRST_SEND_USD
+            ? `Your first transfer on ${chainLabel(network)} must be at least ${MIN_FIRST_SEND_USD} ${token} (it activates your account there)`
+            : null;
+
+  /**
+   * "Not enough on this balance" belongs to the picker, which can also offer
+   * the one move that fixes it. Repeating it under the amount box would read
+   * as a dead end next to a panel that has a button.
+   */
+  const fieldError = amountNum > max && amountError?.startsWith("Not enough") ? null : amountError;
 
   const ready = !!person && !amountError;
+
+  /**
+   * The gas the sender pays on top of the amount, in the token being sent.
+   * Quoted at review, not while typing: it is a live backend estimate, and
+   * nothing here is "free" - an ERC-20 transfer through the paymaster takes
+   * its gas out of this balance.
+   */
+  const feeArgs = person && ready && stage !== "form" ? { recipient: person.address, amount: String(sendUsdc), chain: sendChain, token: sendToken } : null;
+  const feeQuery = useTransactionFee(feeArgs, !!feeArgs);
+  const fee = feeQuery.data ?? null;
+  const insufficient = fee?.sufficient === false;
+  const total = fee ? Number(fee.totalNeeded) : sendUsdc;
 
   async function approve() {
     if (!person) return;
@@ -158,26 +225,29 @@ export default function SendRift() {
     setError(null);
     // The same duplicate-send guard the other rails use: an accidental
     // second tap inside the lock window is refused, with the wait it needs.
-    const lockError = checkAndSetTransactionLock("send", sendUsdc, person.address, TOKEN);
+    const lockError = checkAndSetTransactionLock("send", sendUsdc, person.address, sendToken);
     if (lockError) {
       setError(lockError);
       setStage("failed");
       return;
     }
     setStage("processing");
-    logEvent("SEND_RIFT_SUBMIT", { hasNote: !!note.trim(), currency: ccy });
+    logEvent("SEND_RIFT_SUBMIT", { hasNote: !!note.trim(), currency: ccy, chain: sendChain, token: sendToken });
     try {
       const r = await sendTransactionMutation.mutateAsync({
         recipient: person.address,
-        // Always the USDC that moves. The fiat figure below is what the
+        // Always the stablecoin that moves. The fiat figure below is what the
         // sender meant, and is display only on both sides.
         amount: String(sendUsdc),
-        token: TOKEN,
-        chain: CHAIN,
+        token: sendToken,
+        chain: sendChain,
         note: note.trim() || null,
         displayCurrency: isFiat ? sendCcy : null,
         displayAmount: isFiat ? String(sendFiat) : null,
       });
+      // A signed and bundled UserOp means the account exists on this chain
+      // now, so the deployment minimum does not apply to the next one.
+      markAccountDeployed(CHAIN_IDS[sendChain]);
       setResult({ hash: r.hash, at: new Date() });
       setStage("done");
       logEvent("SEND_RIFT_COMPLETED", { hasNote: !!note.trim() });
@@ -199,7 +269,8 @@ export default function SendRift() {
     setStage("form");
     setHandle("");
     setAmount("");
-    // Currency is a preference, not part of the payment: kept for the next one.
+    // Currency and the balance it comes from are preferences, not part of the
+    // payment: both kept for the next one.
     setNote("");
     setTouched({ handle: false, amount: false });
     setResult(null);
@@ -211,7 +282,7 @@ export default function SendRift() {
       <div className="max-w-[560px]">
         <ReceiptCard
           title="Sent"
-          amount={isFiat ? formatMoney(typedNum, ccy) : fmt(amountNum)}
+          amount={isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
           date={result.at}
           toText={`@${person.username}`}
           reference={result.hash}
@@ -226,13 +297,17 @@ export default function SendRift() {
             ...(note.trim() ? [{ label: "Note", value: note.trim() }] : []),
             // Both numbers when a currency was chosen: the one they typed and
             // the one that moved. Either alone is a half answer months later.
-            ...(isFiat ? [{ label: `Amount in ${ccy}`, value: formatMoney(typedNum, ccy) }] : []),
-            { label: "Total", value: fmt(amountNum), strong: true },
+            ...(isFiat ? [{ label: `Amount in ${sendCcy}`, value: formatMoney(sendFiat, sendCcy) }] : []),
+            // Which balance it left. Months later "where did my Polygon USDC
+            // go" is answerable from the receipt alone.
+            { label: "Paid from", value: `${sendToken} on ${chainLabel(sendChain)}` },
+            ...(fee ? [{ label: "Network fee", value: fmt(fee.gasFeeInToken, sendToken) }] : []),
+            { label: "Total", value: fmt(total, sendToken), strong: true },
             {
               label: "Transaction",
               value: result.hash ? (
                 <a
-                  href={explorerTxUrl(result.hash, CHAIN)}
+                  href={explorerTxUrl(result.hash, sendChain)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-mono text-[13px] text-accent-primary hover:underline"
@@ -245,7 +320,7 @@ export default function SendRift() {
               text: result.hash || "Submitted",
             },
           ]}
-          shareText={`Sent ${isFiat ? formatMoney(typedNum, ccy) : fmt(amountNum)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
+          shareText={`Sent ${isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
         />
         <div className="mt-4 flex gap-2">
           <Button variant="secondary" block onClick={() => navigate("/app/payments")}>
@@ -268,7 +343,7 @@ export default function SendRift() {
           </span>
           <p className="mt-4 text-[16px] font-semibold text-ink">Confirm with your passkey</p>
           <p className="mt-1 max-w-sm text-[13.5px] text-ink-3">
-            Use Face ID, Touch ID or your device PIN to approve {fmt(amountNum)} to @{person?.username}.
+            Use Face ID, Touch ID or your device PIN to approve {fmt(sendUsdc, sendToken)} to @{person?.username}.
           </p>
           <Loader2 className="mt-5 h-5 w-5 animate-spin text-ink-3" aria-label="Sending" />
         </div>
@@ -302,7 +377,15 @@ export default function SendRift() {
         <CardHeader
           step={1}
           title="To"
-          description={reviewing ? undefined : "Free and instant between Rift accounts."}
+          /*
+            Not "Free and instant". Rift takes no cut of a Rift-to-Rift
+            transfer, but the network does: an ERC-20 transfer through the
+            paymaster pays its gas out of the same balance, which is why the
+            review screen quotes a fee and a total. Calling it free was the
+            kind of claim a person discovers is untrue by reading their
+            balance afterwards.
+          */
+          description={reviewing ? undefined : "Instant between Rift accounts. No Rift fee - the network fee comes out of your balance."}
           action={reviewing && (
             <Button variant="ghost" size="sm" onClick={() => backToForm()}>
               Edit
@@ -374,15 +457,19 @@ export default function SendRift() {
           {reviewing ? (
             <div>
               <p className="text-[22px] font-semibold text-ink" data-testid="rift-review-amount">
-                {isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc)}
+                {isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
               </p>
               {isFiat ? (
-                // Never only the fiat figure: USDC is what actually leaves the
-                // wallet, and the sender should see it before they approve.
+                // Never only the fiat figure: a stablecoin is what actually
+                // leaves the wallet, and the sender should see it before they
+                // approve.
                 <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-usdc">
-                  {fmt(sendUsdc)} will be sent
+                  {fmt(sendUsdc, sendToken)} will be sent
                 </p>
               ) : null}
+              <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-source">
+                from your {sendToken} on {chainLabel(sendChain)}
+              </p>
             </div>
           ) : (
             <Field
@@ -390,9 +477,9 @@ export default function SendRift() {
               hint={
                 isFiat && maxInCcy !== null
                   ? `${formatMoney(maxInCcy, ccy)} available`
-                  : `${fmt(available)} available`
+                  : `${fmt(largestMax, token)} available`
               }
-              error={touched.amount && amountError ? amountError : undefined}
+              error={touched.amount && fieldError ? fieldError : undefined}
               htmlFor="rift-amount"
             >
               <div className="relative">
@@ -405,47 +492,39 @@ export default function SendRift() {
                   onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
                   placeholder="0.00"
                   inputMode="decimal"
-                  aria-invalid={!!(touched.amount && amountError)}
+                  aria-invalid={!!(touched.amount && fieldError)}
                 />
                 <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setAmount(String(isFiat && maxInCcy !== null ? maxInCcy : max))}
-                    disabled={!(max > 0)}
+                    onClick={() => setAmount(String(isFiat && maxInCcy !== null ? maxInCcy : largestMax))}
+                    disabled={!(largestMax > 0)}
                     className="rounded px-1.5 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 disabled:opacity-40"
                   >
                     Max
                   </button>
                   {/*
-                    A native select, not a custom menu: it is one tap on a
-                    phone, it is keyboard and screen-reader correct for free,
-                    and the list is short. Styled down to a chip so it reads as
-                    part of the field rather than a second control.
+                    The shared picker, not a native <select>. rift-ui.spec.ts enforces
+                    "no native control on a main screen" and /app/send is on the list --
+                    but only under ?method=wallet and ?method=till, so this one hid in a
+                    gap for two releases. The route is pinned in that spec now.
                   */}
-                  <label htmlFor="rift-currency" className="sr-only">
-                    Currency
-                  </label>
-                  <select
-                    id="rift-currency"
-                    data-testid="rift-currency"
-                    value={ccy}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      // The number must follow the unit. See redenominate:
-                      // carrying "2000" from KES to USDC unchanged is a 129x
-                      // overpay, and it used to be one tap away.
-                      setAmount((prev) => redenominate(prev, ccy, next, rates));
-                      setCurrency(next);
+                  <CurrencyPicker
+                    value={isFiat ? ccy : token}
+                    codes={options}
+                    variant="chip"
+                    compact
+                    testId="rift-currency"
+                    onChange={(next) => {
+                      // The stablecoin row is labelled with the token being
+                      // sent; the rates layer knows it as one dollar unit.
+                      const code = next === token ? TOKEN_CURRENCY : next;
+                      // The number must follow the unit -- see redenominate.
+                      setAmount((prev) => redenominate(prev, ccy, code, rates));
+                      setCurrency(code);
                       setCurrencyTouched(true);
                     }}
-                    className="cursor-pointer rounded-full bg-surface-subtle px-2.5 py-1 text-[12px] font-semibold text-ink ring-1 ring-hairline hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-                  >
-                    {options.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
               {/*
@@ -470,8 +549,57 @@ export default function SendRift() {
             </Field>
           )}
 
+          {/*
+            Pay from. The same picker the wallet send uses, and the reason this
+            screen is no longer blind to four fifths of some people's money: it
+            lists every stablecoin balance, selects one that covers the amount
+            on its own (Base USDC first), and when none does but the total
+            would, offers the single bridge or swap that fixes it.
+          */}
+          {!reviewing && (
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-ink-2">Pay from</p>
+              <SmartSourcePicker
+                needed={amountNum > 0 ? amountNum / MAX_FRACTION : 0}
+                neededLabel={isFiat && typedNum > 0 ? formatMoney(typedNum, ccy) : fmt(amountNum, token)}
+                value={sourceKey(network, token)}
+                onChange={(key) => {
+                  const [c, t] = key.split(":");
+                  setNetwork(c);
+                  setToken(t as StableToken);
+                }}
+                allowed={(src) => !!CHAIN_LABELS[src.chain]}
+                sources={sources}
+                isLoading={sourcesLoading}
+                onRefresh={() => refetchSources()}
+              />
+            </div>
+          )}
+
           {reviewing ? (
-            note.trim() ? <p className="text-[13.5px] text-ink-3">“{note.trim()}”</p> : null
+            <>
+              <Rows>
+                <Row label="Network fee">
+                  {feeQuery.isLoading ? (
+                    <Loader2 className="ml-auto h-4 w-4 animate-spin text-ink-3" aria-label="Calculating fee" />
+                  ) : fee ? (
+                    `${fmt(fee.gasFeeInToken, sendToken)}${fee.degraded ? " (approx.)" : ""}`
+                  ) : (
+                    <span className="text-ink-3">Unavailable</span>
+                  )}
+                </Row>
+                <Row label="Total" strong>
+                  {fmt(total, sendToken)}
+                </Row>
+              </Rows>
+              {insufficient && (
+                <p role="alert" className="flex gap-2 text-[13px] text-danger">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                  You need {fmt(fee!.deficit, sendToken)} more on {chainLabel(sendChain)} to cover the network fee.
+                </p>
+              )}
+              {note.trim() ? <p className="text-[13.5px] text-ink-3">“{note.trim()}”</p> : null}
+            </>
           ) : (
             <Field label="Note (optional)" hint={`${note.length}/${NOTE_MAX}`} htmlFor="rift-note">
               <input
@@ -493,8 +621,8 @@ export default function SendRift() {
           <Button variant="secondary" block onClick={() => backToForm()}>
             Back
           </Button>
-          <Button block onClick={approve} data-testid="rift-confirm">
-            Send {fmt(sendUsdc)}
+          <Button block onClick={approve} disabled={insufficient} data-testid="rift-confirm">
+            Send {fmt(sendUsdc, sendToken)}
           </Button>
         </div>
       ) : (
@@ -508,7 +636,7 @@ export default function SendRift() {
             if (!ready) return;
             // Freeze before the stage flips: everything the next screen shows
             // and sends comes from this snapshot.
-            setQuote({ usdc: amountNum, fiat: typedNum, ccy });
+            setQuote({ usdc: amountNum, fiat: typedNum, ccy, token, chain: network });
             setStage("review");
           }}
         >

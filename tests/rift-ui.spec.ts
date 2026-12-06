@@ -22,6 +22,9 @@ const ROUTES = [
   "/app/payments",
   "/app/send",
   "/app/send?method=wallet",
+  // The Rift rail, explicitly: /app/send defaults to method=mobile, so a
+  // native control on the Rift form went unseen until it was pinned here.
+  "/app/send?method=rift",
   "/app/send?method=till",
   "/app/withdraw",
   "/app/add-funds",

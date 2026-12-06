@@ -98,6 +98,15 @@ export interface MockOptions {
   kycVerified?: boolean;
   /** Start with saved beneficiaries (default: when rich). */
   beneficiaries?: boolean;
+  /**
+   * Override the per-chain-token balances, keyed "TOKEN:CHAIN".
+   *
+   * The default spread (Base USDC, Polygon USDC, Arbitrum USDT) is the
+   * realistic case. Pass a narrower one to prove a screen can still spend
+   * money that is NOT on Base - the Rift send read only "USDC:BASE" for two
+   * releases and told everyone else they had nothing.
+   */
+  balances?: Record<string, number>;
   /** This device's status on registration ("none" = endpoints not deployed). */
   device?: "trusted" | "pending" | "cooling_off" | "revoked" | "none";
   /** GET /v1/devices/policy → enforced (money actions get 403 when not trusted). */
@@ -327,7 +336,8 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
     if (/\/v1\/me$|getUser|\/user$/.test(path)) return json(route, { user: rich ? RICH.user : { id: "test-user", externalId: "test-ext-id", phoneNumber: "+254700000000", notificationEmail: "tester@example.com" } });
     if (/balances\/tokens|token-balance/.test(path)) {
       const key = `${url.searchParams.get("token")}:${url.searchParams.get("chain")}`;
-      return json(route, { data: [{ amount: rich ? BALANCES[key] ?? 0 : 0, token: url.searchParams.get("token"), chain: url.searchParams.get("chain") }] });
+      const table = opts.balances ?? BALANCES;
+      return json(route, { data: [{ amount: rich || opts.balances ? table[key] ?? 0 : 0, token: url.searchParams.get("token"), chain: url.searchParams.get("chain") }] });
     }
     // GET /v1/rates: the public list the Rift send's currency picker reads.
     // Offramp is the side a send quotes; onramp sits ~5% away so a test that
@@ -396,6 +406,29 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
     }
     return json(route, { orders: [], balances: [], breakdown: [], data: [], rate: 1, buying_rate: 129, selling_rate: 130, feeBps: 100, feePercentage: 1 });
   };
+  /*
+    The public RPCs use-account-deployed.tsx pings with eth_getCode.
+
+    Unstubbed, the suite makes real outbound calls to half a dozen chains and
+    the answer depends on the network it runs on - which in turn decides
+    whether a "first transfer must be at least 3 USDC" floor appears on the
+    send screens. Answer "there is code at this address" so the floor stays
+    out of the way of every test that is not about it, and so no test needs
+    the internet to be reproducible.
+  */
+  const deployed = { jsonrpc: "2.0", id: 1, result: "0x6080604052348015" };
+  for (const host of [
+    "https://*.base.org/**",
+    "https://*.publicnode.com/**",
+    "https://*.drpc.org/**",
+    "https://polygon-rpc.com/**",
+    "https://*.polygon.technology/**",
+    "https://*.arbitrum.io/**",
+    "https://forno.celo.org/**",
+    "https://*.celo-testnet.org/**",
+    "https://rpc.flashbots.net/**",
+  ])
+    await page.route(host, (route) => json(route, deployed));
   await page.route("**/api/**", handler);
   await page.route("https://*.riftfi.xyz/**", handler);
   await page.route("https://*.riftfi.com/**", handler);
