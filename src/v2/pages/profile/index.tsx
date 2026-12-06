@@ -6,6 +6,7 @@ import { MonitorSmartphone, BadgeCheck, Check, ChevronRight, FileDown, KeyRound,
 import { StatementSheet } from "@/v2/pages/statements/statement-sheet";
 import { IdentitySheet } from "@/v2/pages/kyc/identity-sheet";
 import { BeneficiariesCard } from "./beneficiaries";
+import HandleCard from "./handle-card";
 import useKYCStatus from "@/hooks/data/use-kyc-status";
 import useUser from "@/hooks/data/use-user";
 import useUpdateUser from "@/hooks/data/use-update-user";
@@ -87,6 +88,9 @@ export default function Settings() {
       <PageHeader title="Settings" />
 
       <div className="space-y-6">
+        {/* First card on the page: the handle IS the account to other people. */}
+        <HandleCard displayName={userDisplayName} />
+
         <Card aria-labelledby="settings-profile-title">
           <SettingsHeader id="settings-profile-title" title="Profile" />
           <div className="divide-y divide-hairline">

@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { ArrowDownLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { explorerTxUrl, type Payment } from "@/v2/lib/payments";
+import { explorerTxUrl, paymentTitle, type Payment } from "@/v2/lib/payments";
 import { Button, CopyButton, SideSheet, StatusPill, formatMoney, shortHash } from "@/v2/ui";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,6 +34,17 @@ function counterpartyLabel(p: Payment) {
   return /^0x[0-9a-f]{20,}$/i.test(p.counterparty) ? shortHash(p.counterparty) : p.counterparty;
 }
 
+/**
+ * The sender’s message, when there is one, otherwise the usual subtitle.
+ * A note is the point of the feed reading like a conversation, so it
+ * outranks a repeat of the handle already shown above it.
+ */
+function subtitle(p: Payment) {
+  if (p.note) return `“${p.note}”`;
+  if (p.handle) return p.method;
+  return counterpartyLabel(p);
+}
+
 /** Compact list row (mobile + home). */
 export function PaymentListItem({ payment, onOpen }: { payment: Payment; onOpen: (p: Payment) => void }) {
   return (
@@ -46,8 +57,8 @@ export function PaymentListItem({ payment, onOpen }: { payment: Payment; onOpen:
       >
         <DirectionIcon direction={payment.direction} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-medium text-ink">{payment.title}</p>
-          <p className="truncate text-[12.5px] text-ink-3">{counterpartyLabel(payment)}</p>
+          <p className="truncate text-[14px] font-medium text-ink">{paymentTitle(payment)}</p>
+          <p className={cn("truncate text-[12.5px]", payment.note ? "text-ink-2" : "text-ink-3")}>{subtitle(payment)}</p>
         </div>
         <div className="flex flex-shrink-0 flex-col items-end gap-1">
           <span className={cn("whitespace-nowrap text-[14px] font-semibold tabular-numeric", payment.direction === "in" ? "text-success" : "text-ink")}>
@@ -101,8 +112,8 @@ export function PaymentsTable({ payments, onOpen }: { payments: Payment[]; onOpe
             <td className="px-3 py-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 <DirectionIcon direction={p.direction} className="h-6 w-6 [&>svg]:h-3.5 [&>svg]:w-3.5" />
-                <span className="truncate font-medium text-ink">{p.title}</span>
-                <span className="hidden truncate text-ink-3 xl:inline">&middot; {p.method}</span>
+                <span className="truncate font-medium text-ink">{paymentTitle(p)}</span>
+                <span className="hidden min-w-0 truncate text-ink-3 xl:inline">&middot; {p.note ? `“${p.note}”` : p.method}</span>
               </div>
             </td>
             <td className="truncate px-3 py-3 text-ink-2">{counterpartyLabel(p)}</td>
@@ -121,6 +132,7 @@ export function paymentReceiptLines(p: Payment): ReceiptLine[] {
   if (p.amountUsd != null && p.currency !== "USD" && !/USDC|USDT/.test(p.currency)) lines.push({ label: "USD equivalent", value: formatMoney(p.amountUsd, "USD") });
   if (p.fee != null) lines.push({ label: "Fee", value: formatMoney(p.fee, p.feeCurrency || p.currency) });
   lines.push({ label: "Method", value: p.method });
+  if (p.note) lines.push({ label: "Note", value: p.note, text: p.note });
   if (p.reference) lines.push({ label: "Reference", value: <span className="inline-flex items-center gap-1 font-mono text-[13px]">{p.reference}<CopyButton value={p.reference} label="Copy reference" /></span>, text: p.reference });
   if (p.receiptNumber) lines.push({ label: "Receipt no.", value: <span className="font-mono text-[13px]">{p.receiptNumber}</span>, text: p.receiptNumber });
   if (p.txHash)
@@ -142,12 +154,12 @@ export function PaymentDrawer({ payment, onClose }: { payment: Payment | null; o
   const p = payment;
   const party = p?.counterparty ? (/^0x[0-9a-f]{20,}$/i.test(p.counterparty) ? shortHash(p.counterparty, 8, 6) : p.counterparty) : undefined;
   return (
-    <SideSheet open={!!p} onClose={onClose} testId="payment-drawer" title={p ? p.title : ""}>
+    <SideSheet open={!!p} onClose={onClose} testId="payment-drawer" title={p ? paymentTitle(p) : ""}>
       {p && (
         <div className="-mx-5 -my-5">
           <ReceiptCard
             bare
-            title={p.title}
+            title={paymentTitle(p)}
             amount={paymentAmount(p)}
             status={p.status}
             date={new Date(p.createdAt)}

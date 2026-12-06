@@ -1,0 +1,369 @@
+/**
+ * Send to another Rift user by handle.
+ *
+ * Deliberately narrower than the wallet send beside it: always Base USDC, no
+ * network or token picker. Choosing a chain is a question about plumbing, and
+ * the person paying @cynthia does not have one — both wallets are Rift's, so
+ * Rift already knows the answer. What is left is who, how much, and a note.
+ *
+ * Underneath it is the ordinary passkey-signed transfer: same preview, same
+ * fees, same limits. The handle only resolves to an address.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { AlertTriangle, Check, Fingerprint, Loader2, Search, XCircle } from "lucide-react";
+import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
+import useSendTranaction from "@/hooks/wallet/use-send-transaction";
+import useAnalytics from "@/hooks/use-analytics";
+import { useResolvedHandle } from "@/hooks/data/use-username";
+import { NOTE_MAX, normalizeHandle } from "@/lib/username";
+import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
+import { explorerTxUrl } from "@/v2/lib/payments";
+import { Button, Card, CardHeader, Field, INPUT_CLASS, shortHash } from "@/v2/ui";
+import { HandleAvatar, HandleCard, HandleEmpty } from "@/v2/ui/handle";
+import { ReceiptCard } from "@/v2/ui/receipt";
+import { cn } from "@/lib/utils";
+
+const CHAIN = "BASE";
+const TOKEN = "USDC";
+/** Same 1% gas headroom the wallet send keeps. */
+const MAX_FRACTION = 0.99;
+const maxSendable = (b: number) => (b > 0 ? Math.floor(b * MAX_FRACTION * 1_000_000) / 1_000_000 : 0);
+const fmt = (n: number | string) =>
+  `${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${TOKEN}`;
+
+type Stage = "form" | "review" | "processing" | "done" | "failed";
+
+export default function SendRift() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { logEvent } = useAnalytics();
+  const { data: balance } = useAggregateBalance({ currency: "USD" });
+  const { sendTransactionMutation } = useSendTranaction();
+
+  const [stage, setStage] = useState<Stage>("form");
+  const [handle, setHandle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [touched, setTouched] = useState({ handle: false, amount: false });
+  const [result, setResult] = useState<{ hash: string; at: Date } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  /**
+   * Prefill from riftfi.com/@name[?amount=]. Runs once per set of params so a
+   * user who edits the fields is not fought by the URL on every render.
+   */
+  const toParam = params.get("to");
+  const amountParam = params.get("amount");
+  useEffect(() => {
+    if (toParam) setHandle(normalizeHandle(toParam));
+    if (amountParam && Number(amountParam) > 0) setAmount(String(Number(amountParam)));
+  }, [toParam, amountParam]);
+
+  const { looking, person, notFound, error: lookupError } = useResolvedHandle(handle);
+  const typed = normalizeHandle(handle);
+
+  const available = useMemo(
+    () => balance?.breakdown.find((b) => b.token === TOKEN && b.chain === CHAIN)?.amount ?? 0,
+    [balance]
+  );
+  const max = maxSendable(available);
+  const amountNum = Number(amount);
+
+  const handleError = !typed
+    ? "Enter a Rift username"
+    : notFound
+      ? `No Rift account uses @${typed}`
+      : lookupError
+        ? lookupError.message
+        : null;
+  const amountError = !amount
+    ? "Enter an amount"
+    : !(amountNum > 0)
+      ? "Amount must be greater than zero"
+      : amountNum > max
+        ? `You can send up to ${fmt(max)}`
+        : null;
+
+  const ready = !!person && !amountError;
+
+  async function approve() {
+    if (!person) return;
+    setError(null);
+    // The same duplicate-send guard the other rails use: an accidental
+    // second tap inside the lock window is refused, with the wait it needs.
+    const lockError = checkAndSetTransactionLock("send", amountNum, person.address, TOKEN);
+    if (lockError) {
+      setError(lockError);
+      setStage("failed");
+      return;
+    }
+    setStage("processing");
+    logEvent("SEND_RIFT_SUBMIT", { hasNote: !!note.trim() });
+    try {
+      const r = await sendTransactionMutation.mutateAsync({
+        recipient: person.address,
+        amount: String(amountNum),
+        token: TOKEN,
+        chain: CHAIN,
+        note: note.trim() || null,
+      });
+      setResult({ hash: r.hash, at: new Date() });
+      setStage("done");
+      logEvent("SEND_RIFT_COMPLETED", { hasNote: !!note.trim() });
+    } catch (e: any) {
+      setError(e?.message || "Transfer not sent.");
+      setStage("failed");
+      logEvent("SEND_RIFT_FAILED", { reason: String(e?.message || "unknown").slice(0, 80) });
+    }
+  }
+
+  function reset() {
+    setStage("form");
+    setHandle("");
+    setAmount("");
+    setNote("");
+    setTouched({ handle: false, amount: false });
+    setResult(null);
+    setError(null);
+  }
+
+  if (stage === "done" && result && person) {
+    return (
+      <div className="max-w-[560px]">
+        <ReceiptCard
+          title="Sent"
+          amount={fmt(amountNum)}
+          date={result.at}
+          toText={`@${person.username}`}
+          reference={result.hash}
+          to={
+            <span className="inline-flex items-center gap-2">
+              <HandleAvatar username={person.username} displayName={person.displayName} size="sm" />
+              <span className="font-semibold">@{person.username}</span>
+            </span>
+          }
+          lines={[
+            ...(person.displayName ? [{ label: "Name", value: person.displayName }] : []),
+            ...(note.trim() ? [{ label: "Note", value: note.trim() }] : []),
+            { label: "Total", value: fmt(amountNum), strong: true },
+            {
+              label: "Transaction",
+              value: result.hash ? (
+                <a
+                  href={explorerTxUrl(result.hash, CHAIN)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-[13px] text-accent-primary hover:underline"
+                >
+                  {shortHash(result.hash, 8, 6)}
+                </a>
+              ) : (
+                "Submitted"
+              ),
+              text: result.hash || "Submitted",
+            },
+          ]}
+          shareText={`Sent ${fmt(amountNum)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
+        />
+        <div className="mt-4 flex gap-2">
+          <Button variant="secondary" block onClick={() => navigate("/app/payments")}>
+            View activity
+          </Button>
+          <Button block onClick={reset}>
+            Send again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (stage === "processing") {
+    return (
+      <Card className="max-w-[560px] flex-col items-center px-6 py-14 text-center" aria-live="polite">
+        <div className="flex flex-col items-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-accent-primary">
+            <Fingerprint className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="mt-4 text-[16px] font-semibold text-ink">Confirm with your passkey</p>
+          <p className="mt-1 max-w-sm text-[13.5px] text-ink-3">
+            Use Face ID, Touch ID or your device PIN to approve {fmt(amountNum)} to @{person?.username}.
+          </p>
+          <Loader2 className="mt-5 h-5 w-5 animate-spin text-ink-3" aria-label="Sending" />
+        </div>
+      </Card>
+    );
+  }
+
+  if (stage === "failed") {
+    return (
+      <Card className="max-w-[560px] px-6 py-12 text-center" role="alert">
+        <div className="flex flex-col items-center">
+          <XCircle className="h-10 w-10 text-danger" aria-hidden="true" />
+          <p className="mt-3 text-[16px] font-semibold text-ink">Transfer not sent</p>
+          <p className="mt-1 max-w-sm text-[13.5px] text-ink-3">{error}</p>
+          <div className="mt-5 flex gap-2">
+            <Button variant="secondary" onClick={() => setStage("form")}>
+              Edit details
+            </Button>
+            <Button onClick={approve}>Try again</Button>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  const reviewing = stage === "review";
+
+  return (
+    <div className="max-w-[560px] space-y-4">
+      <Card>
+        <CardHeader
+          step={1}
+          title="To"
+          description={reviewing ? undefined : "Free and instant between Rift accounts."}
+          action={reviewing && (
+            <Button variant="ghost" size="sm" onClick={() => setStage("form")}>
+              Edit
+            </Button>
+          )}
+        />
+        <div className="space-y-3 p-5">
+          {reviewing && person ? (
+            <HandleCard username={person.username} displayName={person.displayName} />
+          ) : (
+            <>
+              <Field label="Rift username" error={touched.handle && handleError ? handleError : undefined} htmlFor="rift-handle">
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-ink-3">@</span>
+                  <input
+                    id="rift-handle"
+                    data-testid="rift-handle"
+                    className={cn(INPUT_CLASS, "pl-8 pr-10")}
+                    value={handle}
+                    onChange={(e) => setHandle(e.target.value.replace(/^@+/, ""))}
+                    onBlur={() => setTouched((t) => ({ ...t, handle: true }))}
+                    placeholder="cynthia"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    aria-invalid={!!(touched.handle && handleError)}
+                    inputMode="text"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2">
+                    {looking ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-ink-3" aria-label="Looking up" />
+                    ) : person ? (
+                      <Check className="h-4 w-4 text-accent-primary" aria-label="Found" />
+                    ) : (
+                      <Search className="h-4 w-4 text-ink-3" aria-hidden="true" />
+                    )}
+                  </span>
+                </div>
+              </Field>
+              {person ? (
+                <HandleCard username={person.username} displayName={person.displayName} />
+              ) : notFound && typed ? (
+                <div className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-subtle p-3 text-[13px] text-ink-3">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+                  <span>
+                    No Rift account uses <strong className="text-ink">@{typed}</strong>. Check the spelling, or send to a
+                    wallet address instead.
+                  </span>
+                </div>
+              ) : (
+                <HandleEmpty text={looking ? "Looking up…" : "Type a username to see who you're paying."} />
+              )}
+            </>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          step={2}
+          title="Amount"
+          action={reviewing && (
+            <Button variant="ghost" size="sm" onClick={() => setStage("form")}>
+              Edit
+            </Button>
+          )}
+        />
+        <div className="space-y-3 p-5">
+          {reviewing ? (
+            <p className="text-[22px] font-semibold text-ink">{fmt(amountNum)}</p>
+          ) : (
+            <Field
+              label="Amount"
+              hint={`${fmt(available)} available`}
+              error={touched.amount && amountError ? amountError : undefined}
+              htmlFor="rift-amount"
+            >
+              <div className="relative">
+                <input
+                  id="rift-amount"
+                  data-testid="rift-amount"
+                  className={cn(INPUT_CLASS, "pr-20")}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                  onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
+                  placeholder="0.00"
+                  inputMode="decimal"
+                  aria-invalid={!!(touched.amount && amountError)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setAmount(String(max))}
+                  disabled={!(max > 0)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 disabled:opacity-40"
+                >
+                  Max
+                </button>
+              </div>
+            </Field>
+          )}
+
+          {reviewing ? (
+            note.trim() ? <p className="text-[13.5px] text-ink-3">“{note.trim()}”</p> : null
+          ) : (
+            <Field label="Note (optional)" hint={`${note.length}/${NOTE_MAX}`} htmlFor="rift-note">
+              <input
+                id="rift-note"
+                data-testid="rift-note"
+                className={INPUT_CLASS}
+                value={note}
+                onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))}
+                placeholder="rent 🏠, thanks!"
+                maxLength={NOTE_MAX}
+              />
+            </Field>
+          )}
+        </div>
+      </Card>
+
+      {reviewing ? (
+        <div className="flex gap-2">
+          <Button variant="secondary" block onClick={() => setStage("form")}>
+            Back
+          </Button>
+          <Button block onClick={approve} data-testid="rift-confirm">
+            Send {fmt(amountNum)}
+          </Button>
+        </div>
+      ) : (
+        <Button
+          block
+          size="lg"
+          disabled={!ready}
+          data-testid="rift-review"
+          onClick={() => {
+            setTouched({ handle: true, amount: true });
+            if (ready) setStage("review");
+          }}
+        >
+          Review
+        </Button>
+      )}
+    </div>
+  );
+}

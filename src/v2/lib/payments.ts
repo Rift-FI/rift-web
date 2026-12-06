@@ -15,135 +15,9 @@ import { useDeposits } from "@/hooks/data/use-deposits";
 import { riftRequest } from "@/lib/nonCustodial";
 import { toAppStatus, type AppStatus } from "./status";
 
-export type PaymentDirection = "in" | "out";
-export type PaymentKind = "deposit" | "payout" | "transfer" | "swap" | "other";
-
-export interface Payment {
-  id: string;
-  kind: PaymentKind;
-  direction: PaymentDirection;
-  /** "Added funds", "Sent to M-Pesa", "Wallet transfer"… */
-  title: string;
-  /** Mobile money / bank / on-chain. */
-  method: string;
-  status: AppStatus;
-  rawStatus?: string;
-  amount: number;
-  currency: string;
-  /** USD equivalent when known. */
-  amountUsd?: number | null;
-  fee?: number | null;
-  feeCurrency?: string | null;
-  counterparty?: string | null;
-  reference?: string | null;
-  receiptNumber?: string | null;
-  txHash?: string | null;
-  chain?: string | null;
-  token?: string | null;
-  fiatAmount?: number | null;
-  fiatCurrency?: string | null;
-  createdAt: string;
-  source: "ledger" | "onramp" | "offramp" | "onchain" | "deposit";
-  raw: unknown;
-}
-
-/* ── Ledger ───────────────────────────────────────────────────────── */
-
-export interface LedgerEntry {
-  id: string;
-  createdAt: string;
-  type: "onramp" | "offramp" | "transfer_out" | "transfer_in" | "swap" | "bridge" | "walletconnect" | "payment_link" | "fee" | "other";
-  direction: "credit" | "debit";
-  status: string;
-  providerStatus?: string;
-  amount: number | string;
-  token?: string;
-  chain?: string;
-  fiatAmount?: number | string | null;
-  fiatCurrency?: string | null;
-  fee?: number | string | null;
-  feeToken?: string | null;
-  counterparty?: { address?: string; phone?: string; bankName?: string; accountNumber?: string; accountName?: string; till?: string; paybill?: string } | null;
-  reference?: string | null;
-  txHash?: string | null;
-  provider?: string | null;
-}
-
-const LEDGER_TITLE: Record<LedgerEntry["type"], [string, string]> = {
-  onramp: ["Added funds", "Bank / mobile money"],
-  offramp: ["Payout", "Mobile money / bank"],
-  transfer_out: ["Sent", "Wallet transfer"],
-  transfer_in: ["Received", "Wallet transfer"],
-  swap: ["Swap", "Swap"],
-  bridge: ["Moved funds", "Between networks"],
-  walletconnect: ["App transaction", "WalletConnect"],
-  payment_link: ["Payment link paid", "Payment link"],
-  fee: ["Fee", "Fee"],
-  other: ["Transaction", "Other"],
-};
-
-export function counterpartyText(c?: LedgerEntry["counterparty"]): string | null {
-  if (!c) return null;
-  if (c.till) return `Till ${c.till}`;
-  if (c.paybill) return `Paybill ${c.paybill}`;
-  if (c.bankName || c.accountNumber) return [c.bankName, c.accountNumber].filter(Boolean).join(" · ") + (c.accountName ? ` (${c.accountName})` : "");
-  if (c.phone) return c.accountName ? `${c.phone} (${c.accountName})` : c.phone;
-  return c.address ?? c.accountName ?? null;
-}
-
-export function ledgerToPayment(e: LedgerEntry): Payment {
-  const [title, baseMethod] = LEDGER_TITLE[e.type] ?? LEDGER_TITLE.other;
-  const c = e.counterparty ?? {};
-  const method =
-    e.type === "offramp"
-      ? c.till
-        ? "Till"
-        : c.paybill
-          ? "Paybill"
-          : c.bankName || (c.accountNumber && !c.phone)
-            ? "Bank"
-            : "Mobile money"
-      : e.type === "onramp"
-        ? c.phone
-          ? "Mobile money"
-          : "Bank transfer"
-        : baseMethod;
-  const fiat = e.fiatAmount != null ? Number(e.fiatAmount) : null;
-  const isPayout = e.type === "offramp";
-  const isOnramp = e.type === "onramp";
-  // Payouts and onramps read best in the local currency.
-  const showFiat = (isPayout || isOnramp) && fiat != null && !!e.fiatCurrency;
-  return {
-    id: `ledger:${e.id}`,
-    kind: isOnramp ? "deposit" : isPayout ? "payout" : e.type === "swap" ? "swap" : e.type.startsWith("transfer") || e.type === "bridge" ? "transfer" : "other",
-    direction: e.direction === "credit" ? "in" : "out",
-    title,
-    method: e.chain && e.type !== "offramp" && e.type !== "onramp" ? `${method} · ${chainName(e.chain)}` : method,
-    status: toAppStatus(e.status),
-    rawStatus: e.providerStatus ?? e.status,
-    amount: showFiat ? fiat! : Number(e.amount || 0),
-    currency: showFiat ? e.fiatCurrency! : (e.token || "USDC").toUpperCase(),
-    amountUsd: /^(USDC|USDT)$/i.test(e.token || "") ? Number(e.amount || 0) : null,
-    fee: e.fee != null ? Number(e.fee) : null,
-    feeCurrency: e.feeToken ?? (showFiat ? e.fiatCurrency : e.token) ?? null,
-    counterparty: counterpartyText(e.counterparty),
-    reference: e.reference ?? null,
-    txHash: e.txHash ?? null,
-    chain: e.chain ?? null,
-    token: e.token ?? null,
-    fiatAmount: fiat,
-    fiatCurrency: e.fiatCurrency ?? null,
-    createdAt: e.createdAt,
-    source: "ledger",
-    raw: e,
-  };
-}
-
-function chainName(c: string) {
-  const k = c.toUpperCase().replace(/-/g, "_");
-  const map: Record<string, string> = { BASE: "Base", POLYGON: "Polygon", ETHEREUM: "Ethereum", ARBITRUM: "Arbitrum", CELO: "Celo", BNB_SMART_CHAIN: "BNB Chain", BNB: "BNB Chain", LISK: "Lisk" };
-  return map[k] ?? c.charAt(0).toUpperCase() + c.slice(1).toLowerCase();
-}
+export { counterpartyText, ledgerToPayment, paymentTitle } from "./ledger-view";
+export type { Payment, PaymentDirection, PaymentKind, LedgerEntry } from "./ledger-view";
+import { chainName, ledgerToPayment, type LedgerEntry, type Payment } from "./ledger-view";
 
 async function fetchLedger(): Promise<LedgerEntry[]> {
   const { data } = await riftRequest<any>("GET", "/v1/ledger");
@@ -338,3 +212,4 @@ export function usePayments() {
   const refetch = () => Promise.all(sources.map((s) => s.refetch()));
   return { data, isLoading, isError, refetch, source: ledger.isSuccess ? ("ledger" as const) : ("legacy" as const) };
 }
+

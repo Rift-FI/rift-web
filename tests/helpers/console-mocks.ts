@@ -102,6 +102,8 @@ export interface MockOptions {
   device?: "trusted" | "pending" | "cooling_off" | "revoked" | "none";
   /** GET /v1/devices/policy → enforced (money actions get 403 when not trusted). */
   deviceEnforced?: boolean;
+  /** This account’s Rift handle. `null` (default) = not claimed yet. */
+  username?: string | null;
 }
 
 export const BENEFICIARIES = [
@@ -110,6 +112,42 @@ export const BENEFICIARIES = [
   { id: "ben_3", label: "KPLC tokens", type: "paybill", country: "KE", currency: "KES", identifier: "888880", accountNumber: "ACC-77", accountName: "KENYA POWER", lastUsedAt: "2026-11-01T10:00:00Z", useCount: 2 },
   { id: "ben_4", label: "Treasury wallet", type: "wallet", network: "BASE", identifier: "0x5c7e2a9b1d3f4e6a8b0c2d4e6f8a0b2c4d6e8f0a", lastUsedAt: "2026-10-30T10:00:00Z", useCount: 1 },
 ];
+
+/**
+ * Handles the mock server knows. PEER is who the tests pay; the reserved and
+ * taken sets exist so the claim screen can be driven through every answer
+ * the real server gives.
+ */
+export const PEER = { username: "cynthia", displayName: "Cynthia Mwangi", address: "0x5C7e2A9b1D3f4E6a8B0c2D4e6F8a0B2c4D6e8F0a" };
+const DIRECTORY: Record<string, { username: string; displayName: string | null; address: string }> = {
+  [PEER.username]: PEER,
+  amschel: { username: "amschel", displayName: null, address: "0x1b4F0e9851971998e732078544c96b36c3D1B9F2" },
+};
+const SUGGESTIONS = ["acmetraders", "acme_traders", "acmetraders704"];
+const RESERVED_HANDLES = new Set(["rift", "support", "admin", "wallet", "app"]);
+const HANDLE_MESSAGE: Record<string, string> = {
+  too_short: "Usernames need at least 3 characters.",
+  too_long: "Usernames can be at most 20 characters.",
+  bad_shape: "Use only letters, numbers and underscores.",
+  bad_start: "Usernames have to start with a letter.",
+  double_underscore: "Use just one underscore at a time.",
+  trailing_underscore: "Usernames can’t end with an underscore.",
+  reserved: "That one is reserved. Try another.",
+  taken: "That username is taken.",
+};
+const handleOf = (raw: unknown) => String(raw ?? "").trim().replace(/^@+/, "").toLowerCase();
+/** The server’s rules, so a test can trust what the screen is told. */
+function handleRejection(u: string): string | null {
+  if (u.length < 3) return "too_short";
+  if (u.length > 20) return "too_long";
+  if (!/^[a-z]/.test(u)) return "bad_start";
+  if (!/^[a-z][a-z0-9_]*$/.test(u)) return "bad_shape";
+  if (u.includes("__")) return "double_underscore";
+  if (u.endsWith("_")) return "trailing_underscore";
+  if (RESERVED_HANDLES.has(u)) return "reserved";
+  if (DIRECTORY[u]) return "taken";
+  return null;
+}
 
 export interface MockDevice {
   id: string;
@@ -132,6 +170,8 @@ export interface MockState {
   kycVerified: boolean;
   beneficiaries: any[];
   lastOnramp?: any;
+  /** The handle this account holds, as the mock server sees it. */
+  username: string | null;
 }
 
 // Fields the poll fills in when no order was created in this test.
@@ -148,6 +188,7 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
     onrampPolls: 0,
     kycVerified: opts.kycVerified ?? true,
     beneficiaries: (opts.beneficiaries ?? rich) ? BENEFICIARIES.map((b) => ({ ...b })) : [],
+    username: opts.username ?? null,
     device: { id: "dev_this", label: "", platform: "web", status: opts.device && opts.device !== "none" ? opts.device : "trusted", createdAt: new Date().toISOString(), lastSeenAt: new Date().toISOString(), coolingOffUntil: opts.device === "cooling_off" ? new Date(Date.now() + 23 * 3600_000).toISOString() : null },
     otherDevices: [
       { id: "dev_mac", label: "Safari on Mac", platform: "macos", status: "trusted", createdAt: "2026-09-01T09:00:00Z", lastSeenAt: new Date(Date.now() - 2 * 3600_000).toISOString(), trustedAt: "2026-09-01T09:00:00Z" },
@@ -299,6 +340,31 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
     }
     if (/\/v1\/approvals$/.test(path)) return json(route, { approvals: rich ? RICH.approvals : [] });
     if (/\/v1\/wallet\/passkeys$/.test(path)) return json(route, { passkeys: RICH.passkeys });
+    // ── Rift handles ──────────────────────────────────────
+    if (/\/v1\/me\/username$/.test(path)) {
+      if (method === "PUT") {
+        const u = handleOf(body.username);
+        if (state.username) return json(route, { error: "ALREADY_SET", message: "Your username is already set and can’t be changed." }, 409);
+        const bad = handleRejection(u);
+        if (bad) return json(route, { error: bad.toUpperCase(), message: HANDLE_MESSAGE[bad] }, bad === "taken" ? 409 : 400);
+        state.username = u;
+        return json(route, { username: u });
+      }
+      return json(route, { username: state.username, suggestions: state.username ? [] : SUGGESTIONS });
+    }
+    const av = path.match(/\/v1\/usernames\/([^/]+)\/availability$/);
+    if (av) {
+      const u = handleOf(decodeURIComponent(av[1]));
+      const bad = handleRejection(u);
+      return json(route, { username: u, available: !bad, ...(bad ? { reason: bad, message: HANDLE_MESSAGE[bad] } : {}) });
+    }
+    const look = path.match(/\/v1\/usernames\/([^/]+)$/);
+    if (look) {
+      const hit = DIRECTORY[handleOf(decodeURIComponent(look[1]))];
+      // One answer for unclaimed, reserved and cannot-receive, as the server does.
+      if (!hit) return json(route, { error: "USERNAME_NOT_FOUND", message: "No Rift account uses that username." }, 404);
+      return json(route, { ...hit, chain: "BASE", token: "USDC" });
+    }
     if (/fee-estimate/.test(path)) {
       return json(route, { gasFeeInToken: "0.042", paymasterFeeInToken: "0.03", sendAmount: "250", totalNeeded: "250.042", tokenBalance: "12480.55", sufficient: true, deficit: "0", token: "USDC", chain: "BASE" });
     }
@@ -307,6 +373,13 @@ export async function installConsoleMocks(page: Page, opts: MockOptions = {}): P
   await page.route("**/api/**", handler);
   await page.route("https://*.riftfi.xyz/**", handler);
   await page.route("https://*.riftfi.com/**", handler);
+  /**
+   * .env.local points the app at the dev server itself (vite proxies /v1 to a
+   * real backend), so host globs alone let app calls through to live infra.
+   * Catch every /v1 path wherever it is addressed. Registered last of the
+   * helper’s own routes; a spec’s own page.route still wins over this one.
+   */
+  await page.route("**/v1/**", handler);
   // Public RPCs (smart-account deployment check) — answer "deployed".
   await page.route(/(base|polygon|arbitrum|celo|ethereum|llamarpc|publicnode|ankr|alchemy|infura|drpc|blastapi|1rpc)[^/]*\/.*/i, (route) => {
     if (route.request().method() !== "POST") return route.continue();

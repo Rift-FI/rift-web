@@ -12,6 +12,8 @@ export interface SendTransactionArgs {
   email?: string; // For email OTP authentication
   externalId?: string; // For external ID + password authentication
   password?: string; // For external ID + password authentication
+  /** Short message carried to both sides of a Rift-to-Rift payment. */
+  note?: string | null;
 }
 
 export interface TransactionResult {
@@ -33,6 +35,7 @@ export async function commitTransaction(
     token: args.token,
     recipient: args.recipient,
     amount: args.amount,
+    note: args.note ?? null,
   });
   return {
     hash: res.transactionHash || res.hash,

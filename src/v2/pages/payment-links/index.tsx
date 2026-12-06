@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { ExternalLink, FileText, Plus } from "lucide-react";
 import useInvoices, { type Invoice } from "@/hooks/data/use-invoices";
 import Merchant from "@/features/merchant";
+import { HandleLinkCard } from "./handle-link-card";
 import { Button, Card, CardHeader, CopyButton, EmptyState, Page, PageHeader, Row, Rows, Segmented, SideSheet, SkeletonRows, StatusPill, formatMoney, type Status } from "@/v2/ui";
 
 const STATUS: Record<Invoice["status"], Status> = { PENDING: "pending", COMPLETED: "succeeded", EXPIRED: "failed" };
@@ -81,12 +82,17 @@ export default function PaymentLinks() {
           )}
         </Card>
 
-        <Card>
-          <CardHeader title="Checkout QR" description="Print it at your till or share it anywhere" />
-          <div className="p-4">
-            <Merchant />
-          </div>
-        </Card>
+        <div className="space-y-6">
+          {/* The permanent link first: an invoice with an email and an
+              expiry is the business case, not the common one. */}
+          <HandleLinkCard />
+          <Card>
+            <CardHeader title="Checkout QR" description="Print it at your till or share it anywhere" />
+            <div className="p-4">
+              <Merchant />
+            </div>
+          </Card>
+        </div>
       </div>
 
       <SideSheet

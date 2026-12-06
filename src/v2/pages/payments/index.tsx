@@ -39,7 +39,7 @@ export default function Payments() {
       if (direction !== "all" && p.direction !== direction) return false;
       if (status !== "all" && p.status !== status) return false;
       if (!q) return true;
-      return [p.title, p.method, p.counterparty, p.reference, p.receiptNumber, p.txHash, p.currency, String(p.amount)]
+      return [p.title, p.method, p.counterparty, p.handle, p.note, p.reference, p.receiptNumber, p.txHash, p.currency, String(p.amount)]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });

@@ -310,6 +310,12 @@ export async function signAndSubmitSpend(args: {
   amount: string | number;
   rpId?: string;
   credIds?: string[];
+  /**
+   * Short message shown to BOTH sides of a Rift-to-Rift payment. Sent on the
+   * preview so it is bound to the ticket the user signs, not attached after
+   * the fact. Display only; the backend sanitises and caps it.
+   */
+  note?: string | null;
 } & SignHooks): Promise<{ success: boolean; hash: string; transactionHash?: string }> {
   const { preview: _p, ...rest } = await previewSignSubmit({
     previewPath: "/v1/transactions/preview",
@@ -318,6 +324,7 @@ export async function signAndSubmitSpend(args: {
       token: args.token,
       recipient: args.recipient,
       amount: String(args.amount),
+      ...(args.note ? { note: args.note } : {}),
     },
     what: "Transfer",
     accessToken: args.accessToken,

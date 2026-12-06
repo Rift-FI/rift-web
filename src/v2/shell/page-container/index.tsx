@@ -9,6 +9,7 @@ import Payments from "@/v2/pages/payments";
 import Send from "@/v2/pages/send";
 import AddFunds from "@/v2/pages/add-funds";
 import PaymentLinks from "@/v2/pages/payment-links";
+import PayHandle from "@/v2/pages/pay-handle";
 import Settings from "@/v2/pages/profile";
 import Passkeys from "@/v2/pages/profile/passkeys";
 import Approvals from "@/v2/pages/approvals";
@@ -177,6 +178,11 @@ export default function PageContainer() {
       {/* Recovery deep link routes (unauthenticated) */}
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/recover-account" element={<RecoverAccount />} />
+      {/* riftfi.com/@name — public pay page. Must sit LAST before the
+          catch-all: it matches any single unclaimed segment, and only
+          renders when that segment actually starts with "@". */}
+      <Route path="/:atHandle" element={<PayHandle />} />
+
       {/* Catch-all route - redirect unknown paths to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

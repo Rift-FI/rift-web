@@ -304,12 +304,15 @@ test.describe("send", () => {
     await installConsoleMocks(page, { rich: true });
   });
 
-  test("one Send with five destinations", async ({ page }) => {
+  test("one Send with six destinations", async ({ page }) => {
     await page.goto("/app/send");
     const dests = page.getByTestId("send-destinations").getByRole("radio");
-    await expect(dests).toHaveCount(5);
-    for (const label of ["Mobile", "Bank", "Till", "Paybill", "Wallet"]) await expect(page.getByRole("radio", { name: label })).toBeVisible();
+    await expect(dests).toHaveCount(6);
+    for (const label of ["Rift", "Mobile", "Bank", "Till", "Paybill", "Wallet"]) await expect(page.getByRole("radio", { name: label })).toBeVisible();
+    // Rift is offered first (free and instant) but Mobile stays the default:
+    // changing a default silently re-routes habits.
     await expect(page.getByRole("radio", { name: "Mobile" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: "Rift" })).toHaveAttribute("aria-checked", "false");
   });
 
   test("mobile money: dynamic country list, networks, beneficiary name before amount", async ({ page }) => {
