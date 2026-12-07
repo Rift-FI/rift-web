@@ -39,13 +39,20 @@
  * IndexedDB value. tests/hyperliquid-trading-key.spec.ts asserts that.
  */
 
-import { Wallet, hexlify } from "ethers";
+import { HDNodeWallet, Mnemonic, Wallet, getBytes, hexlify } from "ethers";
 import { aesKeyFromPrf, derivePrf, newPrfSaltSeed, prfInput } from "./prf";
 
 /* ── record ───────────────────────────────────────────────────────── */
 
 export interface SealedTradingKey {
-  v: 1;
+  /**
+   * 1 = `ct` seals the raw 32 byte scalar. Created before mnemonic
+   * backup existed, so there is no phrase to show and the key cannot
+   * leave the device it was made on.
+   * 2 = `ct` seals a BIP-39 phrase. The key is derived from it, so the
+   * phrase alone restores the account anywhere.
+   */
+  v: 1 | 2;
   /** The Safe this key belongs to; also the AES-GCM additional data. */
   owner: string;
   /** The trading EOA address. Public, safe to read without unsealing. */
@@ -58,7 +65,7 @@ export interface SealedTradingKey {
   hkdfSalt: Uint8Array;
   /** AES-GCM nonce. */
   iv: Uint8Array;
-  /** AES-GCM ciphertext of the 32-byte scalar. */
+  /** AES-GCM ciphertext: a 32 byte scalar when v is 1, a UTF-8 BIP-39 phrase when v is 2. */
   ct: Uint8Array;
   createdAt: number;
 }
@@ -133,6 +140,52 @@ function aad(owner: string): Uint8Array {
 }
 
 /** 32 random bytes that are a valid secp256k1 scalar. */
+/**
+ * The derivation path. Ethers' default for a phrase, and the same one
+ * MetaMask and every other wallet uses for the first account, so a user
+ * who types these words into another wallet sees the same address.
+ */
+export const TRADING_KEY_PATH = "m/44'/60'/0'/0/0";
+
+/** 12 words. 128 bits of entropy, and the length people can actually write down. */
+export function newMnemonic(): string {
+  return Mnemonic.fromEntropy(crypto.getRandomValues(new Uint8Array(16))).phrase;
+}
+
+export function isValidMnemonic(phrase: string): boolean {
+  return Mnemonic.isValidMnemonic(normalizePhrase(phrase));
+}
+
+/** Lowercase, single spaces, no stray punctuation from a paste. */
+export function normalizePhrase(phrase: string): string {
+  return phrase.trim().toLowerCase().replace(/[^a-z]+/g, " ").trim();
+}
+
+/** The 32 byte key a phrase derives to. Caller owns wiping it. */
+function scalarFromPhrase(phrase: string): Uint8Array {
+  const hd = HDNodeWallet.fromPhrase(normalizePhrase(phrase), undefined, TRADING_KEY_PATH);
+  return getBytes(hd.privateKey);
+}
+
+/**
+ * Which account a phrase restores, without touching storage or the
+ * passkey. Lets the restore screen show the address before committing,
+ * so a user who typed the wrong phrase sees it is the wrong account.
+ */
+export function addressFromPhrase(phrase: string): string {
+  const scalar = scalarFromPhrase(phrase);
+  try {
+    return new Wallet(hexlify(scalar)).address;
+  } finally {
+    scalar.fill(0);
+  }
+}
+
+/** Whether this record can produce a phrase for the user to write down. */
+export function hasMnemonic(record: SealedTradingKey | null | undefined): boolean {
+  return record?.v === 2;
+}
+
 function newScalar(): Uint8Array {
   // Out-of-range values are astronomically rare but cheap to reject, and
   // Wallet throws rather than silently clamping, so loop instead of trust.
@@ -171,7 +224,11 @@ export async function createTradingKey(opts: {
     credIdsB64: opts.credIdsB64,
   });
 
-  const scalar = newScalar();
+  // Seal the PHRASE, not the key. Sealing the key would make the words
+  // unrecoverable, which defeats the point of having a backup at all.
+  const phrase = newMnemonic();
+  const plain = new TextEncoder().encode(phrase);
+  const scalar = scalarFromPhrase(phrase);
   try {
     const address = new Wallet(hexlify(scalar)).address;
     const key = await aesKeyFromPrf(secret, hkdfSalt);
@@ -179,11 +236,11 @@ export async function createTradingKey(opts: {
       await crypto.subtle.encrypt(
         { name: "AES-GCM", iv: iv as BufferSource, additionalData: aad(opts.owner) as BufferSource },
         key,
-        scalar as BufferSource,
+        plain as BufferSource,
       ),
     );
     const record: SealedTradingKey = {
-      v: 1,
+      v: 2,
       owner: recordKey(opts.owner),
       address,
       credIdB64,
@@ -197,6 +254,128 @@ export async function createTradingKey(opts: {
     return record;
   } finally {
     scalar.fill(0);
+    plain.fill(0);
+    secret.fill(0);
+  }
+}
+
+/**
+ * Restore an account from its phrase, sealing it under the passkey on
+ * THIS device. This is the whole point of the backup: a lost phone is
+ * survivable.
+ *
+ * Refuses to overwrite a different key unless `replace` is set, because
+ * silently replacing one would orphan whatever the old address holds.
+ */
+export async function importTradingKey(opts: {
+  owner: string;
+  rpId: string;
+  phrase: string;
+  credIdsB64?: string[];
+  replace?: boolean;
+}): Promise<SealedTradingKey> {
+  const phrase = normalizePhrase(opts.phrase);
+  if (!isValidMnemonic(phrase)) {
+    // BIP-39 has a checksum, so a typo is caught here rather than
+    // silently restoring a different, empty account.
+    throw new Error("Those words are not a valid recovery phrase. Check the spelling and the order.");
+  }
+
+  const scalar = scalarFromPhrase(phrase);
+  const plain = new TextEncoder().encode(phrase);
+  let secret: Uint8Array | null = null;
+  try {
+    const address = new Wallet(hexlify(scalar)).address;
+    const existing = await loadSealed(opts.owner);
+    if (existing && !opts.replace && existing.address.toLowerCase() !== address.toLowerCase()) {
+      throw new Error("A different account already exists on this device.");
+    }
+
+    const prfSeed = newPrfSaltSeed();
+    const hkdfSalt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const derived = await derivePrf({
+      rpId: opts.rpId,
+      input: prfInput(prfSeed),
+      credIdsB64: opts.credIdsB64,
+    });
+    secret = derived.secret;
+
+    const key = await aesKeyFromPrf(secret, hkdfSalt);
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: iv as BufferSource, additionalData: aad(opts.owner) as BufferSource },
+        key,
+        plain as BufferSource,
+      ),
+    );
+    const record: SealedTradingKey = {
+      v: 2,
+      owner: recordKey(opts.owner),
+      address,
+      credIdB64: derived.credIdB64,
+      prfSeed,
+      hkdfSalt,
+      iv,
+      ct,
+      createdAt: Date.now(),
+    };
+    lock();
+    await idb("readwrite", (st) => st.put(record, recordKey(opts.owner)));
+    return record;
+  } finally {
+    scalar.fill(0);
+    plain.fill(0);
+    secret?.fill(0);
+  }
+}
+
+/**
+ * The phrase, for the user to write down. Costs its own passkey prompt
+ * every time, deliberately: the unlocked session holds only the derived
+ * key, never the words, so having traded a minute ago does not hand
+ * anyone the backup.
+ */
+export async function revealMnemonic(opts: {
+  owner: string;
+  rpId: string;
+}): Promise<string> {
+  const record = await loadSealed(opts.owner);
+  if (!record) throw new Error("no account on this device");
+  if (record.v !== 2) {
+    throw new Error(
+      "This account was created before recovery phrases existed, so it has no phrase. Move your funds to a new account to get one.",
+    );
+  }
+
+  const { secret } = await derivePrf({
+    rpId: opts.rpId,
+    input: prfInput(record.prfSeed),
+    credIdsB64: [record.credIdB64],
+  });
+  try {
+    const key = await aesKeyFromPrf(secret, record.hkdfSalt);
+    let plain: Uint8Array;
+    try {
+      plain = new Uint8Array(
+        await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: record.iv as BufferSource, additionalData: aad(record.owner) as BufferSource },
+          key,
+          record.ct as BufferSource,
+        ),
+      );
+    } catch {
+      throw new Error("that passkey cannot unlock this account");
+    }
+    const phrase = new TextDecoder().decode(plain);
+    plain.fill(0);
+    // Never show words that do not rebuild the stored address.
+    const check = scalarFromPhrase(phrase);
+    const ok = new Wallet(hexlify(check)).address.toLowerCase() === record.address.toLowerCase();
+    check.fill(0);
+    if (!ok) throw new Error("recovery phrase does not match this account");
+    return phrase;
+  } finally {
     secret.fill(0);
   }
 }
@@ -287,15 +466,25 @@ export async function unlock(opts: { owner: string; rpId: string }): Promise<str
     } catch {
       throw new Error("that passkey cannot unlock this trading key");
     }
-    // Cross-check: if the sealed scalar does not produce the stored
-    // address, the record is corrupt and we must not sign with it.
-    const address = new Wallet(hexlify(plain)).address;
-    if (address.toLowerCase() !== record.address.toLowerCase()) {
+    // v1 sealed the scalar directly; v2 seals the phrase and derives.
+    // Either way the session holds ONLY the derived key, so the words
+    // are never left sitting in memory after an unlock.
+    let scalar: Uint8Array;
+    if (record.v === 2) {
+      scalar = scalarFromPhrase(new TextDecoder().decode(plain));
       plain.fill(0);
+    } else {
+      scalar = plain;
+    }
+    // Cross-check: if the sealed material does not produce the stored
+    // address, the record is corrupt and we must not sign with it.
+    const address = new Wallet(hexlify(scalar)).address;
+    if (address.toLowerCase() !== record.address.toLowerCase()) {
+      scalar.fill(0);
       throw new Error("trading key record is corrupt");
     }
     bindLockHooks();
-    session = { owner: record.owner, address, scalar: plain, timer: null };
+    session = { owner: record.owner, address, scalar, timer: null };
     touchIdleTimer();
     return address;
   } finally {
@@ -354,9 +543,13 @@ export function exportSealed(record: SealedTradingKey): string {
 export function importSealed(json: string): SealedTradingKey {
   const raw = JSON.parse(json);
   const u = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  if (raw?.v !== 1) throw new Error("unsupported sealed key version");
+  // Both versions round trip: v1 records still exist on devices that
+  // made one before phrases, and refusing them would strand those funds.
+  if (raw?.v !== 1 && raw?.v !== 2) throw new Error("unsupported sealed key version");
   return {
-    v: 1,
+    // Carry the version through. Flattening v2 to v1 here made unlock
+    // read a sealed PHRASE as if it were a raw 32 byte key.
+    v: raw.v,
     owner: String(raw.owner).toLowerCase(),
     address: String(raw.address),
     credIdB64: String(raw.credIdB64),

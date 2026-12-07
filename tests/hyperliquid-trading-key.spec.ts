@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { verifyTypedData } from "ethers";
+import { HDNodeWallet, Wallet, getBytes, verifyTypedData } from "ethers";
 
 /**
  * The Hyperliquid trading key (src/v2/lib/hyperliquid/trading-key.ts).
@@ -94,14 +94,16 @@ test.describe("the Hyperliquid trading key", () => {
         ctLen: row.ct.byteLength,
         ivLen: row.iv.byteLength,
         ctHex: hex(new Uint8Array(row.ct)),
+        phraseLen: (await m.revealMnemonic({ owner, rpId: "riftfi.com" })).length,
         localStorage: JSON.stringify(window.localStorage),
         sessionStorage: JSON.stringify(window.sessionStorage),
       };
     }, { mod: MODULE, owner: OWNER });
 
     expect(out.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    // The scalar is 32 bytes; AES-GCM adds a 16-byte tag.
-    expect(out.ctLen).toBe(48);
+    // v2 seals the PHRASE, so the ciphertext is the phrase plus a 16-byte
+    // AES-GCM tag. Pinned exactly, so sealing anything else fails here.
+    expect(out.ctLen).toBe(out.phraseLen + 16);
     expect(out.ivLen).toBe(12);
     // No plaintext field smuggled alongside the ciphertext.
     expect(out.storedKeys).toEqual(
@@ -214,12 +216,25 @@ test.describe("the Hyperliquid trading key", () => {
       await m.deleteTradingKey(owner);
       await m.putSealed(back);
       const address = await m.unlock({ owner, rpId: "riftfi.com" });
-      return { original: record.address, address, hasRawKey: /[0-9a-f]{64}/i.test(json) };
+      const phrase = await m.revealMnemonic({ owner, rpId: "riftfi.com" });
+      return {
+        original: record.address,
+        address,
+        // A single short BIP-39 word turning up inside base64 is chance,
+        // not a leak. What would be a leak is the phrase, or any run of
+        // consecutive words from it, surviving into the blob.
+        leaksPhrase: json.includes(phrase),
+        leaksRun: phrase
+          .split(" ")
+          .slice(0, -1)
+          .some((w: string, i: number) => json.includes(w + " " + phrase.split(" ")[i + 1])),
+      };
     }, { mod: MODULE, owner: OWNER });
 
     expect(out.address).toBe(out.original);
-    // The backup blob is ciphertext; it must not carry a bare 32-byte key.
-    expect(out.hasRawKey).toBe(false);
+    // The backup blob is ciphertext; the phrase must not survive in it.
+    expect(out.leaksPhrase).toBe(false);
+    expect(out.leaksRun).toBe(false);
   });
 
   test("it signs EIP-712 that recovers to the trading address, which is what Hyperliquid checks", async ({ page }) => {
@@ -264,5 +279,191 @@ test.describe("the Hyperliquid trading key", () => {
     expect(verifyTypedData(domain, types, value, out.signature).toLowerCase()).toBe(
       out.address.toLowerCase(),
     );
+  });
+});
+
+/**
+ * The recovery phrase.
+ *
+ * This is the only thing standing between a user and permanent loss, so
+ * the tests are about the two directions that matter: the words we show
+ * really do rebuild this account, and typing them on a fresh device
+ * really does get it back. Plus the negative space, as above: the phrase
+ * must never be readable without the passkey that sealed it.
+ */
+test.describe("the recovery phrase", () => {
+  test("a new account seals a phrase, not a key, and the words rebuild its address", async ({ page }) => {
+    const out = await page.evaluate(async ({ mod, owner }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      const record = await m.createTradingKey({ owner, rpId: "riftfi.com" });
+      const phrase = await m.revealMnemonic({ owner, rpId: "riftfi.com" });
+
+      return {
+        v: record.v,
+        hasMnemonic: m.hasMnemonic(record),
+        phrase,
+        address: record.address,
+        valid: m.isValidMnemonic(phrase),
+        // The ciphertext must be phrase-shaped, not 32 bytes + 16 tag.
+        ctLen: record.ct.length,
+      };
+    }, { mod: MODULE, owner: OWNER });
+
+    // Derived HERE, in Node, with a stock ethers rather than our module,
+    // so the check is independent of the code under test.
+    const independent = HDNodeWallet.fromPhrase(out.phrase, undefined, "m/44'/60'/0'/0/0").address;
+
+    expect(out.v).toBe(2);
+    expect(out.hasMnemonic).toBe(true);
+    expect(out.phrase.split(" ")).toHaveLength(12);
+    expect(out.valid).toBe(true);
+    expect(independent.toLowerCase()).toBe(out.address.toLowerCase());
+    expect(out.ctLen).toBeGreaterThan(48); // a sealed scalar would be exactly 48
+  });
+
+  test("the words restore the same account on a device that never had it", async ({ page }) => {
+    const phrase = await page.evaluate(async ({ mod, owner }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      await m.createTradingKey({ owner, rpId: "riftfi.com" });
+      return m.revealMnemonic({ owner, rpId: "riftfi.com" });
+    }, { mod: MODULE, owner: OWNER });
+
+    // A different device: different passkey, and nothing in storage.
+    const out = await page.evaluate(async ({ mod, owner, phrase }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      const before = await m.loadSealed(owner);
+      const beforeAddr = before.address;
+      await m.deleteTradingKey(owner);
+      (window as any).__passkey = { id: "cred-NEW", secret: "secret-NEW" };
+
+      const restored = await m.importTradingKey({ owner, rpId: "riftfi.com", phrase });
+      // And it can actually sign afterwards.
+      const signed = await m.withTradingKey({ owner, rpId: "riftfi.com" }, (w: any) =>
+        w.signMessage("restored"),
+      );
+      return { beforeAddr, after: restored.address, v: restored.v, signed: !!signed };
+    }, { mod: MODULE, owner: OWNER, phrase });
+
+    expect(out.after.toLowerCase()).toBe(out.beforeAddr.toLowerCase());
+    expect(out.v).toBe(2);
+    expect(out.signed).toBe(true);
+  });
+
+  test("a mistyped phrase is refused by the checksum, not silently restored elsewhere", async ({ page }) => {
+    const out = await page.evaluate(async ({ mod, owner }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      await m.deleteTradingKey(owner);
+      const bad = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon";
+      let err = "";
+      try {
+        await m.importTradingKey({ owner, rpId: "riftfi.com", phrase: bad });
+      } catch (e: any) {
+        err = String(e.message);
+      }
+      return { err, stored: await m.loadSealed(owner) };
+    }, { mod: MODULE, owner: OWNER });
+
+    expect(out.err).toMatch(/not a valid recovery phrase/i);
+    expect(out.stored).toBeNull();
+  });
+
+  test("restoring will not silently replace a different account", async ({ page }) => {
+    const out = await page.evaluate(async ({ mod, owner }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      await m.deleteTradingKey(owner);
+      const mine = await m.createTradingKey({ owner, rpId: "riftfi.com" });
+      // Someone else's valid phrase.
+      const other = m.newMnemonic();
+      let err = "";
+      try {
+        await m.importTradingKey({ owner, rpId: "riftfi.com", phrase: other });
+      } catch (e: any) {
+        err = String(e.message);
+      }
+      const still = await m.loadSealed(owner);
+      return { err, kept: still.address === mine.address };
+    }, { mod: MODULE, owner: OWNER });
+
+    expect(out.err).toMatch(/different account already exists/i);
+    expect(out.kept).toBe(true);
+  });
+
+  test("the phrase is unreadable without the passkey that sealed it", async ({ page }) => {
+    const out = await page.evaluate(async ({ mod, owner }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      await m.deleteTradingKey(owner);
+      (window as any).__passkey = { id: "cred-A", secret: "secret-A" };
+      const record = await m.createTradingKey({ owner, rpId: "riftfi.com" });
+
+      // Unlocking first must NOT leave the words reachable.
+      await m.unlock({ owner, rpId: "riftfi.com" });
+
+      (window as any).__passkey = { id: "cred-A", secret: "WRONG" };
+      let err = "";
+      try {
+        await m.revealMnemonic({ owner, rpId: "riftfi.com" });
+      } catch (e: any) {
+        err = String(e.message);
+      }
+
+      // And nothing phrase-shaped sitting in plain storage.
+      const dump = JSON.stringify(localStorage) + JSON.stringify(sessionStorage);
+      const raw = new TextDecoder().decode(record.ct);
+      return { err, leaked: /\b[a-z]{3,8}( [a-z]{3,8}){11}\b/.test(dump), ctIsText: /^[a-z ]+$/.test(raw) };
+    }, { mod: MODULE, owner: OWNER });
+
+    expect(out.err).toMatch(/cannot unlock/i);
+    expect(out.leaked).toBe(false);
+    expect(out.ctIsText).toBe(false);
+  });
+
+  test("an account made before phrases existed still opens, and says it has none", async ({ page }) => {
+    // Made in Node: a bare specifier does not resolve in page context.
+    const w = Wallet.createRandom();
+    const legacy = { scalar: Array.from(getBytes(w.privateKey)), address: w.address };
+
+    const out = await page.evaluate(async ({ mod, owner, legacy }) => {
+      const m = await import(/* @vite-ignore */ mod);
+      await m.deleteTradingKey(owner);
+      (window as any).__passkey = { id: "cred-A", secret: "secret-A" };
+
+      // Build a v1 record the way the old code did: seal the raw scalar.
+      const scalar = new Uint8Array(legacy.scalar);
+      const address = legacy.address;
+      const prf = await import(/* @vite-ignore */ "/src/v2/lib/hyperliquid/prf.ts");
+      const prfSeed = prf.newPrfSaltSeed();
+      const hkdfSalt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const { secret, credIdB64 } = await prf.derivePrf({
+        rpId: "riftfi.com",
+        input: prf.prfInput(prfSeed),
+      });
+      const key = await prf.aesKeyFromPrf(secret, hkdfSalt);
+      // The AAD format, restated here on purpose: if the module ever
+      // changes it, this test fails and tells us old records broke.
+      const aad = new TextEncoder().encode("rift/hyperliquid/owner/" + owner.toLowerCase());
+      const ct = new Uint8Array(
+        await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, scalar),
+      );
+      await m.putSealed({
+        v: 1, owner: owner.toLowerCase(), address, credIdB64,
+        prfSeed, hkdfSalt, iv, ct, createdAt: Date.now(),
+      });
+
+      const record = await m.loadSealed(owner);
+      const opened = await m.unlock({ owner, rpId: "riftfi.com" });
+      let err = "";
+      try {
+        await m.revealMnemonic({ owner, rpId: "riftfi.com" });
+      } catch (e: any) {
+        err = String(e.message);
+      }
+      return { v: record.v, hasMnemonic: m.hasMnemonic(record), opened, address, err };
+    }, { mod: MODULE, owner: OWNER, legacy });
+
+    expect(out.v).toBe(1);
+    expect(out.hasMnemonic).toBe(false);
+    expect(out.opened.toLowerCase()).toBe(out.address.toLowerCase());
+    expect(out.err).toMatch(/before recovery phrases existed/i);
   });
 });
