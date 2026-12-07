@@ -4,6 +4,35 @@
   "trailingSlash": false,
   "headers": [
     {
+      "source": "**",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "script-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://warpcast.com https://*.warpcast.com https://farcaster.xyz https://*.farcaster.xyz; upgrade-insecure-requests"
+        },
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://coin-images.coingecko.com https://raw.githubusercontent.com; connect-src 'self' https://api.riftfi.com https://sandbox.riftfi.com https://payment.riftfi.xyz https://wallet.riftfi.xyz https://lp.riftfi.com https://swap.captain.riftfi.xyz https://mainnet.base.org https://sepolia.base.org https://base.drpc.org https://base-rpc.publicnode.com https://base.publicnode.com https://polygon-rpc.com https://polygon.drpc.org https://polygon-bor-rpc.publicnode.com https://rpc-amoy.polygon.technology https://arb1.arbitrum.io https://arbitrum.drpc.org https://arbitrum-one-rpc.publicnode.com https://sepolia-rollup.arbitrum.io https://eth.drpc.org https://ethereum-rpc.publicnode.com https://ethereum-sepolia-rpc.publicnode.com https://rpc.flashbots.net https://forno.celo.org https://celo.drpc.org https://alfajores-forno.celo-testnet.org https://api.coingecko.com https://coin-images.coingecko.com https://api.smileidentity.com https://us.i.posthog.com https://ipapi.co https://raw.githubusercontent.com https://cdn.jsdelivr.net https://stratosphere-network-tendermint-production.up.railway.app https://super-straight-forward-swap.onrender.com https://*.pusher.com https://*.pushnotifications.pusher.com https://api.hyperliquid.xyz https://accounts.google.com https://us-assets.i.posthog.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob: data:; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://warpcast.com https://*.warpcast.com https://farcaster.xyz https://*.farcaster.xyz"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(), geolocation=(), payment=(), browsing-topics=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000"
+        }
+      ]
+    },
+    {
       "source": "service-worker.js",
       "headers": [
         {

@@ -4,36 +4,81 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
- * The CSP is defined once in security/csp.mjs and has to reach TWO places:
- * vite's dev server (so this suite runs under it) and vercel.json (so
- * production serves it). Nothing links them at runtime, so this spec is
- * the link: if someone edits one and not the other, production and the
- * tests disagree and the tests are the ones lying.
+ * The CSP is defined once in security/csp.mjs and has to reach THREE
+ * places: vite's dev server (so this suite runs under it), serve.json (so
+ * wallet.riftfi.com serves it, since that host is Railway running
+ * `serve -s dist` from the Dockerfile) and vercel.json (so the Vercel
+ * deployments of this repo serve it).
+ *
+ * serve.json is the one that matters most and was the one originally
+ * missed: every security header lived in vercel.json only, so the live
+ * wallet sent none of them. Verified by curl against the live host, which
+ * is the only way to catch it, so this spec now pins both files.
+ *
+ * Nothing links them at runtime, so this spec is the link: if someone
+ * edits one and not the others, production and the tests disagree and the
+ * tests are the ones lying.
  */
 
 // Playwright runs with cwd at the project root (next to playwright.config.ts).
 const ROOT = process.cwd();
 
-async function policy() {
-  const mod = await import(pathToFileURL(path.join(ROOT, "security/csp.mjs")).href);
-  return mod.csp({});
+async function source() {
+  return import(pathToFileURL(path.join(ROOT, "security/csp.mjs")).href);
 }
 
-function vercelHeaders(): Record<string, string> {
-  const json = JSON.parse(readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-  const all = (json.headers ?? []).find((h: any) => h.source === "/(.*)");
-  expect(all, "vercel.json must have a catch-all header block").toBeTruthy();
+async function policy() {
+  return (await source()).csp({});
+}
+
+/** Headers from a config file's catch-all block, whatever that file calls it. */
+function blockHeaders(file: string, matchSource: string): Record<string, string> {
+  const json = JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));
+  const all = (json.headers ?? []).find((h: any) => h.source === matchSource);
+  expect(all, file + " must have a catch-all header block (" + matchSource + ")").toBeTruthy();
   const out: Record<string, string> = {};
   for (const h of all.headers) out[h.key] = h.value;
   return out;
 }
 
+const vercelHeaders = () => blockHeaders("vercel.json", "/(.*)");
+const serveHeaders = () => blockHeaders("serve.json", "**");
+
 test.describe("the content security policy", () => {
-  test("vercel.json serves exactly what security/csp.mjs defines", async () => {
+  test("both hosting configs serve exactly what security/csp.mjs defines", async () => {
     const { enforced, reportOnly } = await policy();
-    const headers = vercelHeaders();
-    expect(headers["Content-Security-Policy"]).toBe(enforced);
-    expect(headers["Content-Security-Policy-Report-Only"]).toBe(reportOnly);
+    const expected = (await source()).securityHeaders() as { key: string; value: string }[];
+
+    for (const [name, headers] of [
+      ["serve.json", serveHeaders()],
+      ["vercel.json", vercelHeaders()],
+    ] as const) {
+      expect(headers["Content-Security-Policy"], name).toBe(enforced);
+      expect(headers["Content-Security-Policy-Report-Only"], name).toBe(reportOnly);
+      // Not just the CSP: the whole set, or the two hosts diverge quietly.
+      for (const { key, value } of expected) {
+        expect(headers[key], name + " / " + key).toBe(value);
+      }
+    }
+  });
+
+  test("serve.json keeps the service worker rules that the global block must not shadow", () => {
+    const json = JSON.parse(readFileSync(path.join(ROOT, "serve.json"), "utf8"));
+    const sources = (json.headers ?? []).map((h: any) => h.source);
+    // serve-handler applies every matching source rather than the first, so
+    // these coexist with "**" -- verified by curl against `serve -s dist`.
+    expect(sources).toContain("sw.js");
+    expect(sources[0], "the global block goes first so specific rules win").toBe("**");
+  });
+
+  test("HSTS does not reach beyond this host", async () => {
+    const expected = (await source()).securityHeaders() as { key: string; value: string }[];
+    const hsts = expected.find((h) => h.key === "Strict-Transport-Security");
+    expect(hsts).toBeTruthy();
+    // includeSubDomains from this response would pin every riftfi.com
+    // subdomain for two years in every browser that saw it. Widening it is
+    // a deliberate decision, not a default.
+    expect(hsts!.value).not.toContain("includeSubDomains");
   });
 
   test("the enforced policy blocks the things that would steal a trading key", async () => {

@@ -191,3 +191,38 @@ export function csp(opts = {}) {
 
   return { enforced: join(enforced), reportOnly: join(reportOnly) };
 }
+
+/**
+ * The whole security header set, so every place that serves this app
+ * agrees. There is more than one.
+ *
+ * wallet.riftfi.com and wallet.riftfi.xyz are served by RAILWAY, from the
+ * Dockerfile in this repo: `serve -s dist`, configured by serve.json. So
+ * vercel.json alone is not enough, and for a long time it was the only
+ * place these headers existed, which meant the live wallet sent no
+ * security headers at all. Checked by curl against the live host, not
+ * inferred from the config in the repo.
+ *
+ * HSTS deliberately omits includeSubDomains. A response from
+ * wallet.riftfi.com carrying it would pin EVERY riftfi.com subdomain to
+ * https for two years in every browser that saw it, which reaches well
+ * past this app and is not reversible on a useful timescale. The single
+ * host is pinned; widening it is a separate, deliberate decision.
+ *
+ * @returns {{ key: string, value: string }[]}
+ */
+export function securityHeaders() {
+  const { enforced, reportOnly } = csp({});
+  return [
+    { key: "Content-Security-Policy", value: enforced },
+    { key: "Content-Security-Policy-Report-Only", value: reportOnly },
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    // camera=(self) is load bearing: Smile ID KYC captures in page.
+    {
+      key: "Permissions-Policy",
+      value: "camera=(self), microphone=(), geolocation=(), payment=(), browsing-topics=()",
+    },
+    { key: "Strict-Transport-Security", value: "max-age=63072000" },
+  ];
+}

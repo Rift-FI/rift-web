@@ -11,7 +11,7 @@
     "build:sandbox": "tsc -b && vite build --mode sandbox",
     "lint": "eslint .",
     "preview": "vite preview",
-    "csp:sync": "node security/sync-vercel.mjs"
+    "csp:sync": "node security/sync-headers.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.13.5",
