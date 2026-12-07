@@ -35,6 +35,8 @@ import PremiaInvite from "@/v2/pages/premia/invite";
 import PremiaMarkets from "@/v2/pages/premia";
 import PremiaMarket from "@/v2/pages/premia/market";
 import PremiaPortfolio from "@/v2/pages/premia/portfolio";
+import { FEATURE_HYPERLIQUID } from "@/v2/lib/hyperliquid/flag";
+import Hyperliquid from "@/v2/pages/hyperliquid";
 
 
 /** Old Yield links on the wallet: leave for lp.riftfi.com in production, /lp elsewhere. */
@@ -138,6 +140,11 @@ export default function PageContainer() {
       {/* Swap was removed: Move funds replaces it. */}
       <Route path="/app/advanced/swap" element={<Redirect to="/app/convert" />} />
       <Route path="/app/advanced/walletconnect" element={<WalletConnect />} />
+
+      {/* Hyperliquid — flagged off by default. The account is a trading key held
+          on the device, not the Safe, so the route stays dark until the flow has
+          been exercised on testnet. */}
+      {FEATURE_HYPERLIQUID && <Route path="/app/hyperliquid" element={<Hyperliquid />} />}
 
       {/* PREMIA trading — additive, feature-flagged AND invite-only. The build
           flag keeps the routes out of the bundle entirely; `PremiaGate` then

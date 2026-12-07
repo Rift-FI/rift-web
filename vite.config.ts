@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react-swc";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { iriisDevProxy } from "./vite-plugins/iriis-dev-proxy";
+import { csp } from "./security/csp.mjs";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -29,6 +30,9 @@ export default defineConfig(({ mode }) => {
     // CORS never applies.
     process.env.VITE_RIFT_API_BASE = `https://${process.env.DEV_PASSKEY_DOMAIN}`;
   }
+
+  const devCsp = csp({ dev: true });
+  const prodCsp = csp({});
 
   return {
   plugins: [
@@ -110,6 +114,13 @@ export default defineConfig(({ mode }) => {
   ],
   server: {
     allowedHosts: true,
+    // The SAME policy production serves (security/csp.mjs), so the
+    // Playwright suite runs under it. vercel.json headers do NOT apply to
+    // the dev server, so without this a CSP mistake would ship green.
+    headers: {
+      "Content-Security-Policy": devCsp.enforced,
+      "Content-Security-Policy-Report-Only": devCsp.reportOnly,
+    },
     // ── Passkey dev mode ────────────────────────────────────────────────────
     // A WebAuthn credential is bound to its RP-ID, so a passkey enrolled on
     // wallet.riftfi.com is NOT offered to a page on localhost — the browser
@@ -188,6 +199,36 @@ export default defineConfig(({ mode }) => {
           return `/api/v1/markets/usdtngn/k?period=${ok ? period : 1440}&limit=${ok ? limit : 800}`;
         },
       },
+    },
+  },
+  // `vite preview` serves the real build, so it gets the PRODUCTION policy.
+  // This is the only local surface where `script-src 'self'` can be tested:
+  // the dev server has to relax it for React Refresh.
+  build: {
+    rollupOptions: {
+      output: {
+        /**
+         * Lets the CSP forbid eval. @pusher/push-notifications-web bundles
+         * its own regenerator-runtime, which ends with
+         *   try { regeneratorRuntime = e } catch { Function("r", "...")(e) }
+         * In an ES module that bare assignment throws (strict mode, no such
+         * binding), so the catch runs and calls the Function constructor.
+         * Under `script-src 'self'` that throws EvalError inside the entry
+         * chunk and the app renders a blank page -- verified, not theorised.
+         *
+         * Declaring the global first makes the identifier resolve, so the
+         * assignment succeeds and the eval path is never taken. This has to
+         * be `intro` (top of the chunk, before any module body) rather than
+         * app code, because ESM evaluates imports before the importer.
+         */
+        intro: "globalThis.regeneratorRuntime = globalThis.regeneratorRuntime || void 0;",
+      },
+    },
+  },
+  preview: {
+    headers: {
+      "Content-Security-Policy": prodCsp.enforced,
+      "Content-Security-Policy-Report-Only": prodCsp.reportOnly,
     },
   },
   resolve: {

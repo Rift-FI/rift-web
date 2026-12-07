@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import { useNavigate } from "react-router";
-import { ArrowLeftRight, ChevronRight, Coins, Plug } from "lucide-react";
+import { ArrowLeftRight, CandlestickChart, ChevronRight, Coins, Plug } from "lucide-react";
 import { Page, PageHeader } from "@/v2/ui";
+import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
 
 const ITEMS = [
   { id: "assets", label: "Assets", sub: "Your tokens on every network", icon: Coins, to: "/app/advanced/assets" },
@@ -8,14 +10,29 @@ const ITEMS = [
   { id: "move", label: "Move funds", sub: "Bridge between networks", icon: ArrowLeftRight, to: "/app/convert" },
 ];
 
+/** Shown only on a device that has been unlocked. See lib/hyperliquid/flag.ts. */
+const HYPERLIQUID_ITEM = {
+  id: "hyperliquid",
+  label: "Hyperliquid",
+  sub: "Trade, funded from your Rift balance",
+  icon: CandlestickChart,
+  to: "/app/hyperliquid",
+};
+
 /** Tools for people who want more than payments. */
 export default function Advanced() {
   const navigate = useNavigate();
+  // At render, not at module load: the unlock can arrive by URL after this
+  // module has already been imported.
+  const items = useMemo(
+    () => (hyperliquidUnlocked() ? [...ITEMS, HYPERLIQUID_ITEM] : ITEMS),
+    [],
+  );
   return (
     <Page width="narrow">
       <PageHeader title="Advanced" />
       <ul className="overflow-hidden rounded-2xl bg-card ring-1 ring-hairline" data-testid="advanced-list">
-        {ITEMS.map((it, i) => (
+        {items.map((it, i) => (
           <li key={it.id} className={i ? "border-t border-hairline" : ""}>
             <button
               type="button"

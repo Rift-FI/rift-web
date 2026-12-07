@@ -61,7 +61,7 @@ export function isPasskeyEnrolmentSupported(): boolean {
  * creation entirely. The browser is the judge; `withFocusHint` turns its
  * actual focus rejection into an actionable message.
  */
-async function ensureDocumentFocused(): Promise<void> {
+export async function ensureDocumentFocused(): Promise<void> {
   if (typeof document === "undefined") return;
   if (typeof document.hasFocus !== "function") return; // ancient browser — skip
   if (document.hasFocus()) return;
@@ -77,7 +77,7 @@ export const FOCUS_HINT =
   "Face ID / Touch ID needs this browser tab in the foreground. Close DevTools or any popups, tap back on this page, and try again.";
 
 /** Run a WebAuthn call; map the browser's "not focused" rejection to FOCUS_HINT. */
-async function withFocusHint<T>(run: () => Promise<T>): Promise<T> {
+export async function withFocusHint<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err: any) {

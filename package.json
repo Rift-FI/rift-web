@@ -10,7 +10,8 @@
     "build": "tsc -b && vite build",
     "build:sandbox": "tsc -b && vite build --mode sandbox",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "csp:sync": "node security/sync-vercel.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.13.5",

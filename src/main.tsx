@@ -101,6 +101,17 @@ const queryclient = new QueryClient({
   },
 });
 
+/**
+ * Right-click suppression. This used to be `<body oncontextmenu=...>` in
+ * index.html, but an inline event handler cannot be allowed by a CSP
+ * without 'unsafe-hashes' (hashes do not cover handler attributes), and
+ * `script-src 'self'` is what protects the Hyperliquid trading key from
+ * script injection -- see security/csp.mjs. Moving it here keeps the
+ * policy clean. It binds a tick later than the attribute did, so a
+ * right-click in the moment before the bundle runs now opens the menu.
+ */
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MaintenanceMode>
