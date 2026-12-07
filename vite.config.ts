@@ -170,35 +170,6 @@ export default defineConfig(({ mode }) => {
         changeOrigin: true,
         secure: true,
       },
-      /**
-       * PREMIA chart context — the street leg of the premium. Mirrors the
-       * `/px/street` rewrite in vercel.json so dev and production fetch the
-       * same path.
-       *
-       * Quidax MUST be proxied rather than fetched directly: it answers with
-       * `Access-Control-Allow-Origin: *` TWICE, and a duplicated ACAO header
-       * is a CORS failure in every browser ("contains multiple values '*, *'")
-       * even though the value itself is permissive. Same-origin means CORS
-       * never enters into it.
-       *
-       * The official leg (CoinGecko) is deliberately NOT here: its CORS is
-       * clean, and its free API 403s datacenter egress, so proxying it works
-       * in dev from a home IP and fails in production. See history.ts.
-       */
-      "/px/street": {
-        target: "https://app.quidax.io",
-        changeOrigin: true,
-        secure: true,
-        // Mirrors the two vercel.json rules: an allow-listed `period`/`limit`
-        // passes through; anything else falls back to the daily default.
-        rewrite: (url) => {
-          const q = new URLSearchParams(url.split("?")[1] ?? "");
-          const period = q.get("period") ?? "";
-          const limit = q.get("limit") ?? "";
-          const ok = /^(1|5|15|60|240|1440|10080)$/.test(period) && /^([1-9][0-9]{0,2}|1000)$/.test(limit);
-          return `/api/v1/markets/usdtngn/k?period=${ok ? period : 1440}&limit=${ok ? limit : 800}`;
-        },
-      },
     },
   },
   // `vite preview` serves the real build, so it gets the PRODUCTION policy.

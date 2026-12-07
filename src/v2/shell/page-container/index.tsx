@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { usePWAShortcuts } from "@/hooks/use-pwa-shortcuts";
 import ConsoleShell from "../console-shell";
@@ -28,13 +27,6 @@ import KycPage from "@/v2/pages/kyc/kyc-page";
 import LpPage from "@/v2/pages/lp";
 import { LP_ORIGIN, isLpHost, isProdWalletHost } from "@/v2/lib/lpHost";
 import LpTermsPage from "@/v2/pages/lp/terms";
-import { FEATURE_PREMIA } from "@/v2/lib/premia/flag";
-import { PremiaProvider } from "@/v2/lib/premia/store";
-import { PremiaAccessProvider, usePremiaAccess, usePremiaVisible } from "@/v2/lib/premia/access";
-import PremiaInvite from "@/v2/pages/premia/invite";
-import PremiaMarkets from "@/v2/pages/premia";
-import PremiaMarket from "@/v2/pages/premia/market";
-import PremiaPortfolio from "@/v2/pages/premia/portfolio";
 import { FEATURE_HYPERLIQUID } from "@/v2/lib/hyperliquid/flag";
 import Hyperliquid from "@/v2/pages/hyperliquid";
 import Events from "@/v2/pages/events";
@@ -80,34 +72,14 @@ function RequestRedirect() {
   return <Navigate to={type === "topup" ? "/app/add-funds?tab=buy" : "/app/add-funds?tab=link"} replace />;
 }
 
-/**
- * Refuses the PREMIA routes to anyone without a redeemed invite.
- *
- * The status check fails closed (see lib/premia/beta.ts), so an unreachable
- * backend sends people to Home rather than into the section. While the check
- * is in flight nothing renders — PREMIA must not flash and then vanish.
- */
-function PremiaGate({ children }: { children: ReactNode }) {
-  const { loading } = usePremiaAccess();
-  const visible = usePremiaVisible();
-  if (loading) return null;
-  if (!visible) return <Navigate to="/app" replace />;
-  return <>{children}</>;
-}
-
 export default function PageContainer() {
   usePWAShortcuts();
   if (isLpHost()) return <LpHostRoutes />;
 
   return (
-    <PremiaAccessProvider>
     <Routes>
       <Route path="/" index element={<Splash />} />
       <Route path="/auth" element={<Onboarding />} />
-      {/* The invite link, in the shape the backend's seeding script prints.
-          Public: validating a code needs no session, so a recipient learns
-          their link is good before being asked to sign in. */}
-      {FEATURE_PREMIA && <Route path="/premia" element={<PremiaInvite />} />}
       <Route path="/suspended" element={<SuspendedPage />} />
       <Route path="/approve/:id" element={<ApprovePage />} />
       <Route path="/devices/cancel" element={<CancelDevice />} />
@@ -152,8 +124,7 @@ export default function PageContainer() {
       {/* Markets — event trading on the same device key. Same build flag as
           the account screen above, and each page also refuses itself at
           runtime when the beta gate is shut, so a shared link to
-          /app/events/o123 gets an uninvited account nowhere. PREMIA already
-          owns /app/markets, which is why these live at /app/events. */}
+          /app/events/o123 gets an uninvited account nowhere. */}
       {FEATURE_HYPERLIQUID && (
         <>
           <Route path="/app/events" element={<Events />} />
@@ -162,25 +133,6 @@ export default function PageContainer() {
         </>
       )}
 
-      {/* PREMIA trading — additive, feature-flagged AND invite-only. The build
-          flag keeps the routes out of the bundle entirely; `PremiaGate` then
-          refuses them at runtime for anyone who has not redeemed an invite, so
-          typing /app/markets gets a signed-in stranger nowhere. */}
-      {FEATURE_PREMIA && (
-        <Route
-          element={
-            <PremiaGate>
-              <PremiaProvider>
-                <Outlet />
-              </PremiaProvider>
-            </PremiaGate>
-          }
-        >
-          <Route path="/app/markets" element={<PremiaMarkets />} />
-          <Route path="/app/markets/:id" element={<PremiaMarket />} />
-          <Route path="/app/portfolio" element={<PremiaPortfolio />} />
-        </Route>
-      )}
       </Route>
 
       {/* Old URLs (bookmarks, PWA shortcuts, notifications) */}
@@ -188,6 +140,8 @@ export default function PageContainer() {
       <Route path="/app/send/address" element={<Redirect to="/app/send?method=wallet" />} />
       <Route path="/app/receive/address" element={<Navigate to="/app/add-funds?tab=address" replace />} />
       <Route path="/app/merchant" element={<Redirect to="/app/payment-links" />} />
+      <Route path="/app/markets" element={<Navigate to="/app/events" replace />} />
+      <Route path="/app/portfolio" element={<Navigate to="/app/events/account" replace />} />
       <Route path="/app/wallet" element={<Redirect to="/app/payments" />} />
       <Route path="/app/history" element={<Redirect to="/app/payments" />} />
       <Route path="/app/walletconnect" element={<Redirect to="/app/advanced/walletconnect" />} />
@@ -209,6 +163,5 @@ export default function PageContainer() {
       {/* Catch-all route - redirect unknown paths to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-    </PremiaAccessProvider>
   );
 }
