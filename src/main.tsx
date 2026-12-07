@@ -2,7 +2,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { init } from "@telegram-apps/sdk-react";
 import posthog from "posthog-js";
-import { Analytics } from "@vercel/analytics/react";
 import { BrowserRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GoogleOAuthProvider } from "@react-oauth/google";
@@ -131,7 +130,6 @@ createRoot(document.getElementById("root")!).render(
 
           <Toaster />
           <PWAInstallPrompt />
-          <Analytics />
         </QueryClientProvider>
       </GoogleOAuthProvider>
     </MaintenanceMode>
