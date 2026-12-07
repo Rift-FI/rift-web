@@ -11,7 +11,6 @@ import { handleSuspension } from "@/utils/api-suspension-handler";
 import { useOnboardingDemo } from "@/contexts/OnboardingDemoContext";
 import NotificationEmailSetup from "@/components/ui/notification-email-setup";
 import HandlePrompt from "./handle-prompt";
-import { clearHandlePromptDismissal } from "./handle-prompt-state";
 import PasskeySetupGate from "@/components/passkey/passkey-setup-gate";
 import PendingApprovalsBanner from "@/components/passkey/pending-approvals-banner";
 import { DeviceGate } from "@/v2/pages/devices/approve-panel";
@@ -19,6 +18,7 @@ import { consumePostLoginRedirect } from "@/v2/pages/approvals/redirect";
 import { useTheme, type ThemePreference } from "@/v2/lib/theme";
 import { isActive, mobileTabsFor, navItemsFor } from "./nav";
 import { FEATURE_HYPERLIQUID, hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
+import { clearStorageForSignOut } from "@/v2/lib/sign-out";
 
 function initials(name?: string) {
   const parts = (name || "").trim().split(/[\s@._-]+/).filter((p) => /^[a-z]/i.test(p));
@@ -32,11 +32,7 @@ export function useSignOut() {
   return () => {
     logEvent("SIGN_OUT", { reason: "manual_logout" });
     posthog.reset();
-    localStorage.clear();
-    // sessionStorage is NOT covered by localStorage.clear(), and the username
-    // prompt's "Not now" lives there. Left behind, the next person to sign in
-    // on this tab is never asked for a username.
-    clearHandlePromptDismissal();
+    clearStorageForSignOut();
     navigate("/auth");
   };
 }

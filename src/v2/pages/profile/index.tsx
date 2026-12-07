@@ -14,6 +14,7 @@ import useAnalytics from "@/hooks/use-analytics";
 import PaymentAccountSetup from "@/components/ui/payment-account-setup";
 import { APP_VERSION } from "@/utils/auto-update";
 import { Button, Card, CopyButton, INPUT_CLASS, Page, PageHeader, StatusPill } from "@/v2/ui";
+import { clearStorageForSignOut } from "@/v2/lib/sign-out";
 
 /**
  * Settings: profile basics, payout destination, security (passkeys) and
@@ -79,7 +80,7 @@ export default function Settings() {
   const onLogOut = () => {
     logEvent("SIGN_OUT", { reason: "manual_logout" });
     posthog.reset();
-    localStorage.clear();
+    clearStorageForSignOut();
     navigate("/auth");
   };
 

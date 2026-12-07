@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 
 export type ThemePreference = "light" | "dark" | "system";
 
-const KEY = "rift_theme";
+/** Device appearance preference. Exported so sign out can keep it. */
+export const THEME_KEY = "rift_theme";
+const KEY = THEME_KEY;
 
 function readPreference(): ThemePreference {
   try {
