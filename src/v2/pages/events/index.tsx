@@ -41,6 +41,9 @@ const SPORTS_ENABLED = true;
 
 const SHOWN: Category[] = CATEGORIES.filter((c) => c !== "Sports" || SPORTS_ENABLED);
 
+/** Closing inside this window: real, tradeable, but not the front page. */
+const IMMINENT_MS = 60 * 60 * 1000;
+
 /* ── cards ────────────────────────────────────────────────────────── */
 
 /** A chance bar. Width is the probability, so the row reads before the number. */
@@ -223,12 +226,21 @@ function EventsScreen() {
     // Search looks across every category: typing "arsenal" while Crypto is
     // selected and seeing nothing is a bug, not a filter.
     const scoped = needle || cat === "All" ? matched : matched.filter((m) => m.category === cat);
-    // Soonest first. A question resolving tonight is more interesting than
-    // one resolving in March, and undated markets go last rather than first.
+    // Soonest first, EXCEPT the ones about to expire.
+    //
+    // The venue mints fifteen-minute price markets continuously, so a
+    // plain soonest-first sort filled the top of the screen with
+    // questions closing in four minutes: no history to chart, nothing a
+    // person who still has to fund an account can act on, and the real
+    // markets pushed below the fold. Those go last now, still reachable,
+    // just not the front page.
+    const soon = Date.now() + IMMINENT_MS;
+    const when = (m: Market) => m.startsAt ?? m.closesAt ?? Infinity;
     return [...scoped].sort((a, b) => {
-      const ta = a.startsAt ?? a.closesAt ?? Infinity;
-      const tb = b.startsAt ?? b.closesAt ?? Infinity;
-      if (ta !== tb) return ta - tb;
+      const ia = when(a) < soon ? 1 : 0;
+      const ib = when(b) < soon ? 1 : 0;
+      if (ia !== ib) return ia - ib;
+      if (when(a) !== when(b)) return when(a) - when(b);
       return a.title.localeCompare(b.title);
     });
   }, [data, cat, q]);

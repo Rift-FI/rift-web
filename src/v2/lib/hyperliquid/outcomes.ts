@@ -233,6 +233,30 @@ async function info<T>(net: HyperliquidNet, body: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/**
+ * A market nobody is making, which the venue still quotes.
+ *
+ * `allMids` reports the midpoint of the book. When no one has posted a
+ * real quote the book is a token pair -- bid 0.00031, ask 0.99969 -- and
+ * the midpoint of that is exactly 0.5 on BOTH sides. Measured against the
+ * live venue on 2026-12-08: 80 of 316 quoted outcomes, a quarter of the
+ * list, every one of them with a bid/ask spanning the whole 0-1 range.
+ *
+ * Shown as written that reads "50% chance", which is not a cautious
+ * estimate but an invented one, on exactly the markets where the only
+ * available fill is ~0.9997 -- pay a dollar to win a dollar. So they are
+ * dropped rather than displayed, and the heuristic is the one thing the
+ * midpoint can actually tell us: both sides at exactly 0.5.
+ *
+ * A genuinely balanced market prices as 0.5036/0.4964, not as two exact
+ * halves, so the cost of being wrong here is at most one hidden card.
+ */
+function unpriced(outcome: number, mids: Record<string, string>): boolean {
+  const yes = mids[coinFor(outcome, YES)];
+  const no = mids[coinFor(outcome, NO)];
+  return Number(yes) === 0.5 && Number(no) === 0.5;
+}
+
 function sideOf(
   outcome: number,
   side: number,
@@ -259,6 +283,62 @@ function sideLabels(raw: RawOutcome, fields: Record<string, string>): [string, s
     fillTemplate(templateId(a), fields) || templateId(a),
     fillTemplate(templateId(b), fields) || templateId(b),
   ];
+}
+
+/* ── strike ladders ───────────────────────────────────────────────── */
+
+/**
+ * The four templates the venue mints in ladders, and what each rung is
+ * ordered by. Anything not listed here is left alone: grouping a market
+ * that is not a rung would invent a question nobody asked.
+ */
+function ladderOf(
+  tid: string,
+  f: Record<string, string>,
+): { key: string; rung: number } | null {
+  const when = f.time ?? f.expiry ?? "";
+  // The underlying, however this template happens to name it.
+  const who = f.perp ?? f.instrument ?? f.shortName ?? "";
+  if (!when || !who) return null;
+  if (tid === "binaryPrice" || tid === "binaryPriceExternal") {
+    if (f.threshold === undefined) return null;
+    return { key: tid + "|" + who + "|" + when, rung: Number(f.threshold) };
+  }
+  if (tid === "scalarPrice") {
+    if (f.low === undefined) return null;
+    return { key: tid + "|" + who + "|" + when, rung: Number(f.low) };
+  }
+  if (tid === "priceTouch") {
+    if (f.target === undefined) return null;
+    return { key: tid + "|" + who + "|" + when, rung: Number(f.target) };
+  }
+  return null;
+}
+
+const underlying = (f: Record<string, string>) =>
+  (f.perp ?? f.instrument ?? f.shortName ?? "").replace(/^[a-z]+:/, "");
+
+function ladderTitle(tid: string, f: Record<string, string>): string {
+  const who = underlying(f);
+  const when = prettyField("time", f.time ?? f.expiry ?? "");
+  if (tid === "scalarPrice") return `Where will ${who} be at ${when}?`;
+  if (tid === "priceTouch") return `Will ${who} touch a level by ${when}?`;
+  return `How high will ${who} be at ${when}?`;
+}
+
+/** What one rung of a ladder is called, and what its other side is called. */
+function rungLabels(tid: string, f: Record<string, string>): [string, string] {
+  if (tid === "scalarPrice") {
+    const range = prettyField("low", f.low ?? "") + " to " + prettyField("high", f.high ?? "");
+    return [range, "Outside"];
+  }
+  if (tid === "priceTouch") {
+    return ["Touches " + prettyField("target", f.target ?? ""), "Does not touch"];
+  }
+  // "Not Above 47,452" is both longer than the button and clumsier than
+  // the word the venue itself uses for this side everywhere else.
+  const level = prettyField("threshold", f.threshold ?? "");
+  return ["Above " + level, "Below " + level];
 }
 
 /**
@@ -293,6 +373,7 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
       claimed.add(id);
       const child = byId.get(id);
       if (!child) continue;
+      if (unpriced(id, mids)) continue;
       const childFields = { ...fields, ...parseDescription(child.description) };
       const label =
         fillTemplate(titleOf.get(templateId(child.name)) ?? "", childFields) ||
@@ -326,9 +407,74 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
     });
   }
 
+  /**
+   * Strike ladders become ONE market.
+   *
+   * The venue lists each rung as its own outcome: seven `scalarPrice`
+   * rows for BTC 56-57k, 57-58k ... 62-63k all expiring together, and
+   * dozens of `binaryPrice` rows for the same perp at adjacent
+   * thresholds. Listed one per card that is twenty near-identical rows
+   * saying "BTC above 47,650", "BTC above 47,653.9" -- a wall nobody can
+   * read, and it buries everything else.
+   *
+   * Grouped, it is the card this product wants: one question about one
+   * asset at one time, with the levels as the answers.
+   */
+  const ladders = new Map<string, { raw: RawOutcome; fields: Record<string, string>; rung: number }[]>();
+  const singles: { raw: RawOutcome; fields: Record<string, string> }[] = [];
+
   for (const o of meta.outcomes) {
     if (claimed.has(o.outcome)) continue;
     const fields = parseDescription(o.description);
+    if (mids[coinFor(o.outcome, YES)] === undefined) continue; // nothing quoted
+    if (unpriced(o.outcome, mids)) continue; // quoted, but by nobody
+    const spec = ladderOf(templateId(o.name), fields);
+    if (spec) {
+      const list = ladders.get(spec.key) ?? [];
+      list.push({ raw: o, fields, rung: spec.rung });
+      ladders.set(spec.key, list);
+    } else {
+      singles.push({ raw: o, fields });
+    }
+  }
+
+  for (const [key, rungs] of ladders) {
+    // A ladder of one is just a market; grouping it would hide its own
+    // question behind a generic "price at" heading for no gain.
+    if (rungs.length < 2) {
+      singles.push(rungs[0]);
+      continue;
+    }
+    rungs.sort((a, b) => a.rung - b.rung);
+    const fields = rungs[0].fields;
+    const tid = templateId(rungs[0].raw.name);
+    const choices: Choice[] = rungs.map(({ raw, fields: f }) => {
+      const [label, other] = rungLabels(tid, f);
+      const yes = sideOf(raw.outcome, YES, label, mids);
+      return {
+        outcome: raw.outcome,
+        label,
+        yes,
+        no: sideOf(raw.outcome, NO, other, mids),
+        chance: yes.px,
+      };
+    });
+    out.push({
+      key: "l" + rungs[0].raw.outcome,
+      kind: "multi",
+      title: ladderTitle(tid, fields),
+      category: categorise(rungs[0].raw.name, fields),
+      closesAt: parseVenueTime(fields.time ?? fields.expiry),
+      venue: rungs[0].raw.venue ?? "out",
+      feeScale: Number(rungs[0].raw.deployerFeeScale ?? meta.feeScale ?? 1),
+      choices,
+      fields,
+      templateId: tid,
+    });
+    void key;
+  }
+
+  for (const { raw: o, fields } of singles) {
     const tid = templateId(o.name);
     const [la, lb] = sideLabels(o, fields);
     const yes = sideOf(o.outcome, YES, la, mids);

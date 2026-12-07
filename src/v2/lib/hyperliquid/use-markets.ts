@@ -69,13 +69,34 @@ export function useBook(coin: string | undefined) {
   });
 }
 
-export type ChartRange = "1D" | "1W" | "1M";
+export type ChartRange = "1H" | "6H" | "1D" | "1W" | "1M";
 
-const RANGE: Record<ChartRange, { interval: "15m" | "1h" | "4h"; ms: number }> = {
+const RANGE: Record<ChartRange, { interval: "1m" | "15m" | "1h" | "4h"; ms: number }> = {
+  "1H": { interval: "1m", ms: 60 * 60 * 1000 },
+  "6H": { interval: "1m", ms: 6 * 60 * 60 * 1000 },
   "1D": { interval: "15m", ms: 24 * 60 * 60 * 1000 },
   "1W": { interval: "1h", ms: 7 * 24 * 60 * 60 * 1000 },
   "1M": { interval: "4h", ms: 30 * 24 * 60 * 60 * 1000 },
 };
+
+/**
+ * Which ranges a market can honestly offer, from how long it has left.
+ *
+ * The venue mints fifteen-minute price markets, and asking one of those
+ * for hourly candles over a week returns a single bar -- which the chart
+ * can only render as "no price history yet". The window has to be cut to
+ * the market's own life or the chart is empty for a market that has been
+ * trading briskly for twenty minutes.
+ */
+export function rangesFor(closesAt: number | undefined): ChartRange[] {
+  const left = closesAt === undefined ? Infinity : closesAt - Date.now();
+  if (left < 2 * 60 * 60 * 1000) return ["1H", "6H", "1D"];
+  if (left < 2 * 24 * 60 * 60 * 1000) return ["6H", "1D", "1W"];
+  return ["1D", "1W", "1M"];
+}
+
+/** The one to open on: the middle of what is offered. */
+export const defaultRange = (closesAt: number | undefined): ChartRange => rangesFor(closesAt)[1];
 
 export function useCandles(coin: string | undefined, range: ChartRange = "1W") {
   const { interval, ms } = RANGE[range];

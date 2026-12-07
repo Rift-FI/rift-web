@@ -218,3 +218,109 @@ test.describe("quoting a spend", () => {
     expect(roundSz(-3)).toBe("0");
   });
 });
+
+/**
+ * Grouping and the unpriced filter, against a fixture rather than the
+ * live venue, because both rules exist to protect a reader from what the
+ * venue actually serves and a test that depends on today's book proves
+ * nothing tomorrow.
+ */
+test.describe("what the list is allowed to show", () => {
+  const META = {
+    feeScale: "1",
+    outcomes: [
+      // A binaryPrice ladder: one underlying, one expiry, three strikes.
+      { outcome: 10, name: "template:binaryPrice", description: "perp:BTC|threshold:47000|time:20261209-1100", venue: "out" },
+      { outcome: 11, name: "template:binaryPrice", description: "perp:BTC|threshold:47500|time:20261209-1100", venue: "out" },
+      { outcome: 12, name: "template:binaryPrice", description: "perp:BTC|threshold:48000|time:20261209-1100", venue: "out" },
+      // Same template, DIFFERENT expiry: its own ladder, not this one.
+      { outcome: 13, name: "template:binaryPrice", description: "perp:BTC|threshold:47000|time:20261210-1100", venue: "out" },
+      { outcome: 14, name: "template:binaryPrice", description: "perp:BTC|threshold:47500|time:20261210-1100", venue: "out" },
+      // Quoted only as the midpoint of an empty book.
+      { outcome: 20, name: "template:binaryPrice", description: "perp:ETH|threshold:3000|time:20261209-1100", venue: "out" },
+      { outcome: 21, name: "template:binaryPrice", description: "perp:ETH|threshold:3500|time:20261209-1100", venue: "out" },
+      // Not a ladder template: left alone.
+      { outcome: 30, name: "template:sportsContestWinner", description: "competition:NBA|stage:Regular Season|participantA:Lakers|participantB:Celtics|scheduledStart:20261209-0100|shortNameA:LAL|shortNameB:BOS|sport:Basketball", venue: "out", sideSpecs: [{ name: "template:{shortNameA}" }, { name: "template:{shortNameB}" }] },
+    ],
+    questions: [],
+  };
+  const TEMPLATES = [
+    { id: "binaryPrice", name: "{perp} above {threshold} at {time}?" },
+    { id: "sportsContestWinner", name: "{competition} {stage}: {participantA} v {participantB}" },
+  ];
+  const MIDS: Record<string, string> = {
+    "#100": "0.66", "#101": "0.34",
+    "#110": "0.52", "#111": "0.48",
+    "#120": "0.37", "#121": "0.63",
+    "#130": "0.60", "#131": "0.40",
+    "#140": "0.45", "#141": "0.55",
+    // The venue's empty-book signature: exactly a half on both sides.
+    "#200": "0.5", "#201": "0.5",
+    "#210": "0.5", "#211": "0.5",
+    "#300": "0.58", "#301": "0.42",
+  };
+
+  let restore: typeof globalThis.fetch;
+  test.beforeEach(() => {
+    restore = globalThis.fetch;
+    globalThis.fetch = (async (_url: string, init?: { body?: string }) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const data =
+        body.type === "outcomeMeta" ? META
+        : body.type === "outcomeTemplates" ? TEMPLATES
+        : body.type === "allMids" ? MIDS
+        : {};
+      return { ok: true, json: async () => data };
+    }) as unknown as typeof globalThis.fetch;
+  });
+  test.afterEach(() => {
+    globalThis.fetch = restore;
+  });
+
+  test("a strike ladder is one market, not one card per rung", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const ladder = markets.find((m) => m.title.includes("11:00") || m.key === "l10");
+    expect(ladder, "the ladder did not group: " + markets.map((m) => m.title).join(" / ")).toBeTruthy();
+    expect(ladder!.kind).toBe("multi");
+    expect(ladder!.choices).toHaveLength(3);
+    // Ordered by strike, and both sides named without overflowing a button.
+    expect(ladder!.choices.map((c) => c.label)).toEqual([
+      "Above 47,000", "Above 47,500", "Above 48,000",
+    ]);
+    expect(ladder!.choices[0].no.label).toBe("Below 47,000");
+    expect(ladder!.choices[0].no.label).not.toMatch(/^Not /);
+  });
+
+  test("a different expiry is a different ladder", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const ladders = markets.filter((m) => m.templateId === "binaryPrice");
+    // Two groups of BTC, and the unpriced ETH pair gone entirely.
+    expect(ladders).toHaveLength(2);
+    expect(ladders.map((m) => m.choices.length).sort()).toEqual([2, 3]);
+  });
+
+  test("a market quoted only as the midpoint of an empty book is dropped", async () => {
+    const markets = await loadMarkets("Mainnet");
+    // Both ETH rungs print 0.5/0.5, which is what the venue reports when
+    // the only quotes are a token bid near 0 and a token ask near 1.
+    // Rendered, that reads "50% chance" on a market whose cheapest fill
+    // is 99.97 cents -- an invented number on the worst possible trade.
+    for (const m of markets) {
+      for (const c of m.choices) {
+        expect(c.outcome, "unpriced outcome survived").not.toBe(20);
+        expect(c.outcome, "unpriced outcome survived").not.toBe(21);
+      }
+    }
+    expect(markets.some((m) => m.title.includes("ETH"))).toBe(false);
+  });
+
+  test("a market that is not a ladder rung is left as itself", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const game = markets.find((m) => m.key === "o30");
+    expect(game).toBeTruthy();
+    expect(game!.kind).toBe("binary");
+    expect(game!.title).toBe("NBA Regular Season: Lakers v Celtics");
+    // And a fixture's start time is its deadline, so it can be counted down.
+    expect(game!.startsAt).toBe(Date.UTC(2026, 11, 9, 1, 0));
+  });
+});

@@ -22,8 +22,9 @@ import {
   type Time,
 } from "lightweight-charts";
 import { cn } from "@/lib/utils";
-import type { Candle } from "@/v2/lib/hyperliquid/outcomes";
+import type { BookLevel, Candle } from "@/v2/lib/hyperliquid/outcomes";
 import type { ChartRange } from "@/v2/lib/hyperliquid/use-markets";
+import { cents, usd } from "./format";
 
 const SERIES = { light: "#2a78d6", dark: "#3987e5" };
 
@@ -58,7 +59,7 @@ function useDark() {
 /** Chances read as whole percents; a third decimal is book noise. */
 const pct = (v: number) => (v * 100).toFixed(v < 0.1 || v > 0.9 ? 1 : 0) + "%";
 
-const CHART_RANGES: ChartRange[] = ["1D", "1W", "1M"];
+
 
 function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; range: ChartRange }) {
   const host = useRef<HTMLDivElement>(null);
@@ -101,7 +102,7 @@ function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; rang
          */
         tickMarkFormatter: (time: number) => {
           const d = new Date(time * 1000);
-          return rangeRef.current === "1D"
+          return rangeRef.current === "1H" || rangeRef.current === "6H" || rangeRef.current === "1D"
             ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
             : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
         },
@@ -187,17 +188,67 @@ function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; rang
   return <div ref={host} className="absolute inset-0" data-testid="event-chart-plot" />;
 }
 
+/**
+ * What the chart shows when there is nothing to chart.
+ *
+ * A third of priced markets on the venue have a live book and no trades
+ * at all, so "no price history yet" is the most common thing this card
+ * would ever say -- a shrug, in the largest element on the screen, about
+ * a market someone can buy right now.
+ *
+ * The book is the answer. It always exists for a priced market, it is
+ * what the person is about to transact against, and two prices with the
+ * money behind them beat an empty rectangle.
+ */
+function LiveBook({ book }: { book?: { bids: BookLevel[]; asks: BookLevel[] } }) {
+  const ask = book?.asks[0];
+  const bid = book?.bids[0];
+  const depth = (ls?: BookLevel[]) => (ls ?? []).reduce((n, l) => n + l.px * l.sz, 0);
+  if (!ask && !bid) {
+    return (
+      <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-[13px] text-ink-3">
+        No trades yet, and nothing on offer right now.
+      </p>
+    );
+  }
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center px-5" data-testid="event-book">
+      <p className="text-[12.5px] text-ink-3">Not traded yet. This is the market right now.</p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="rounded-lg bg-tint-success px-4 py-3">
+          <p className="text-[12px] font-medium text-success/80">Buy at</p>
+          <p className="mt-0.5 text-[22px] font-semibold leading-none text-success tabular-numeric">
+            {cents(ask?.px)}
+          </p>
+          <p className="mt-1.5 text-[11.5px] text-success/80">{usd(depth(book?.asks), 0)} on offer</p>
+        </div>
+        <div className="rounded-lg bg-tint-danger px-4 py-3">
+          <p className="text-[12px] font-medium text-danger/80">Sell at</p>
+          <p className="mt-0.5 text-[22px] font-semibold leading-none text-danger tabular-numeric">
+            {cents(bid?.px)}
+          </p>
+          <p className="mt-1.5 text-[11.5px] text-danger/80">{usd(depth(book?.bids), 0)} wanted</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EventChart({
   rows,
   loading,
   range,
+  ranges,
   onRange,
+  book,
   className,
 }: {
   rows: Candle[] | undefined;
   loading: boolean;
   range: ChartRange;
+  ranges: ChartRange[];
   onRange: (r: ChartRange) => void;
+  book?: { bids: BookLevel[]; asks: BookLevel[] };
   className?: string;
 }) {
   const [candles, setCandles] = useState(false);
@@ -206,9 +257,11 @@ export function EventChart({
 
   return (
     <div className={cn("rounded-xl border border-hairline bg-card", className)} data-testid="event-chart">
-      <div className="flex items-center justify-between gap-2 px-3 pt-3">
+      {/* Range and style pick how to draw a line. With no line to draw
+          they are four dead controls above an explanation, so they go. */}
+      <div className={cn("items-center justify-between gap-2 px-3 pt-3", empty ? "hidden" : "flex")}>
         <div className="inline-flex rounded-lg p-0.5 ring-1 ring-hairline" role="group" aria-label="Range">
-          {CHART_RANGES.map((r) => (
+          {ranges.map((r) => (
             <button
               key={r}
               type="button"
@@ -243,11 +296,9 @@ export function EventChart({
           ))}
         </div>
       </div>
-      <div className="relative mt-1 h-[220px] w-full sm:h-[260px]">
+      <div className={cn("relative w-full", empty ? "h-[170px]" : "mt-1 h-[220px] sm:h-[260px]")}>
         {empty ? (
-          <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-[13px] text-ink-3">
-            No price history yet.
-          </p>
+          <LiveBook book={book} />
         ) : loading && !data.length ? (
           <div className="absolute inset-3 animate-pulse rounded-lg bg-surface-subtle" />
         ) : (

@@ -21,6 +21,8 @@ import {
   sharesHeld,
   useBook,
   useCandles,
+  defaultRange,
+  rangesFor,
   useMarket,
   usePositions,
   useSpotUsdc,
@@ -320,7 +322,6 @@ function TradeSheet({
 /* ── choice rows ──────────────────────────────────────────────────── */
 
 function ChoiceRow({
-  market,
   choice,
   held,
   onPick,
@@ -328,7 +329,6 @@ function ChoiceRow({
   selected,
   onSelect,
 }: {
-  market: Market;
   choice: Choice;
   held: { yes: number; no: number };
   onPick: (leg: Leg) => void;
@@ -340,8 +340,11 @@ function ChoiceRow({
   // "Arsenal"/"Chelsea") beat Yes/No wherever it supplies them, but one
   // side named and the other left as "No" is the worst of both -- it was
   // "Arsenal" against "No", which reads as a different question.
-  const yesLabel = market.kind === "binary" ? choice.yes.label : choice.label;
-  const noLabel = market.kind === "binary" ? choice.no.label : "Not " + choice.label;
+  // Both sides take whatever the venue (or the ladder grouping) named
+  // them. Re-deriving the second one as "Not <first>" overflowed the
+  // button on a ladder rung and read worse than the real word anyway.
+  const yesLabel = choice.yes.label || choice.label;
+  const noLabel = choice.no.label || "No";
   const pct = Math.min(100, Math.max(0, (choice.chance ?? 0) * 100));
   return (
     <div
@@ -432,14 +435,22 @@ function MarketScreen() {
   const { data: tradingKey, isLoading: keyLoading } = useTradingKey(owner);
   const { market, isLoading } = useMarket(key);
   const { positions } = usePositions(owner);
-  const [range, setRange] = useState<ChartRange>("1W");
+  // Null until the market loads, because the ranges a market can offer
+  // depend on when it closes and a fifteen-minute market has no week.
+  const [range, setRange] = useState<ChartRange | null>(null);
   const [leg, setLeg] = useState<Leg | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const navigate = useNavigate();
 
   const lead = market ? leadChoice(market) : undefined;
   const shown = market?.choices.find((c) => c.outcome === focus) ?? lead;
-  const { data: bars, isLoading: barsLoading } = useCandles(shown?.yes.coin, range);
+  const deadline = market?.closesAt ?? market?.startsAt;
+  const ranges = rangesFor(deadline);
+  const active = range && ranges.includes(range) ? range : defaultRange(deadline);
+  const { data: bars, isLoading: barsLoading } = useCandles(shown?.yes.coin, active);
+  // Fetched here too, not only in the ticket: a market with no trades has
+  // nothing to chart, and the book is what the card shows instead.
+  const { data: depth } = useBook(shown?.yes.coin);
 
   if (isLoading && !market) {
     return (
@@ -512,7 +523,14 @@ function MarketScreen() {
               chance{market.kind === "multi" ? ` · ${shown.label}` : ""}
             </span>
           </div>
-          <EventChart rows={bars} loading={barsLoading} range={range} onRange={setRange} />
+          <EventChart
+            rows={bars}
+            loading={barsLoading}
+            range={active}
+            ranges={ranges}
+            onRange={setRange}
+            book={depth}
+          />
         </>
       )}
 
@@ -561,7 +579,6 @@ function MarketScreen() {
           {market.choices.map((c) => (
             <ChoiceRow
               key={c.outcome}
-              market={market}
               choice={c}
               selectable={market.choices.length > 1}
               selected={market.choices.length > 1 && shown?.outcome === c.outcome}
