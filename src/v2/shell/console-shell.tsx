@@ -19,6 +19,7 @@ import { consumePostLoginRedirect } from "@/v2/pages/approvals/redirect";
 import { useTheme, type ThemePreference } from "@/v2/lib/theme";
 import { isActive, mobileTabsFor, navItemsFor } from "./nav";
 import { usePremiaVisible } from "@/v2/lib/premia/access";
+import { FEATURE_HYPERLIQUID, hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
 
 function initials(name?: string) {
   const parts = (name || "").trim().split(/[\s@._-]+/).filter((p) => /^[a-z]/i.test(p));
@@ -143,11 +144,20 @@ function Brand() {
   );
 }
 
+/**
+ * Event markets are in beta behind a runtime gate, so the tab is decided
+ * per device rather than per account. Read through a helper so the
+ * sidebar and the tab bar can never disagree about it.
+ */
+function eventsVisible(): boolean {
+  return FEATURE_HYPERLIQUID && hyperliquidUnlocked();
+}
+
 function Sidebar({ approvals }: { approvals: number }) {
   const { pathname } = useLocation();
   // PREMIA is invite-only, so the nav is built per user rather than imported
   // as a constant. No invite ⇒ the item never exists in the DOM.
-  const navItems = navItemsFor(usePremiaVisible());
+  const navItems = navItemsFor(usePremiaVisible(), eventsVisible());
   return (
     <aside aria-label="Sidebar" className="hidden w-[232px] flex-shrink-0 flex-col bg-canvas lg:flex">
       <div className="flex h-16 items-center px-6">
@@ -190,8 +200,9 @@ function Sidebar({ approvals }: { approvals: number }) {
 function MobileTabs() {
   const { pathname } = useLocation();
   const premia = usePremiaVisible();
-  const ids = mobileTabsFor(premia);
-  const tabs = navItemsFor(premia).filter((n) => ids.includes(n.id));
+  const events = eventsVisible();
+  const ids = mobileTabsFor(premia, events);
+  const tabs = navItemsFor(premia, events).filter((n) => ids.includes(n.id));
   return (
     <nav
       aria-label="Primary"

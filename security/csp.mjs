@@ -180,13 +180,27 @@ export function csp(opts = {}) {
     // booting here. Production does NOT have it: `npm run build` emits only
     // external scripts (/assets/index-*.js and /registerSW.js).
     //
+    // 'unsafe-eval' is here for a second dev-only reason: vite's dependency
+    // optimizer pre-bundles CommonJS packages through a `createCommonjsModule`
+    // shim, and regenerator-runtime (pulled in by @pusher/push-notifications-web)
+    // ends its module body with
+    //     try { regeneratorRuntime = runtime } catch { Function("r", ...)(runtime) }
+    // In an ES module that assignment is a ReferenceError, so the catch runs,
+    // `Function` throws under CSP, and the whole import chain dies -- a blank
+    // page and an app that will not boot. Rollup's interop does not take that
+    // branch, which is why the SHIPPED policy has no 'unsafe-eval' and the
+    // deployed wallet boots clean; this is a dev server artefact only.
+    //
     // So the dev server cannot validate script-src, and pretending otherwise
     // by shipping a weaker prod policy would be worse. What guarantees the
     // prod value instead is a test on the built artifact -- see
-    // "the production build has no inline script" in tests/csp.spec.ts.
-    // Everything else in the policy IS exercised here.
-    enforced["script-src"] = ["'self'", "'unsafe-inline'", ...GOOGLE];
-    reportOnly["script-src"] = ["'self'", "'unsafe-inline'", ...GOOGLE];
+    // "the production build has no inline script" in tests/csp.spec.ts, and
+    // "the enforced policy blocks the things that would steal a trading key",
+    // which reads the production config and fails if 'unsafe-eval' ever
+    // leaks out of this branch. Everything else in the policy IS exercised here.
+    const devScript = ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...GOOGLE];
+    enforced["script-src"] = devScript;
+    reportOnly["script-src"] = devScript;
   }
 
   return { enforced: join(enforced), reportOnly: join(reportOnly) };

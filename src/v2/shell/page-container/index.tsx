@@ -37,6 +37,9 @@ import PremiaMarket from "@/v2/pages/premia/market";
 import PremiaPortfolio from "@/v2/pages/premia/portfolio";
 import { FEATURE_HYPERLIQUID } from "@/v2/lib/hyperliquid/flag";
 import Hyperliquid from "@/v2/pages/hyperliquid";
+import Events from "@/v2/pages/events";
+import EventMarket from "@/v2/pages/events/market";
+import EventsAccount from "@/v2/pages/events/account";
 
 
 /** Old Yield links on the wallet: leave for lp.riftfi.com in production, /lp elsewhere. */
@@ -145,6 +148,19 @@ export default function PageContainer() {
           on the device, not the Safe, so the route stays dark until the flow has
           been exercised on testnet. */}
       {FEATURE_HYPERLIQUID && <Route path="/app/hyperliquid" element={<Hyperliquid />} />}
+
+      {/* Markets — event trading on the same device key. Same build flag as
+          the account screen above, and each page also refuses itself at
+          runtime when the beta gate is shut, so a shared link to
+          /app/events/o123 gets an uninvited account nowhere. PREMIA already
+          owns /app/markets, which is why these live at /app/events. */}
+      {FEATURE_HYPERLIQUID && (
+        <>
+          <Route path="/app/events" element={<Events />} />
+          <Route path="/app/events/account" element={<EventsAccount />} />
+          <Route path="/app/events/:key" element={<EventMarket />} />
+        </>
+      )}
 
       {/* PREMIA trading — additive, feature-flagged AND invite-only. The build
           flag keeps the routes out of the bundle entirely; `PremiaGate` then
