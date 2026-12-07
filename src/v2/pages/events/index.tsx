@@ -15,18 +15,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import {
-  Bitcoin,
-  ChevronRight,
-  Landmark,
-  LineChart,
-  Search,
-  Sparkles,
-  Trophy,
-  Wallet,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronRight, Search, Wallet, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
@@ -34,16 +23,9 @@ import { useMarkets, usePositions } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
 import { chancePct, isClosed, signedUsd, until, usd } from "./format";
+import { CATEGORY_ICON } from "./icons";
 
 /* ── categories ───────────────────────────────────────────────────── */
-
-const ICONS: Record<Category, LucideIcon> = {
-  Sports: Trophy,
-  Crypto: Bitcoin,
-  Stocks: LineChart,
-  Economy: Landmark,
-  Other: Sparkles,
-};
 
 /**
  * Categories the product offers.
@@ -77,7 +59,7 @@ function Bar({ value }: { value: number | undefined }) {
 function BinaryCard({ market }: { market: Market }) {
   const choice = market.choices[0];
   const closes = until(market.startsAt ?? market.closesAt);
-  const Icon = ICONS[market.category];
+  const Icon = CATEGORY_ICON[market.category];
   return (
     <Link
       to={`/app/events/${market.key}`}
@@ -88,7 +70,7 @@ function BinaryCard({ market }: { market: Market }) {
         <Icon className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14.5px] font-medium text-ink">{market.title}</span>
+        <span className="text-[14.5px] font-medium leading-snug text-ink line-clamp-2 sm:block sm:truncate">{market.title}</span>
         <span className="mt-1 flex items-center gap-2 text-[12.5px] text-ink-3">
           <span className="font-medium text-ink-2">{choice.label}</span>
           {closes && <span aria-hidden="true">·</span>}
@@ -113,7 +95,7 @@ function BinaryCard({ market }: { market: Market }) {
 
 function MultiCard({ market }: { market: Market }) {
   const closes = until(market.startsAt ?? market.closesAt);
-  const Icon = ICONS[market.category];
+  const Icon = CATEGORY_ICON[market.category];
   const top = useMemo(
     () =>
       [...market.choices]
@@ -133,7 +115,7 @@ function MultiCard({ market }: { market: Market }) {
           <Icon className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14.5px] font-medium text-ink">{market.title}</span>
+          <span className="text-[14.5px] font-medium leading-snug text-ink line-clamp-2 sm:block sm:truncate">{market.title}</span>
           <span className="mt-1 flex items-center gap-2 text-[12.5px] text-ink-3">
             <span>{market.choices.length} options</span>
             {closes && <span aria-hidden="true">·</span>}
@@ -302,7 +284,7 @@ function EventsScreen() {
         aria-label="Category"
       >
         {tabs.map((t) => {
-          const Icon = t === "All" ? null : ICONS[t];
+          const Icon = t === "All" ? null : CATEGORY_ICON[t];
           const on = cat === t;
           return (
             <button

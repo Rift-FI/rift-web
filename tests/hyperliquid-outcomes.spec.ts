@@ -54,7 +54,30 @@ test.describe("reading a market's description", () => {
   test("venue internal names are not shown to people", () => {
     // "xyz:SP500" is how the venue addresses it; a reader wants "SP500".
     expect(fillTemplate("{perp} touches {target}", { perp: "xyz:SP500", target: "7000" }))
-      .toBe("SP500 touches 7000");
+      .toBe("SP500 touches 7,000");
+  });
+
+  test("big numbers carry separators, because a truncated one lies", () => {
+    // "Will BTC be above 120000" clipped on a phone reads "above 1200...",
+    // which is a different question with a very different answer.
+    expect(fillTemplate("above {strike}", { strike: "120000" })).toBe("above 120,000");
+    expect(fillTemplate("above {strike}", { strike: "4200.5" })).toBe("above 4,200.5");
+    // Short numbers, years and anything non-numeric are left alone.
+    expect(fillTemplate("by {n}", { n: "220" })).toBe("by 220");
+    expect(fillTemplate("in {n}", { n: "Q4" })).toBe("in Q4");
+  });
+
+  test("a midnight settlement shows a date, not a local clock time", () => {
+    // 00:00 UTC renders as 3 AM in Nairobi and 7 PM the previous day in
+    // New York. Both are precise and useless; the date is what resolves.
+    // Asserted on shape, not on wording: the runner's locale decides
+    // between "Dec 31" and "31 Dec", and pinning one of those makes this
+    // test a report on the machine rather than on the code.
+    const noClock = fillTemplate("on {time}", { time: "20261231-0000" });
+    expect(noClock).not.toMatch(/\d:\d\d/);
+    expect(noClock).toMatch(/3[01]/);
+    // A genuinely timed event keeps its clock.
+    expect(fillTemplate("on {time}", { time: "20261218-1900" })).toMatch(/\d:\d\d/);
   });
 
   test("times parse as UTC", () => {

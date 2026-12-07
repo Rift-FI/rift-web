@@ -11,20 +11,10 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
-import {
-  AlertTriangle,
-  Bitcoin,
-  Check,
-  Landmark,
-  LineChart,
-  Loader2,
-  Sparkles,
-  Trophy,
-  type LucideIcon,
-} from "lucide-react";
+import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button, Page, PageHeader, SideSheet, Skeleton } from "@/v2/ui";
-import type { Category, Choice, Market } from "@/v2/lib/hyperliquid/outcomes";
+import type { Choice, Market } from "@/v2/lib/hyperliquid/outcomes";
 import { OrderRejected } from "@/v2/lib/hyperliquid/outcomes";
 import {
   quoteSpend,
@@ -40,15 +30,8 @@ import {
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
 import { EventChart } from "./chart";
+import { CATEGORY_ICON } from "./icons";
 import { cents, chancePct, isClosed, leadChoice, signedUsd, until, usd } from "./format";
-
-const ICONS: Record<Category, LucideIcon> = {
-  Sports: Trophy,
-  Crypto: Bitcoin,
-  Stocks: LineChart,
-  Economy: Landmark,
-  Other: Sparkles,
-};
 
 /** Whole-dollar shortcuts. Five is the smallest amount worth a passkey prompt. */
 const PRESETS = [5, 10, 25, 100];
@@ -175,7 +158,9 @@ function TradeSheet({
               Confirming
             </>
           ) : mode === "buy" ? (
-            shares >= 1 ? `Buy ${shares} for ${usd(cost)}` : "Buy"
+            // "Buy 16 for $9.92" leaves two bare numbers side by side and
+            // invites reading the first as money too.
+            shares >= 1 ? `Buy ${shares} ${shares === 1 ? "share" : "shares"} · ${usd(cost)}` : "Buy"
           ) : (
             `Sell for about ${usd(proceeds)}`
           )}
@@ -289,8 +274,8 @@ function TradeSheet({
                 </div>
               </dl>
               <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
-                You can lose everything you put in, and nothing more. A small fee applies when you
-                close or when it settles, never when you open.
+                You can lose what you put in, and nothing more. A small fee applies only when you
+                close.
               </p>
             </>
           ) : (
@@ -339,6 +324,7 @@ function ChoiceRow({
   choice,
   held,
   onPick,
+  selectable,
   selected,
   onSelect,
 }: {
@@ -346,47 +332,75 @@ function ChoiceRow({
   choice: Choice;
   held: { yes: number; no: number };
   onPick: (leg: Leg) => void;
+  selectable: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
+  // Symmetric by construction. The venue's own names ("Above"/"Below",
+  // "Arsenal"/"Chelsea") beat Yes/No wherever it supplies them, but one
+  // side named and the other left as "No" is the worst of both -- it was
+  // "Arsenal" against "No", which reads as a different question.
   const yesLabel = market.kind === "binary" ? choice.yes.label : choice.label;
-  const noLabel = market.kind === "binary" ? choice.no.label : "No";
+  const noLabel = market.kind === "binary" ? choice.no.label : "Not " + choice.label;
+  const pct = Math.min(100, Math.max(0, (choice.chance ?? 0) * 100));
   return (
     <div
       className={cn(
         "rounded-xl border bg-card px-4 py-3.5 transition-colors duration-150",
-        selected ? "border-hairline-strong" : "border-hairline",
+        selected ? "border-accent-primary ring-1 ring-accent-primary" : "border-hairline",
       )}
       data-testid={`choice-${choice.outcome}`}
+      data-selected={selected ? "true" : "false"}
     >
       <button
         type="button"
         onClick={onSelect}
-        className="flex w-full items-baseline justify-between gap-3 text-left cursor-pointer"
-        aria-pressed={selected}
+        className={cn(
+          "block w-full text-left",
+          selectable ? "cursor-pointer" : "cursor-default",
+        )}
+        aria-pressed={selectable ? selected : undefined}
+        // On a one-option market there is nothing to switch to, so the
+        // header is text rather than a control that does nothing.
+        tabIndex={selectable ? 0 : -1}
       >
-        <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{yesLabel}</span>
-        <span className="flex-shrink-0 text-[16px] font-semibold text-ink tabular-numeric">
-          {chancePct(choice.chance)}
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-ink">{yesLabel}</span>
+          <span className="flex-shrink-0 text-[16px] font-semibold text-ink tabular-numeric">
+            {chancePct(choice.chance)}
+          </span>
         </span>
+        {/* The bar is the reason the list reads before the numbers do;
+            dropping it here made the detail page harder than the list. */}
+        <span aria-hidden="true" className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-surface-subtle">
+          <span
+            className="block h-full rounded-full bg-accent-solid transition-[width] duration-300"
+            style={{ width: pct + "%" }}
+          />
+        </span>
+        {selectable && (
+          <span className="mt-1.5 block text-[11.5px] text-ink-3">
+            {selected ? "Shown on the chart" : "Tap to chart"}
+          </span>
+        )}
       </button>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => onPick({ choice, side: 0 })}
           data-testid={`buy-yes-${choice.outcome}`}
-          className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-tint-success text-[14px] font-semibold text-success transition-opacity duration-150 hover:opacity-80"
+          className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-tint-success px-2 text-[14px] font-semibold text-success transition-opacity duration-150 hover:opacity-80"
         >
-          <span className="truncate">{market.kind === "binary" ? "Yes" : yesLabel}</span>
+          <span className="truncate">{yesLabel}</span>
           <span className="tabular-numeric opacity-70">{cents(choice.yes.px)}</span>
         </button>
         <button
           type="button"
           onClick={() => onPick({ choice, side: 1 })}
           data-testid={`buy-no-${choice.outcome}`}
-          className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-tint-danger text-[14px] font-semibold text-danger transition-opacity duration-150 hover:opacity-80"
+          className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-tint-danger px-2 text-[14px] font-semibold text-danger transition-opacity duration-150 hover:opacity-80"
         >
-          <span className="truncate">{market.kind === "binary" ? "No" : noLabel}</span>
+          <span className="truncate">{noLabel}</span>
           <span className="tabular-numeric opacity-70">{cents(choice.no.px)}</span>
         </button>
       </div>
@@ -395,13 +409,13 @@ function ChoiceRow({
           You hold{" "}
           {held.yes >= 1 && (
             <span className="font-medium text-ink-2">
-              {Math.floor(held.yes)} {market.kind === "binary" ? choice.yes.label : "yes"}
+              {Math.floor(held.yes)} {yesLabel}
             </span>
           )}
           {held.yes >= 1 && held.no >= 1 && " and "}
           {held.no >= 1 && (
             <span className="font-medium text-ink-2">
-              {Math.floor(held.no)} {market.kind === "binary" ? choice.no.label : "no"}
+              {Math.floor(held.no)} {noLabel}
             </span>
           )}
         </p>
@@ -451,7 +465,7 @@ function MarketScreen() {
     );
   }
 
-  const Icon = ICONS[market.category];
+  const Icon = CATEGORY_ICON[market.category];
   const closes = until(market.startsAt ?? market.closesAt);
   const closed = isClosed(market);
   const mine = positions.filter((p) => market.choices.some((c) => c.outcome === p.outcome));
@@ -549,7 +563,8 @@ function MarketScreen() {
               key={c.outcome}
               market={market}
               choice={c}
-              selected={market.kind === "multi" && (shown?.outcome === c.outcome)}
+              selectable={market.choices.length > 1}
+              selected={market.choices.length > 1 && shown?.outcome === c.outcome}
               onSelect={() => setFocus(c.outcome)}
               held={{
                 yes: sharesHeld(positions, c.outcome, 0),

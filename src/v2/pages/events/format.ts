@@ -62,7 +62,9 @@ export function until(ms: number | undefined): string | null {
   const mins = Math.round(d / 60_000);
   if (mins < 60) return mins + "m";
   const hours = Math.round(mins / 60);
-  if (hours < 48) return hours + "h";
+  // 24, not 48: "47h" is not a span anyone says out loud, and next to a
+  // price it reads as a number to compare rather than a time.
+  if (hours < 24) return hours + "h";
   const days = Math.round(hours / 24);
   if (days < 30) return days + "d";
   return Math.round(days / 30) + "mo";

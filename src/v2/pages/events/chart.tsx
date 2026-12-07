@@ -60,11 +60,15 @@ const pct = (v: number) => (v * 100).toFixed(v < 0.1 || v > 0.9 ? 1 : 0) + "%";
 
 const CHART_RANGES: ChartRange[] = ["1D", "1W", "1M"];
 
-function Plot({ rows, candles }: { rows: Candle[]; candles: boolean }) {
+function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; range: ChartRange }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Line" | "Candlestick"> | null>(null);
   const dark = useDark();
+  // The chart is built once; the tick formatter closes over this rather
+  // than over `range`, so switching range does not need a rebuild.
+  const rangeRef = useRef(range);
+  rangeRef.current = range;
 
   useEffect(() => {
     const el = host.current;
@@ -89,6 +93,18 @@ function Plot({ rows, candles }: { rows: Candle[]; candles: boolean }) {
         lockVisibleTimeRangeOnResize: true,
         timeVisible: true,
         secondsVisible: false,
+        /**
+         * One format per axis. Left to itself the library mixes them and
+         * prints "2 · 4 · 6 · 18:44" -- three bare day numbers and a
+         * clock, which nobody can read as a timeline. Intraday gets
+         * clocks, everything longer gets dates, and never both.
+         */
+        tickMarkFormatter: (time: number) => {
+          const d = new Date(time * 1000);
+          return rangeRef.current === "1D"
+            ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+            : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        },
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
@@ -235,7 +251,7 @@ export function EventChart({
         ) : loading && !data.length ? (
           <div className="absolute inset-3 animate-pulse rounded-lg bg-surface-subtle" />
         ) : (
-          <Plot rows={data} candles={candles} />
+          <Plot rows={data} candles={candles} range={range} />
         )}
       </div>
     </div>

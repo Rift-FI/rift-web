@@ -202,7 +202,7 @@ test.describe("Markets", () => {
 
     // The binary market, titled from its template and its description.
     const btc = page.getByTestId("market-o1");
-    await expect(btc).toContainText("Will BTC be above 120000");
+    await expect(btc).toContainText("Will BTC be above 120,000");
     await expect(btc).toContainText("62%");
 
     // The question, with its three answers ranked.
@@ -235,8 +235,11 @@ test.describe("Markets", () => {
     await open(page, "/app/events/o1");
     await expect(page.getByTestId("choice-1")).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("event-chart")).toBeVisible();
-    // Side names from the venue beat "Yes"/"No" where they exist.
+    // Side names from the venue beat "Yes"/"No" where they exist, and the
+    // two sides have to be named the same way as each other.
+    await expect(page.getByTestId("buy-yes-1")).toContainText("Above");
     await expect(page.getByTestId("buy-yes-1")).toContainText("62c");
+    await expect(page.getByTestId("buy-no-1")).toContainText("Below");
     await expect(page.getByTestId("buy-no-1")).toContainText("38c");
   });
 

@@ -125,18 +125,46 @@ export function fillTemplate(tpl: string, fields: Record<string, string>): strin
     .trim();
 }
 
+/**
+ * A venue timestamp, as a reader wants it.
+ *
+ * The clock is dropped when the market settles at midnight UTC, which is
+ * most of them. Rendered in local time, that midnight becomes "Dec 31,
+ * 3:00 AM" in Nairobi and "Dec 30, 7:00 PM" in New York -- a precise
+ * looking time that means nothing, and two markets a day apart that read
+ * as the same one. A date is both shorter and more honest.
+ */
+function prettyTime(value: string): string | null {
+  const t = parseVenueTime(value);
+  if (t === undefined) return null;
+  const d = new Date(t);
+  const midnightUtc = d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(midnightUtc ? {} : { hour: "numeric", minute: "2-digit" }),
+  });
+}
+
+/** Thousands separators. "120000" in a headline reads as 1200 at a glance. */
+function prettyNumber(value: string): string | null {
+  if (!/^-?\d{4,}(\.\d+)?$/.test(value)) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return n.toLocaleString(undefined, { maximumFractionDigits: 8 });
+}
+
 function prettyField(key: string, value: string): string {
-  if (key === "time" || key === "dateTime" || key === "expiry") {
-    const t = parseVenueTime(value);
-    if (t !== undefined) {
-      return new Date(t).toLocaleString(undefined, {
-        month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-      });
-    }
+  if (key === "time" || key === "dateTime" || key === "expiry" || key === "scheduledStart") {
+    const t = prettyTime(value);
+    if (t) return t;
   }
   // "xyz:SP500" is a venue-internal name; people read "SP500".
   if (key === "perp") return value.replace(/^[a-z]+:/, "");
-  return value;
+  // A strike or a level, which is the number the whole question turns on.
+  // Truncated on a phone, an unseparated "120000" reads as "1200..." --
+  // not merely ugly, a different number.
+  return prettyNumber(value) ?? value;
 }
 
 /* ── categories ───────────────────────────────────────────────────── */
@@ -310,6 +338,10 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
       kind: "binary",
       title: fillTemplate(titleOf.get(tid) ?? "", fields) || tid,
       category: categorise(o.name, fields),
+      // scheduledStart is what a fixture carries instead of an expiry.
+      // Without it every match sorted to the bottom of the list with no
+      // countdown, which is exactly backwards: those are the soonest.
+      startsAt: parseVenueTime(fields.scheduledStart),
       closesAt: parseVenueTime(fields.time ?? fields.expiry),
       venue: o.venue ?? "out",
       feeScale: Number(o.deployerFeeScale ?? meta.feeScale ?? 1),
