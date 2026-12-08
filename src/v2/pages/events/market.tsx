@@ -30,10 +30,11 @@ import {
   type Position,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
-import { needsBackup } from "@/v2/lib/hyperliquid/trading-key";
+import { needsBackup, needsTerms } from "@/v2/lib/hyperliquid/trading-key";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { EventChart } from "./chart";
-import { CATEGORY_LOOK, hueFor, hueForLabel, type Hue } from "./icons";
+import { CATEGORY_LOOK, hueFor, hueForLabel, logoFor, symbolOf, type Hue } from "./icons";
+import { ExitBadge, useExitRead } from "./exit-badge";
 import { CashOutSheet, PositionRow } from "./money";
 import { BuySheet } from "./ticket";
 import {
@@ -69,6 +70,10 @@ function AnswerRow({
   onPick: () => void;
 }) {
   const pct = Math.min(100, Math.max(0, (answer.chance ?? 0) * 100));
+  // Per answer, not per market: a ten team field can have a favourite
+  // with a real book and nine longshots nobody will buy back, and one
+  // label over the lot of them would be wrong nine times.
+  const exit = useExitRead(answer.side.coin);
   return (
     <button
       type="button"
@@ -88,6 +93,7 @@ function AnswerRow({
               you have money on this
             </span>
           )}
+          <ExitBadge read={exit} quiet className="mt-1.5" />
         </span>
         <span className="flex-shrink-0 text-right">
           <span className="block text-[16px] font-semibold leading-none text-ink tabular-numeric">
@@ -175,6 +181,8 @@ function MarketScreen() {
   }
 
   const look = CATEGORY_LOOK[market.category];
+  const symbol = symbolOf(market.fields);
+  const logo = logoFor(symbol);
   const { eyebrow, headline } = splitTitle(market.title);
   const closes = until(deadline(market));
   const closed = isClosed(market);
@@ -196,11 +204,12 @@ function MarketScreen() {
     // the same answer, and treating the first as the second would bounce
     // someone who already has an account to the signup screen.
     if (keyLoading) return;
-    // No account yet, or an account whose phrase has never been written
-    // down: both go to the same screen, which works out which one it is.
-    // The second case is the one that matters, because the money is already
-    // there and losing this device would end it.
-    if (!tradingKey || needsBackup(tradingKey)) {
+    // No account yet, an account that has never been shown the risks, or
+    // one whose phrase has never been written down: all three go to the
+    // same screen, which works out which one it is and in what order.
+    // The last case is the one that matters most, because the money is
+    // already there and losing this device would end it.
+    if (!tradingKey || needsTerms(tradingKey) || needsBackup(tradingKey)) {
       navigate("/app/events/account?next=" + encodeURIComponent(`/app/events/${market!.key}`));
       return;
     }
@@ -221,8 +230,15 @@ function MarketScreen() {
             look.fg,
           )}
         >
-          <look.Icon className="h-[13px] w-[13px]" strokeWidth={2} aria-hidden="true" />
-          {market.category}
+          {/* The asset's logo where there is one, the category's glyph
+              otherwise. No monogram here: the chip prints the symbol as
+              text already, so a monogram beside it would say it twice. */}
+          {logo ? (
+            <img src={logo} alt="" className="h-[14px] w-[14px] rounded-full" />
+          ) : (
+            <look.Icon className="h-[13px] w-[13px]" strokeWidth={2} aria-hidden="true" />
+          )}
+          {symbol ?? market.category}
         </span>
         {eyebrow && (
           <span className="rounded-full border border-hairline bg-card px-2.5 py-1">{eyebrow}</span>
@@ -304,7 +320,8 @@ function MarketScreen() {
             ))}
           </div>
           <p className="mt-4 text-center text-[12px] leading-relaxed text-ink-3">
-            You can only lose what you put in. You can cash out any time before the result.
+            You can only lose what you put in. Getting out before the result needs somebody
+            buying, so some answers are easier to leave than others.
           </p>
         </>
       )}

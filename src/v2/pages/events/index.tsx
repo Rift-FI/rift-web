@@ -24,8 +24,9 @@ import { useMarkets, useMarketsCash, usePositions } from "@/v2/lib/hyperliquid/u
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
+import { ExitBadge, useExitRead, useSeen } from "./exit-badge";
 import { MoneyNote } from "./money";
-import { CATEGORY_LOOK, hueFor, type Hue } from "./icons";
+import { CATEGORY_LOOK, hueFor, logoFor, monogramOf, symbolOf, type Hue } from "./icons";
 
 /* ── categories ───────────────────────────────────────────────────── */
 
@@ -95,7 +96,7 @@ function Closes({ market }: { market: Market }) {
   return (
     <span
       className={cn(
-        "mt-1 flex items-center gap-1 text-[12.5px]",
+        "flex items-center gap-1 text-[12.5px]",
         soon ? "font-medium text-hue-amber" : "text-ink-3",
       )}
     >
@@ -105,14 +106,59 @@ function Closes({ market }: { market: Market }) {
   );
 }
 
-/** The tile a category's glyph sits in, tinted to its hue. */
-function CategoryTile({ category }: { category: Category }) {
-  const { Icon, fg, bg } = CATEGORY_LOOK[category];
+/**
+ * The tile at the left of a card.
+ *
+ * Three fallbacks deep, most specific first, because the thing a market
+ * is about is more useful than the bucket it was sorted into:
+ *
+ *  1. The asset's logo, where we have one. Crypto only -- see LOGO.
+ *  2. The symbol itself, set as a monogram. BTC, NVDA, SP500, GOLD. This
+ *     is always right, because it is the feed's own name for the
+ *     instrument rather than a picture someone chose for it.
+ *  3. The category glyph, for everything with no symbol at all: a
+ *     fixture, a rate decision, a tournament.
+ *
+ * Tinted to the category's hue in every case, so a column of tiles still
+ * reads as Sports, Crypto, Stocks down the page.
+ */
+function MarketTile({ market }: { market: Market }) {
+  const { Icon, fg, bg } = CATEGORY_LOOK[market.category];
+  const symbol = symbolOf(market.fields);
+  const logo = logoFor(symbol);
+  const [broken, setBroken] = useState(false);
+
   return (
     <span
-      className={cn("flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg", bg)}
+      className={cn(
+        "flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg",
+        bg,
+      )}
     >
-      <Icon className={cn("h-[18px] w-[18px]", fg)} strokeWidth={1.9} aria-hidden="true" />
+      {logo && !broken ? (
+        // alt is empty: the market's title names the asset one line away,
+        // so a screen reader announcing "Bitcoin" here would read it twice.
+        <img
+          src={logo}
+          alt=""
+          loading="lazy"
+          onError={() => setBroken(true)}
+          className="h-[22px] w-[22px] rounded-full"
+        />
+      ) : symbol ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "px-0.5 text-center font-semibold leading-none tracking-[-0.02em]",
+            fg,
+            monogramOf(symbol).length > 3 ? "text-[9px]" : "text-[11px]",
+          )}
+        >
+          {monogramOf(symbol)}
+        </span>
+      ) : (
+        <Icon className={cn("h-[18px] w-[18px]", fg)} strokeWidth={1.9} aria-hidden="true" />
+      )}
     </span>
   );
 }
@@ -153,16 +199,24 @@ function Title({ market }: { market: Market }) {
  */
 function YesNoCard({ market }: { market: Market }) {
   const lead = market.answers[0];
+  // The card leads with one answer's chance, so it labels that answer's
+  // exit and no other. Nothing is fetched until the card has been seen.
+  const { ref, seen } = useSeen<HTMLAnchorElement>();
+  const exit = useExitRead(lead?.side.coin, seen);
   return (
     <Link
+      ref={ref}
       to={`/app/events/${market.key}`}
       data-testid={`market-${market.key}`}
       className="group flex items-center gap-3 rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong sm:gap-4"
     >
-      <CategoryTile category={market.category} />
+      <MarketTile market={market} />
       <span className="min-w-0 flex-1">
         <Title market={market} />
-        <Closes market={market} />
+        <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <Closes market={market} />
+          <ExitBadge read={exit} quiet />
+        </span>
       </span>
       <span className="flex flex-shrink-0 items-center gap-3">
         <span className="w-[56px] text-right">
@@ -182,6 +236,7 @@ function YesNoCard({ market }: { market: Market }) {
 
 /** Every answer the card has room for, each one next to its own number. */
 function NamedCard({ market }: { market: Market }) {
+  const { ref, seen } = useSeen<HTMLAnchorElement>();
   // Ranked by chance for a field of contenders, so the favourite is one
   // of the three the card has room for. A ladder keeps its own order:
   // there the sequence of levels IS the question.
@@ -194,20 +249,28 @@ function NamedCard({ market }: { market: Market }) {
     [market.answers, market.ladder],
   );
   const rest = market.answers.length - top.length;
+  // The favourite, which is the row a reader's eye lands on first and
+  // the one most likely to be bought. A field of ten is not labelled ten
+  // times on a card; the detail screen does that, per answer.
+  const exit = useExitRead(top[0]?.side.coin, seen);
   return (
     <Link
+      ref={ref}
       to={`/app/events/${market.key}`}
       data-testid={`market-${market.key}`}
       className="group block rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong"
     >
       <span className="flex items-center gap-3 sm:gap-4">
-        <CategoryTile category={market.category} />
+        <MarketTile market={market} />
         <span className="min-w-0 flex-1">
           <Title market={market} />
           {/* No "3 answers" count: all three are printed directly below,
               and anything past three already says "and N more". A bare
               "5mo" was the only unlabelled number left on the screen. */}
-          <Closes market={market} />
+          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Closes market={market} />
+            <ExitBadge read={exit} quiet />
+          </span>
         </span>
         <ChevronRight
           className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5"

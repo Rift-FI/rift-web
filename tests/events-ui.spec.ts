@@ -84,7 +84,26 @@ interface Opts {
   cash?: number;
   /** Money that has landed on the other side, which the screens add in. */
   parked?: number;
+  /**
+   * What the order book looks like, for the exit label.
+   *  - "normal": bid 0.60 / ask 0.62, a 3% round trip. Easy to leave.
+   *  - "wide":   bid 0.01 / ask 0.62, a 98% round trip. Hard to leave.
+   *  - "nobid":  asks only. Nobody is buying, so there is no way out.
+   */
+  book?: "normal" | "wide" | "nobid";
 }
+
+const BOOKS = {
+  normal: [
+    [{ px: "0.60", sz: "50" }, { px: "0.58", sz: "100" }],
+    [{ px: "0.62", sz: "40" }, { px: "0.66", sz: "200" }],
+  ],
+  wide: [
+    [{ px: "0.01", sz: "20" }],
+    [{ px: "0.62", sz: "40" }, { px: "0.66", sz: "200" }],
+  ],
+  nobid: [[], [{ px: "0.62", sz: "40" }, { px: "0.66", sz: "200" }]],
+} as const;
 
 async function installVenue(page: Page, opts: Opts = {}) {
   await page.route("https://api.hyperliquid.xyz/info", async (route) => {
@@ -101,18 +120,7 @@ async function installVenue(page: Page, opts: Opts = {}) {
       case "l2Book":
         // A thin book on purpose: a deep flat one would never exercise the
         // walk, which is the part that can overstate what someone gets.
-        return json({
-          levels: [
-            [
-              { px: "0.60", sz: "50" },
-              { px: "0.58", sz: "100" },
-            ],
-            [
-              { px: "0.62", sz: "40" },
-              { px: "0.66", sz: "200" },
-            ],
-          ],
-        });
+        return json({ levels: BOOKS[opts.book ?? "normal"] });
       case "candleSnapshot":
         return json(Array.from({ length: 24 }, (_, i) => candle(i, 0.5 + i * 0.005)));
       case "spotClearinghouseState":
@@ -187,11 +195,21 @@ async function open(page: Page, path = "/app/events", opts: Opts = {}) {
   test.skip(!on, "VITE_FEATURE_HYPERLIQUID is off for this server, so the routes are not registered");
 }
 
+/** Tick the three risks on whichever screen is showing them. */
+async function tickRisks(page: Page, prefix: "open-risk" | "accept-risk") {
+  for (const i of [0, 1, 2]) await page.getByTestId(`${prefix}-${i}`).check();
+}
+
 /** Seed a restored account so the screens have a key without a create flow. */
 const PHRASE = "legal winner thank year wave sausage worth useful legal winner thank yellow";
 
 async function restore(page: Page) {
   await page.goto("/app/events/account?hl=1");
+  // Restoring is behind the same three risk ticks as opening a new one:
+  // it is the same commitment, and the card does not render until they
+  // are all on.
+  await expect(page.getByTestId("open-risk-0")).toBeVisible({ timeout: 45_000 });
+  await tickRisks(page, "open-risk");
   await expect(page.getByTestId("restore-open")).toBeVisible({ timeout: 45_000 });
   await page.getByTestId("restore-open").click();
   await page.getByTestId("restore-input").fill(PHRASE);
@@ -500,6 +518,8 @@ test.describe("Markets", () => {
 
   test("a phrase that fails its checksum is refused before anything is sealed", async ({ page }) => {
     await open(page, "/app/events/account");
+    await expect(page.getByTestId("open-risk-0")).toBeVisible({ timeout: 45_000 });
+    await tickRisks(page, "open-risk");
     await expect(page.getByTestId("restore-open")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("restore-open").click();
 
@@ -514,6 +534,121 @@ test.describe("Markets", () => {
     await page.getByTestId("restore-input").fill(PHRASE);
     await expect(page.getByTestId("restore-count")).toContainText("checks out");
     await expect(page.getByTestId("restore-submit")).toBeEnabled();
+  });
+
+  /* ── the risks, ticked once ───────────────────────────────────── */
+
+  test("opening an account waits on all three risks", async ({ page }) => {
+    await open(page, "/app/events/account");
+    await expect(page.getByTestId("account-open")).toBeVisible({ timeout: 45_000 });
+
+    // The button is dead and the restore card is not even drawn: the two
+    // ways into an account are behind the same three ticks.
+    await expect(page.getByTestId("account-open-add")).toBeDisabled();
+    await expect(page.getByTestId("restore-open")).toHaveCount(0);
+
+    // Two of three is not enough. A gate that opens early is not a gate.
+    await page.getByTestId("open-risk-0").check();
+    await page.getByTestId("open-risk-1").check();
+    await expect(page.getByTestId("account-open-add")).toBeDisabled();
+
+    await page.getByTestId("open-risk-2").check();
+    await expect(page.getByTestId("account-open-add")).toBeEnabled();
+    await expect(page.getByTestId("restore-open")).toBeVisible();
+
+    // Each tick names a thing that can happen to the money, and the one
+    // about being stuck is the one this product used to leave out.
+    const text = await page.getByTestId("account-open").innerText();
+    expect(text).toContain("I lose the money I put in");
+    expect(text).toContain("nobody buying");
+    expect(text).toContain("wait for the result");
+  });
+
+  test("an account that predates the risks is asked before its next buy", async ({ page }) => {
+    await open(page, "/app/events/q3");
+    await restore(page);
+    await writeDownPhrase(page);
+
+    // Restoring through the open screen ticks the risks, so clear the
+    // stamp to stand where someone who opened an account last month is.
+    await page.evaluate(async () => {
+      const db: IDBDatabase = await new Promise((res, rej) => {
+        const r = indexedDB.open("rift-hyperliquid", 1);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      const store = db.transaction("trading-keys", "readwrite").objectStore("trading-keys");
+      const key: string = await new Promise((res) => {
+        const r = store.getAllKeys();
+        r.onsuccess = () => res(String(r.result[0]));
+      });
+      const rec: any = await new Promise((res) => {
+        const r = store.get(key);
+        r.onsuccess = () => res(r.result);
+      });
+      delete rec.acceptedTermsAt;
+      store.put(rec, key);
+    });
+
+    await page.goto("/app/events/q3");
+    await page.getByTestId("answer-7-0").click();
+    await expect(page.getByTestId("accept-risks")).toBeVisible({ timeout: 45_000 });
+    // No buy sheet behind it: the gate replaced the screen, it did not
+    // sit beside it.
+    await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
+
+    await expect(page.getByTestId("accept-risks-submit")).toBeDisabled();
+    await tickRisks(page, "accept-risk");
+    await expect(page.getByTestId("accept-risks-submit")).toBeEnabled();
+    await page.getByTestId("accept-risks-submit").click();
+
+    // Answered once, and the way through stays open on a reload.
+    await expect(page).toHaveURL(/\/app\/events\/q3/, { timeout: 45_000 });
+    await page.reload();
+    await page.getByTestId("answer-7-0").click();
+    await expect(page.getByTestId("accept-risks")).toHaveCount(0);
+  });
+
+  /* ── can I get back out ───────────────────────────────────────── */
+
+  test("a market nobody is buying says so, and does not promise an exit", async ({ page }) => {
+    await open(page, "/app/events/q3", { book: "nobid" });
+    const badge = page.getByTestId("exit-badge").first();
+    await expect(badge).toBeVisible({ timeout: 45_000 });
+    await expect(badge).toHaveAttribute("data-exit", "none");
+    await expect(badge).toContainText("Cannot cash out yet");
+
+    // The old blanket line said you could leave any time, on every market.
+    const text = (await page.locator("body").innerText()).toLowerCase();
+    expect(text).not.toContain("cash out any time before the result");
+  });
+
+  test("a market with a wide spread is called hard, not impossible", async ({ page }) => {
+    await open(page, "/app/events/q3", { book: "wide" });
+    const badge = page.getByTestId("exit-badge").first();
+    await expect(badge).toBeVisible({ timeout: 45_000 });
+    await expect(badge).toHaveAttribute("data-exit", "hard");
+    await expect(badge).toContainText("Hard to cash out");
+  });
+
+  test("a market with buyers carries no warning at all", async ({ page }) => {
+    await open(page, "/app/events/q3", { book: "normal" });
+    await expect(page.getByTestId("answer-7-0")).toBeVisible({ timeout: 45_000 });
+    // Quiet is the point: a green tick on every row teaches nobody which
+    // rows to look twice at.
+    await expect(page.getByTestId("exit-badge")).toHaveCount(0);
+  });
+
+  test("the buy sheet tells you how you would get out, including the good case", async ({ page }) => {
+    await open(page, "/app/events/q3", { cash: 60, book: "nobid" });
+    await restore(page);
+    await writeDownPhrase(page);
+    await page.goto("/app/events/q3");
+    await page.getByTestId("answer-7-0").click();
+    const note = page.getByTestId("exit-note").first();
+    await expect(note).toBeVisible({ timeout: 45_000 });
+    await expect(note).toHaveAttribute("data-exit", "none");
+    await expect(note).toContainText("wait for the result");
   });
 
   test("the tab is there for everyone", async ({ page }) => {

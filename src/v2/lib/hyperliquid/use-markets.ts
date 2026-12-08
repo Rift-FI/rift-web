@@ -83,6 +83,30 @@ export function useBook(coin: string | undefined) {
 }
 
 /**
+ * The same book, read at a pace a label can afford.
+ *
+ * Deliberately the same query key as `useBook`, so the two share one
+ * cache entry: a badge on a card and the sheet quoting that same market
+ * fetch once between them. React Query polls at the shortest interval
+ * any live observer asks for, which lands exactly right -- four seconds
+ * while a buy sheet is open and a number is moving under someone's
+ * thumb, a minute when all that is mounted is a row of labels.
+ *
+ * `enabled` is how the list keeps this cheap: a card passes false until
+ * it has been scrolled into view, so a hundred markets do not open a
+ * hundred requests to decorate rows nobody has looked at.
+ */
+export function useExit(coin: string | undefined, enabled = true) {
+  return useQuery<{ bids: BookLevel[]; asks: BookLevel[] }>({
+    queryKey: ["hl", "outcomes", "book", NET, coin ?? ""],
+    enabled: Boolean(coin) && enabled,
+    queryFn: () => book(NET, coin!),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
+/**
  * The history window, chosen from how long the market has left.
  *
  * There used to be five ranges and a line/candle switch above the chart.

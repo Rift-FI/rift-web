@@ -82,6 +82,20 @@ export interface SealedTradingKey {
    * from the words, and restoring proves they have them.
    */
   backedUpAt?: number;
+  /**
+   * When the owner ticked the three risks.
+   *
+   * Unset means they never have, and the first buy is refused until they
+   * do. It lives here rather than in localStorage for the same reason
+   * `backedUpAt` does, and it is stamped on the record rather than per
+   * device because the risks are a property of the account, not of the
+   * phone that opened it.
+   *
+   * Accounts that existed before this field did have it unset, which is
+   * correct: they were never shown the risks, so they are asked once,
+   * before their next buy.
+   */
+  acceptedTermsAt?: number;
 }
 
 /* ── storage (IndexedDB, mirrors src/lib/device.ts) ───────────────── */
@@ -593,6 +607,30 @@ export async function markBackedUp(owner: string): Promise<void> {
  */
 export function needsBackup(record: SealedTradingKey | null | undefined): boolean {
   return !!record && hasMnemonic(record) && !record.backedUpAt;
+}
+
+/**
+ * Record that the owner has read and ticked the risks.
+ *
+ * Idempotent, and never re-dated: the question "when were they told" has
+ * one answer, and it is the first time.
+ */
+export async function markTermsAccepted(owner: string): Promise<void> {
+  const record = await loadSealed(owner);
+  if (!record || record.acceptedTermsAt) return;
+  await putSealed({ ...record, acceptedTermsAt: Date.now() });
+}
+
+/**
+ * True when this account has never been shown the risks.
+ *
+ * Unlike `needsBackup` this applies to v1 records too. A v1 account
+ * cannot be backed up, but its owner can still lose money being wrong
+ * and can still be stuck in a market nobody is buying, which is what the
+ * three ticks are about.
+ */
+export function needsTerms(record: SealedTradingKey | null | undefined): boolean {
+  return !!record && !record.acceptedTermsAt;
 }
 
 export async function putSealed(record: SealedTradingKey): Promise<void> {

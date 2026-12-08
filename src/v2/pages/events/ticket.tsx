@@ -25,6 +25,8 @@ import {
   useMarketsCash,
   useTrade,
 } from "@/v2/lib/hyperliquid/use-markets";
+import { readExit } from "@/v2/lib/hyperliquid/liquidity";
+import { ExitNote } from "./exit-badge";
 import { chancePct, shortTitle, usd } from "./format";
 
 /**
@@ -158,8 +160,8 @@ export function BuySheet({
           </p>
           <p className="mt-1 text-[13px] leading-relaxed text-ink-3">
             If this happens you get back {usd(done.back)}. If it does not, you get nothing back.
-            You can cash out any time before the result.
           </p>
+          <ExitNote read={readExit(depth)} className="mt-3 text-left" />
           <Button variant="secondary" className="mt-4" onClick={onClose}>
             Done
           </Button>
@@ -267,9 +269,15 @@ export function BuySheet({
             </dl>
           )}
           <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
-            You can lose what you put in, and never more than that. You can cash out any time
-            before the result.
+            You can lose what you put in, and never more than that.
           </p>
+          {/* This used to end "and you can cash out any time before the
+              result", said on every market without checking. Measured
+              against the live book, that was untrue of roughly a third
+              of them, and on thirteen outcomes in a hundred and forty
+              there was no buyer at any price. The sentence is now the
+              book's answer for this market rather than a promise. */}
+          <ExitNote read={readExit(depth)} className="mt-2.5" />
 
           {err && (
             <p

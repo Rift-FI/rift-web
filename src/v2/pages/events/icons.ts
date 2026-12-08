@@ -104,3 +104,58 @@ export function hueForLabel(label: string): Hue {
   if (isNo(label)) return ROSE;
   return TEAL;
 }
+
+/* ── the thing a market is about ──────────────────────────────────── */
+
+/**
+ * The asset symbol a price market is about, or null.
+ *
+ * The feed carries it in `perp`, sometimes prefixed: BTC and ETH are
+ * bare, while the non-crypto instruments arrive as `xyz:NVDA`,
+ * `xyz:SP500`, `xyz:GOLD`. The prefix is the venue's own namespacing and
+ * means nothing to a reader, so it comes off.
+ */
+export function symbolOf(fields: Record<string, string>): string | null {
+  const raw = fields.perp ?? fields.shortName ?? fields.instrument ?? "";
+  const sym = raw.split(":").pop()?.split("/")[0]?.trim().toUpperCase();
+  return sym && /^[A-Z0-9]{1,6}$/.test(sym) ? sym : null;
+}
+
+/**
+ * Logos, for the symbols we have one for.
+ *
+ * Two deliberate limits. The venue serves logos only for its crypto
+ * symbols -- NVDA, SP500, GOLD, SILVER and CL all come back as its web
+ * app's HTML fallback -- so it is not a source that would cover the
+ * list. And these URLs are the hosts the app's image policy already
+ * allows, reused from the wallet's token list rather than opening a new
+ * one for four pictures.
+ *
+ * Everything with no entry here falls back to a monogram of the symbol
+ * itself, which is never wrong and needs no network. That is the whole
+ * reason the fallback is a monogram and not a generic coin: a generic
+ * coin on an NVDA market says "crypto", which is a lie.
+ */
+const LOGO: Record<string, string> = {
+  BTC: "https://coin-images.coingecko.com/coins/images/1/small/bitcoin.png",
+  ETH: "https://coin-images.coingecko.com/coins/images/279/small/ethereum.png",
+  SOL: "https://coin-images.coingecko.com/coins/images/4128/small/solana.png",
+  ZEC: "https://coin-images.coingecko.com/coins/images/486/small/circle-zcash-color.png",
+  XRP: "https://coin-images.coingecko.com/coins/images/44/small/xrp-symbol-white-128.png",
+  DOGE: "https://coin-images.coingecko.com/coins/images/5/small/dogecoin.png",
+};
+
+export function logoFor(symbol: string | null): string | null {
+  return symbol ? (LOGO[symbol] ?? null) : null;
+}
+
+/**
+ * The symbol as it should be printed in a 36px tile.
+ *
+ * Four characters is what fits at a size anyone can read. Longer symbols
+ * lose their tail rather than shrink, because a four letter monogram at
+ * 11px beats six letters at 7px that nobody can make out.
+ */
+export function monogramOf(symbol: string): string {
+  return symbol.length <= 4 ? symbol : symbol.slice(0, 4);
+}

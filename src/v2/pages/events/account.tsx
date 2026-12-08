@@ -28,9 +28,10 @@ import {
 import { usd } from "./format";
 import { MoneyNote, CashOutSheet, PositionRow } from "./money";
 import { AddMoneySheet, TakeOutSheet } from "./transfer";
-import { needsBackup } from "@/v2/lib/hyperliquid/trading-key";
+import { markTermsAccepted, needsBackup, needsTerms } from "@/v2/lib/hyperliquid/trading-key";
 import { BackupFirst, RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
+import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
 
 /* ── the balance ──────────────────────────────────────────────────── */
 
@@ -147,8 +148,8 @@ const RULES: [string, string][] = [
     "There is no borrowing here, and a market can never ask you for more. The worst case is that the thing does not happen and you lose the amount you put in.",
   ],
   [
-    "You can change your mind",
-    "Cash out any time before the result and take what buyers are offering. Once you cash out, the result does not change what you get.",
+    "You can usually change your mind",
+    "Cashing out means selling to somebody else, so it needs a buyer. Most markets have them and you can leave whenever you like. A quiet one may have none, and then you wait for the result. Every market says which it is before you put money in.",
   ],
   [
     "You get paid without asking",
@@ -181,6 +182,8 @@ function HowItWorks() {
 
 function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void }) {
   const [adding, setAdding] = useState(false);
+  const [risks, setRisks] = useState<boolean[]>(RISKS.map(() => false));
+  const ready = allTicked(risks);
   return (
     <>
       <section className="rounded-xl border border-hairline bg-card px-5 py-6" data-testid="account-open">
@@ -189,35 +192,58 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
         </h2>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
           Move some money across from your Rift wallet and you are in. The smallest amount is{" "}
-          {usd(5)}, you can take it back out whenever you like, and you can only ever lose what you
-          put in.
+          {usd(5)}, and you can only ever lose what you put in. Money you have not put on a market
+          comes back to your wallet whenever you want it.
         </p>
         <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">
           You get twelve recovery words to write down, and this device locks the account with your
           passkey.
         </p>
+        {/* The ticks sit between the pitch and the button on purpose. On
+            their own screen they are a hurdle to clear before the real
+            thing; here they are part of reading what this is. */}
+        <div className="mt-5 border-t border-hairline pt-4">
+          <p className="text-[13px] font-semibold text-ink">
+            Three things that can happen to your money
+          </p>
+          <div className="mt-3">
+            <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
+          </div>
+        </div>
         <Button
           block
           size="lg"
-          className="mt-4"
+          className="mt-5"
+          disabled={!ready}
           onClick={() => setAdding(true)}
           data-testid="account-open-add"
         >
           <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
           Add money to start
         </Button>
+        <TermsLink className="mt-3 text-center" />
       </section>
       <HowItWorks />
       {/* Restoring from a phrase creates the account without spending a
           cent, so it has to refresh this screen too -- not only the
           deposit path. Leaving it out stranded someone who had just typed
           twelve correct words on the signup screen. */}
-      <RestoreCard owner={owner} existing={null} onRestored={onOpened} />
+      {ready && (
+        <RestoreCard
+          owner={owner}
+          existing={null}
+          onRestored={() => void markTermsAccepted(owner).then(onOpened)}
+        />
+      )}
       <AddMoneySheet
         owner={owner}
         open={adding}
         onClose={() => setAdding(false)}
-        onAdded={onOpened}
+        onAdded={() => {
+          // The record does not exist until one of these paths makes it,
+          // so the ticks are stamped on afterwards rather than passed in.
+          void markTermsAccepted(owner).then(onOpened);
+        }}
       />
     </>
   );
@@ -242,9 +268,9 @@ function AccountScreen() {
   // thing standing between them and a loss nobody can reverse, and it goes
   // first. Depends on backedUpAt too, so confirming it releases them.
   useEffect(() => {
-    if (key && next && !needsBackup(key)) navigate(next, { replace: true });
+    if (key && next && !needsTerms(key) && !needsBackup(key)) navigate(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key?.address, key?.backedUpAt]);
+  }, [key?.address, key?.backedUpAt, key?.acceptedTermsAt]);
 
   if (isLoading && key === undefined) {
     return (
@@ -255,15 +281,23 @@ function AccountScreen() {
     );
   }
 
+  // Two gates, in the order a person needs them: understand what can
+  // happen to the money, then protect the account holding it. Both only
+  // stand in the way of someone on their way to a buy; opening this
+  // screen directly shows the account, not a wall.
+  const gateTerms = !!key && !!next && needsTerms(key);
+  const gateBackup = !!key && !!next && !gateTerms && needsBackup(key);
   // The gate replaces the whole screen, so the title has to follow it:
   // "Your money" over "write these words down" reads like two screens.
-  const gating = !!key && !!next && needsBackup(key);
+  const gating = gateTerms || gateBackup;
 
   return (
     <Page width="narrow">
       <PageHeader title={gating ? "One thing first" : "Your money"} back="/app/events" />
       <div className="space-y-4">
-        {gating ? (
+        {gateTerms ? (
+          <AcceptRisks owner={owner} onAccepted={() => void refetch()} />
+        ) : gateBackup ? (
           <BackupFirst
             owner={owner}
             record={key}
