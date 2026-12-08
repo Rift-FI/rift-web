@@ -219,15 +219,20 @@ function MarketScreen() {
     lead?.chance;
 
   /**
-   * Tapping an answer opens the ticket, whoever is tapping.
+   * Tapping an answer opens the ticket for anybody who does not have an
+   * account yet.
    *
-   * It used to bounce anybody without a finished account straight to
-   * the signup screen, which answered a question nobody had asked yet.
-   * The one thing somebody is weighing at that moment -- put in ten
-   * dollars, get what back -- comes entirely from the order book, which
-   * is public, so there is no reason to charge an account for it. The
-   * ticket shows the numbers and its button asks for whatever is
-   * actually missing.
+   * It used to bounce them straight to the signup screen, which answered
+   * a question nobody had asked yet. The one thing somebody is weighing
+   * at that moment -- put in ten dollars, get what back -- comes
+   * entirely from the public price, so there is no reason to charge an
+   * account for it. The ticket shows the numbers and its button asks for
+   * whatever is missing.
+   *
+   * An account that already exists but is unfinished is a different
+   * person entirely, and still goes to the screen that finishes it. Its
+   * money is already on the line, so "here are some numbers" is the
+   * wrong thing to say to it.
    */
   function pick(answer: Answer) {
     // The key lives in IndexedDB, so the lookup is milliseconds -- but
@@ -235,6 +240,13 @@ function MarketScreen() {
     // the same answer, and treating the first as the second would offer
     // to open an account to somebody who already has one.
     if (keyLoading) return;
+    // Never shown the risks, or a phrase never written down. The second
+    // is the one that matters most: the money is already there and
+    // losing this device would end it.
+    if (tradingKey && (needsTerms(tradingKey) || needsBackup(tradingKey))) {
+      toAccount();
+      return;
+    }
     setPicked(answer);
   }
 

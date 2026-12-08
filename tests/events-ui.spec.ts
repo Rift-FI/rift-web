@@ -431,16 +431,12 @@ test.describe("Markets", () => {
     await page.goto("/app/events/o1");
     await page.getByTestId("answer-1-0").click();
 
-    // The ticket opens and shows what the market is offering -- that part
-    // costs nothing and refusing it taught nobody anything. What it will
-    // not do is take the money: there is no confirm button, only the way
-    // to the thing standing in the way.
-    await expect(page.getByTestId("buy-sheet")).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId("buy-confirm")).toHaveCount(0);
-    await page.getByTestId("buy-open-account").click();
-
-    // And the screen says why rather than just refusing.
+    // The ticket never opens for an account that already exists. The
+    // preview is for somebody weighing whether to join; this is somebody
+    // whose money is already here and whose phone is the only copy of
+    // the key, so the only useful screen is the one that fixes that.
     await expect(page.getByTestId("backup-first")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
     await expect(page.getByTestId("backup-first")).toContainText("lose this phone");
 
     // Doing it returns them to the market they wanted.
@@ -481,10 +477,13 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("buy-problem")).toContainText("too small");
     await expect(page.getByTestId("buy-confirm")).toBeDisabled();
 
-    // More than the balance is caught here too, not at the venue.
+    // More than the balance is caught here too, not at the venue -- and
+    // being short is treated as a thing to fix rather than a refusal,
+    // so the button offers the money instead of going dead.
     await page.getByTestId("buy-amount").fill("5000");
-    await expect(page.getByTestId("buy-problem")).toContainText("to use");
-    await expect(page.getByTestId("buy-confirm")).toBeDisabled();
+    await expect(page.getByTestId("buy-short")).toContainText("$4,900.00");
+    await expect(page.getByTestId("buy-add-money")).toBeVisible();
+    await expect(page.getByTestId("buy-confirm")).toHaveCount(0);
   });
 
   test("a holding says what it is worth and whether you are up, in words", async ({ page }) => {
@@ -520,10 +519,12 @@ test.describe("Markets", () => {
     await page.getByTestId("cash-out-1-0").click();
     const sheet = page.getByTestId("cash-out-sheet");
     await expect(sheet).toBeVisible({ timeout: 45_000 });
-    // Twenty shares into bids of 50 at 60c is a clean $12.00, which is
-    // LESS than the $12.40 the position is marked at, and the sheet shows
-    // both so the difference is not a surprise.
-    await expect(sheet).toContainText("$12.40");
+    // Twenty units into bids of 50 at 60c is a clean $12.00, which is
+    // LESS than the $12.40 the position is marked at. The sheet leads
+    // with the money you get and names the 40c as the cost of leaving,
+    // rather than quoting the mark and asking you to subtract.
+    await expect(page.getByTestId("cash-out-headline")).toContainText("$12.00");
+    await expect(page.getByTestId("cash-out-spread")).toContainText("Leaving now costs $0.40");
     await expect(page.getByTestId("cash-out-confirm")).toContainText("Cash out $12.00");
     await expect(page.getByTestId("cash-out-confirm")).toBeEnabled();
     await expect(sheet).toContainText("the result does not change what you get");
