@@ -5,26 +5,30 @@
  * balances, pending transfers and the LP session must never survive into
  * the next person to sign in on this device.
  *
- * But two keys are device preferences, not account state, so clearing them
- * was data loss dressed up as hygiene:
+ * But two keys are device state, not account state, so clearing them was
+ * data loss dressed up as hygiene:
  *
- *   rift_theme    Appearance belongs to the device. Signing out should not
- *                 flip someone back to the system theme.
+ *   rift_theme           Appearance belongs to the device. Signing out
+ *                        should not flip someone back to the system theme.
  *
- * Markets used to need the same protection, through a per-device unlock key
- * that sign out wiped. Markets is open to everyone now, so there is no such
- * key and nothing to preserve for it.
+ *   rift.markets.owner   Which of a person's addresses this device files
+ *                        their markets account under. The account itself
+ *                        survives sign out -- it is sealed in IndexedDB,
+ *                        and it has to, because it holds money. Wiping the
+ *                        pointer while keeping the account is how an
+ *                        account goes missing from the person who owns it.
  *
  * Everything else still goes. Nothing sensitive is kept: neither key is a
- * credential, and the trading key itself is not in localStorage at all. It
- * lives sealed in IndexedDB under the owner's Safe address, so it is
- * unreadable without that user's own passkey regardless of what is kept
- * here.
+ * credential, the owner map holds only that person's own public addresses,
+ * and the trading key itself is not in localStorage at all. It lives sealed
+ * in IndexedDB, unreadable without that user's own passkey regardless of
+ * what is kept here.
  */
 import { clearHandlePromptDismissal } from "../shell/handle-prompt-state";
 import { THEME_KEY } from "./theme";
+import { MARKETS_OWNER_KEY } from "./hyperliquid/config";
 
-const KEEP: readonly string[] = [THEME_KEY];
+const KEEP: readonly string[] = [THEME_KEY, MARKETS_OWNER_KEY];
 
 /**
  * Clear storage for sign out, preserving device preferences.

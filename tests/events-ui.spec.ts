@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installConsoleMocks } from "./helpers/console-mocks";
+import { installConsoleMocks, RICH } from "./helpers/console-mocks";
 
 /**
  * The Markets screens (src/v2/pages/events/).
@@ -773,6 +773,34 @@ test.describe("Markets", () => {
       timeout: 45_000,
       ignoreCase: true,
     });
+  });
+
+  test("an account survives the user record naming its owner differently", async ({ page }) => {
+    // A markets account is filed under the signed-in person's address,
+    // and that address has come from whichever field the user record
+    // happened to carry. When the field changed between sessions the
+    // lookup missed, the miss read as "no account", and the screen
+    // offered to open a second one. That is how a real deposit came to
+    // sit under an account nothing was looking at.
+    await open(page, "/app/events", { parked: 10 });
+    await restore(page);
+    await page.goto("/app/events?hl=1");
+    await expect(page.getByTestId("events-money-strip")).toBeVisible({ timeout: 45_000 });
+
+    // Same person, same browser, next load: the record now leads with a
+    // different address field. Nothing about their account has changed,
+    // so the account must still be theirs.
+    await page.route(/\/v1\/me(\?|$)|\/user(\?|$)/, (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          user: { ...RICH.user, evmAddress: "0x00000000000000000000000000000000000000ff" },
+        }),
+      }),
+    );
+    await page.goto("/app/events?hl=1");
+    await expect(page.getByTestId("events-money-strip")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("events-money-total")).toContainText("$10.00");
   });
 
   test("the tab is there for everyone", async ({ page }) => {

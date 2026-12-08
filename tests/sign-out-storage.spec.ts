@@ -5,18 +5,28 @@ import { installConsoleMocks } from "./helpers/console-mocks";
  * Sign out erases the account, not the device.
  *
  * Both sign out buttons used to call `localStorage.clear()` inline, which
- * took every device preference with it, including the theme. Markets used
- * to be in the same boat through a per-device unlock key; it is open to
- * everyone now, so there is no such key and the theme is what is left to
- * protect. The boundary is still worth pinning: the drift that caused the
- * original bug was two call sites clearing storage their own way.
+ * took every device preference with it, including the theme. The drift
+ * that caused the original bug was two call sites clearing storage their
+ * own way, so the boundary is worth pinning.
  *
- * These tests pin the boundary: device preferences survive, everything that
+ * Two keys sit on the device side of it. The theme, because appearance
+ * belongs to the browser. And the markets owner map, because the markets
+ * account it points at survives sign out -- that account is sealed in
+ * IndexedDB and holds money. Keeping the account while wiping the pointer
+ * to it is how someone's own account goes missing from them.
+ *
+ * These tests pin the boundary: device state survives, everything that
  * belongs to the account or the session does not.
  */
 
 /** Keys that must outlive a sign out. */
-const KEEP = { rift_theme: "dark" };
+const KEEP = {
+  rift_theme: "dark",
+  // Public addresses of the person signing out, pointing at the markets
+  // account this device files for them. Not a credential, and the thing
+  // it points at is not being erased either.
+  "rift.markets.owner": '{"0x7a3f9c21b4e8d05a61c2f3e9b0d4a8c6e1f25b9d":"0x7a3f9c21b4e8d05a61c2f3e9b0d4a8c6e1f25b9d"}',
+};
 
 /** Keys that must not. One credential, one session, one cache. */
 const WIPE = {

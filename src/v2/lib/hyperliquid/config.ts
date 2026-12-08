@@ -61,3 +61,15 @@ export const L1_DOMAIN = {
 export function l1Source(net: HyperliquidNet): "a" | "b" {
   return net === "Mainnet" ? "a" : "b";
 }
+
+/**
+ * Where this device remembers which of a person's addresses its markets
+ * accounts are filed under.
+ *
+ * It holds only a map between that person's own public addresses, so it
+ * is not a credential and nothing in it is secret. It has to outlive
+ * sign out, because the account it points at does: the sealed key is in
+ * IndexedDB and stays there. Clearing the pointer while keeping the key
+ * is how an account becomes invisible to the person who owns it.
+ */
+export const MARKETS_OWNER_KEY = "rift.markets.owner";

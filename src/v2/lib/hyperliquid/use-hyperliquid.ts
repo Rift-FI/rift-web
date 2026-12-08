@@ -6,11 +6,11 @@
  * and never fire on render.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useUser from "@/hooks/data/use-user";
 import { useSources } from "@/v2/pages/send/source-picker";
-import { MIN_DEPOSIT_USDC, type HyperliquidNet } from "./config";
+import { MARKETS_OWNER_KEY, MIN_DEPOSIT_USDC, type HyperliquidNet } from "./config";
 import { perpState, spotState } from "./client";
 import { loadSealed, createTradingKey, deleteTradingKey, type SealedTradingKey } from "./trading-key";
 import { moveUsdc, openAccount, retryDeposit, rpId, withdrawToSafe, type OpenStep } from "./submit";
@@ -19,19 +19,85 @@ import { tradingKeyUsdc } from "./permit";
 /** Mainnet only for now: the testnet bridge is a different contract. */
 export const NET: HyperliquidNet = "Mainnet";
 
-/** The Safe. Same resolution order the profile page uses. */
+/**
+ * Every address this browser has seen belong to the person signed in
+ * now, mapped to the one of them a markets account is filed under.
+ *
+ * The user record is loosely typed, its shape differs depending on
+ * which endpoint answered, and until it answers at all the only address
+ * available is the one in localStorage. So the "same" person can be
+ * three different strings across a single page load, and a markets
+ * account filed under one of them is invisible from the others. That is
+ * not theoretical: it put a deposit under an account the app had
+ * stopped looking at.
+ *
+ * The fix is to pick one and keep it. Each time several of a person's
+ * addresses are visible together, they all get registered against
+ * whichever was registered first, so a later flip resolves back to it.
+ * Addresses this browser has never seen are nobody's -- a different
+ * person signing in here gets their own canonical, not this one's.
+ */
+function ownerMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(MARKETS_OWNER_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "string" && v) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The one of these addresses this device already files accounts under. */
+function canonicalOwner(candidates: readonly string[]): string {
+  const seen = candidates.filter(Boolean).map((a) => a.toLowerCase());
+  if (seen.length === 0) return "";
+  const map = ownerMap();
+  const known = seen.find((a) => map[a]);
+  return known ? map[known] : seen[0];
+}
+
+/** The Safe, held steady across the ways the user record can describe it. */
 export function useSafeAddress(): string {
   const { data: user } = useUser();
-  // The user hook is loosely typed and the two address fields have both
-  // been the live one at different times, so both are read in the same
-  // order the profile page reads them.
   const u = user as { evmAddress?: string; address?: string } | undefined;
-  return (
-    u?.evmAddress ||
-    u?.address ||
-    (typeof localStorage !== "undefined" ? localStorage.getItem("address") : "") ||
-    ""
+  const candidates = useMemo(
+    () =>
+      [
+        u?.evmAddress ?? "",
+        u?.address ?? "",
+        (typeof localStorage !== "undefined" ? localStorage.getItem("address") : "") ?? "",
+      ].filter(Boolean),
+    [u?.evmAddress, u?.address],
   );
+  const owner = canonicalOwner(candidates);
+
+  // Registration is a write, so it happens after the render that read it.
+  // Both agree on the answer: a lookup that finds nothing returns the
+  // first candidate, which is exactly what this then writes down.
+  useEffect(() => {
+    if (!owner || candidates.length === 0) return;
+    try {
+      const map = ownerMap();
+      let changed = false;
+      for (const a of candidates) {
+        const key = a.toLowerCase();
+        if (map[key] !== owner) {
+          map[key] = owner;
+          changed = true;
+        }
+      }
+      if (changed) localStorage.setItem(MARKETS_OWNER_KEY, JSON.stringify(map));
+    } catch {
+      // A browser that refuses storage just gets today's behaviour.
+    }
+  }, [owner, candidates]);
+
+  return owner;
 }
 
 export function useTradingKey(owner: string) {
