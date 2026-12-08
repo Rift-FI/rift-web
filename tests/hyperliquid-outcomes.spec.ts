@@ -2,8 +2,9 @@ import { test, expect } from "@playwright/test";
 import {
   YES, NO, assetIdFor, balanceCoinFor, coinFor, encodingFor, outcomeFromCoin,
   fillTemplate, parseDescription, parseVenueTime, quoteBuy, quoteSpend, roundPx, roundSz,
-  loadMarkets, CATEGORIES,
+  loadMarkets, CATEGORIES, quoteSell,
 } from "../src/v2/lib/hyperliquid/outcomes";
+import { chanceShort, until } from "../src/v2/pages/events/format";
 
 /**
  * Event market plumbing. The encodings are the dangerous part: a wrong
@@ -65,6 +66,28 @@ test.describe("reading a market's description", () => {
     // Short numbers, years and anything non-numeric are left alone.
     expect(fillTemplate("by {n}", { n: "220" })).toBe("by 220");
     expect(fillTemplate("in {n}", { n: "Q4" })).toBe("in Q4");
+  });
+
+  test("a year is not a quantity", () => {
+    // Observed live: the venue's tournament title is "{season}
+    // {competition} winner" and the NFL's season is the bare string
+    // "2027", so the list carried a card reading "2,027 USA National
+    // Football League (NFL) winner". Separators belong to price levels,
+    // which is why they are whitelisted by field rather than by digit
+    // count: a strike really can be four digits (SP500 at 7,310) and a
+    // season really can look like one.
+    expect(
+      fillTemplate("{season} {competition} winner", {
+        season: "2027",
+        competition: "USA National Football League (NFL)",
+      }),
+    ).toBe("2027 USA National Football League (NFL) winner");
+    // Seasons written as a range were never affected, and stay intact.
+    expect(fillTemplate("{season} winner", { season: "2026/2027" })).toBe("2026/2027 winner");
+    // The level fields still separate.
+    expect(fillTemplate("above {threshold}", { threshold: "47000" })).toBe("above 47,000");
+    expect(fillTemplate("{low} to {high}", { low: "56000", high: "57000" }))
+      .toBe("56,000 to 57,000");
   });
 
   test("a midnight settlement shows a date, not a local clock time", () => {
@@ -322,5 +345,193 @@ test.describe("what the list is allowed to show", () => {
     expect(game!.title).toBe("NBA Regular Season: Lakers v Celtics");
     // And a fixture's start time is its deadline, so it can be counted down.
     expect(game!.startsAt).toBe(Date.UTC(2026, 11, 9, 1, 0));
+  });
+});
+
+/**
+ * What a person is allowed to put money on.
+ *
+ * The venue sells both sides of every outcome. Offering all of them put
+ * buttons reading "Not Villarreal CF" and "Not No change" in front of
+ * people making their first investment, and on a three-way market backing
+ * against one answer is the same bet as backing the other two. So the
+ * model carries a separate, flattened list of ANSWERS, and this is the
+ * rule that decides what goes in it.
+ */
+test.describe("answers, not sides", () => {
+  const META = {
+    feeScale: "1",
+    outcomes: [
+      // A three-way fixture: the question owns three named children.
+      { outcome: 40, name: "template:sportsContestParticipant2", description: "participant:Villarreal CF", venue: "out" },
+      { outcome: 41, name: "template:sportsContestDraw2", description: "", venue: "out" },
+      { outcome: 42, name: "template:sportsContestParticipant2", description: "participant:Sabah Baku", venue: "out" },
+      // A rate decision, whose answers are words rather than names.
+      { outcome: 50, name: "template:policyRateNoChange", description: "", venue: "out" },
+      { outcome: 51, name: "template:policyRateIncrease", description: "", venue: "out" },
+      // A two-rung strike ladder.
+      { outcome: 60, name: "template:binaryPrice", description: "perp:BTC|threshold:47000|time:20261209-1100", venue: "out" },
+      { outcome: 61, name: "template:binaryPrice", description: "perp:BTC|threshold:48000|time:20261209-1100", venue: "out" },
+      // A standalone yes/no question.
+      { outcome: 70, name: "template:binaryPrice", description: "perp:ETH|threshold:1500|time:20261215-1100", venue: "out", sideSpecs: [{ name: "Yes" }, { name: "No" }] },
+      // The same, quoted on a half percent, which is where rounding the
+      // two sides apart puts 101% on one card.
+      { outcome: 80, name: "template:binaryPrice", description: "perp:SOL|threshold:200|time:20261215-1100", venue: "out", sideSpecs: [{ name: "Yes" }, { name: "No" }] },
+    ],
+    questions: [
+      {
+        question: 9,
+        name: "template:sportsContestResult",
+        description: "competition:UEFA Champions League|stage:Matchday 6|participantA:Villarreal CF|participantB:Sabah Baku|scheduledStart:20261208-1745",
+        namedOutcomes: [40, 41, 42],
+        fallbackOutcome: 43,
+      },
+      {
+        question: 10,
+        name: "template:policyRateDecision",
+        description: "institution:Federal Open Market Committee|decisionLabel:December 2026",
+        namedOutcomes: [50, 51],
+        fallbackOutcome: 52,
+      },
+    ],
+  };
+  const TEMPLATES = [
+    { id: "binaryPrice", name: "{perp} above {threshold} at {time}?" },
+    { id: "sportsContestResult", name: "{competition} {stage}: {participantA} v {participantB}" },
+    { id: "sportsContestParticipant2", name: "{participant}" },
+    { id: "sportsContestDraw2", name: "Draw" },
+    { id: "policyRateDecision", name: "{institution} {decisionLabel} rate decision" },
+    { id: "policyRateNoChange", name: "No change" },
+    { id: "policyRateIncrease", name: "Increase" },
+  ];
+  const MIDS: Record<string, string> = {
+    "#400": "0.84", "#401": "0.16",
+    "#410": "0.10", "#411": "0.90",
+    "#420": "0.06", "#421": "0.94",
+    "#500": "0.03", "#501": "0.97",
+    "#510": "0.97", "#511": "0.03",
+    "#600": "0.72", "#601": "0.28",
+    "#610": "0.42", "#611": "0.58",
+    "#700": "0.55", "#701": "0.45",
+    "#800": "0.515", "#801": "0.485",
+  };
+
+  let restore: typeof globalThis.fetch;
+  test.beforeEach(() => {
+    restore = globalThis.fetch;
+    globalThis.fetch = (async (_url: string, init?: { body?: string }) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const data =
+        body.type === "outcomeMeta" ? META
+        : body.type === "outcomeTemplates" ? TEMPLATES
+        : body.type === "allMids" ? MIDS
+        : {};
+      return { ok: true, json: async () => data };
+    }) as unknown as typeof globalThis.fetch;
+  });
+  test.afterEach(() => {
+    globalThis.fetch = restore;
+  });
+
+  test("a three-way fixture offers three answers, and nothing to bet against", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const game = markets.find((m) => m.key === "q9")!;
+    expect(game).toBeTruthy();
+    expect(game.answers.map((a) => a.label)).toEqual([
+      "Villarreal CF", "Draw", "Sabah Baku",
+    ]);
+    // Every answer is a Yes side, so nothing on the screen can say "Not".
+    expect(game.answers.every((a) => a.side.side === YES)).toBe(true);
+    for (const a of game.answers) expect(a.label).not.toMatch(/^Not /);
+    // The chances come straight from the sides they belong to.
+    expect(game.answers[0].chance).toBeCloseTo(0.84, 9);
+    // The No sides still exist on the model, because a holding on one has
+    // to be named and valued; they are just not offered.
+    expect(game.choices[0].no.label).toBe("Not Villarreal CF");
+  });
+
+  test("a rate decision never offers a double negative", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const fomc = markets.find((m) => m.key === "q10")!;
+    expect(fomc.answers.map((a) => a.label)).toEqual(["No change", "Increase"]);
+    // "Not No change" was a real button on this market.
+    for (const a of fomc.answers) expect(a.label).not.toMatch(/^Not No/);
+  });
+
+  test("a strike ladder offers its rungs, not each rung both ways", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const ladder = markets.find((m) => m.key === "l60")!;
+    expect(ladder).toBeTruthy();
+    expect(ladder.answers.map((a) => a.label)).toEqual(["Above 47,000", "Above 48,000"]);
+    expect(ladder.answers.every((a) => a.side.side === YES)).toBe(true);
+  });
+
+  test("a yes/no question offers both of its own sides", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const one = markets.find((m) => m.key === "o70")!;
+    expect(one).toBeTruthy();
+    expect(one.kind).toBe("binary");
+    // Here the two sides ARE the two answers: the question is in the
+    // title, and neither side is a negation of a name.
+    expect(one.answers).toHaveLength(2);
+    expect(one.answers.map((a) => a.side.side)).toEqual([YES, NO]);
+    expect(one.answers[1].chance).toBeCloseTo(0.45, 9);
+  });
+
+  test("the two sides of one question never add up to 101%", async () => {
+    const markets = await loadMarkets("Mainnet");
+    const one = markets.find((m) => m.key === "o80")!;
+    expect(one).toBeTruthy();
+    // 0.515 and 0.485 each round up on their own, and the card prints
+    // "52%" above "49%". The No side is shown as what is left of the
+    // rounded Yes side instead.
+    expect(one.answers[0].chance).toBeCloseTo(0.515, 9);
+    expect(one.answers[1].chance).toBeCloseTo(0.48, 9);
+    expect(chanceShort(one.answers[0].chance)).toBe("52%");
+    expect(chanceShort(one.answers[1].chance)).toBe("48%");
+  });
+});
+
+/** How long is left, in words a person would use. */
+test.describe("counting down", () => {
+  test("the last seconds are not zero minutes", () => {
+    // Rounding printed "Closes in 0m" on a market seconds from closing.
+    expect(until(Date.now() + 20_000)).toBe("under a minute");
+    expect(until(Date.now() + 90_000)).toBe("2m");
+  });
+
+  test("a market already past its moment is closed, not negative", () => {
+    expect(until(Date.now() - 60_000)).toBe("closed");
+    expect(until(undefined)).toBe(null);
+  });
+});
+
+/**
+ * Quoting a sale. The one number in this product that must never be
+ * optimistic, because the person is about to accept it.
+ */
+test.describe("quoting a cash out", () => {
+  const bids = [{ px: 0.6, sz: 20 }, { px: 0.55, sz: 100 }];
+
+  test("walks the bids rather than pricing the whole lot at the top one", () => {
+    // Twenty at 60c is a clean fill at the top level.
+    expect(quoteSell(bids, 20)).toEqual({ proceeds: 12, filled: 20, worst: 0.6 });
+    // Fifty is 20 at 60c and 30 at 55c, which is NOT 50 x 60c.
+    const walked = quoteSell(bids, 50)!;
+    expect(walked.proceeds).toBeCloseTo(20 * 0.6 + 30 * 0.55, 9);
+    expect(walked.proceeds).toBeLessThan(50 * 0.6);
+    expect(walked.worst).toBe(0.55);
+    expect(walked.filled).toBe(50);
+  });
+
+  test("says how much the book will actually take, so a partial sale is not a surprise", () => {
+    const partial = quoteSell(bids, 500)!;
+    expect(partial.filled).toBe(120);
+    expect(partial.proceeds).toBeCloseTo(20 * 0.6 + 100 * 0.55, 9);
+  });
+
+  test("nobody bidding is null, not zero", () => {
+    expect(quoteSell([], 10)).toBeNull();
+    expect(quoteSell(bids, 0)).toBeNull();
   });
 });

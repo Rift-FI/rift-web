@@ -22,9 +22,13 @@ export const NET: HyperliquidNet = "Mainnet";
 /** The Safe. Same resolution order the profile page uses. */
 export function useSafeAddress(): string {
   const { data: user } = useUser();
+  // The user hook is loosely typed and the two address fields have both
+  // been the live one at different times, so both are read in the same
+  // order the profile page reads them.
+  const u = user as { evmAddress?: string; address?: string } | undefined;
   return (
-    (user as any)?.evmAddress ||
-    (user as any)?.address ||
+    u?.evmAddress ||
+    u?.address ||
     (typeof localStorage !== "undefined" ? localStorage.getItem("address") : "") ||
     ""
   );
@@ -126,15 +130,25 @@ export function useHyperliquidActions(owner: string, onStep?: (s: OpenStep) => v
   return { create, open, retry, move, withdraw, forget };
 }
 
-/** Shared validation so the button and the message never disagree. */
+/**
+ * Shared validation so the button and the message never disagree.
+ *
+ * The wording is user-facing on more than one screen, so it is written
+ * for the person and not for us: it names no venue, no chain and no
+ * token. It used to say that Hyperliquid destroys deposits under five
+ * USDC, which named the venue on a live screen and described a mechanism
+ * instead of stating a rule. The rule is all anyone needs, and the limit
+ * is just as hard either way.
+ */
 export function depositProblem(amount: string, available: number): string | null {
   const n = Number(amount);
   if (!amount) return null;
   if (!Number.isFinite(n) || n <= 0) return "Enter an amount.";
   if (n < MIN_DEPOSIT_USDC) {
-    // Not a nit: the bridge destroys anything smaller.
-    return "Hyperliquid destroys deposits under " + MIN_DEPOSIT_USDC + " USDC.";
+    return "The smallest amount you can add is $" + MIN_DEPOSIT_USDC.toFixed(2) + ".";
   }
-  if (n > available) return "You only have " + available.toFixed(2) + " USDC on Arbitrum.";
+  if (n > available) {
+    return "You have $" + available.toFixed(2) + " in your Rift wallet.";
+  }
   return null;
 }

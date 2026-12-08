@@ -36,7 +36,7 @@ import { ensureDocumentFocused, withFocusHint } from "@/lib/webauthn";
 export const PRF_UNSUPPORTED = "PRF_UNSUPPORTED";
 
 export const PRF_UNSUPPORTED_HINT =
-  "This browser or passkey cannot protect a Hyperliquid trading key. Use the Rift Android app, or a browser whose passkey provider supports WebAuthn PRF.";
+  "This browser cannot lock your markets account safely. Use the Rift Android app, or a browser whose passkeys support PRF.";
 
 /**
  * Domain separation for the PRF input. The browser already prefixes PRF

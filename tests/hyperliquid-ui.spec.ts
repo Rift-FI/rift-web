@@ -22,14 +22,21 @@ import { installConsoleMocks, WALLET } from "./helpers/console-mocks";
 const FLAG_MODULE = "/src/v2/lib/hyperliquid/flag.ts";
 const ARB_USDC = 250; // what the Safe holds on Arbitrum, per the mocks below
 
+/** The only part of a WebAuthn request this fake reads. */
+interface PrfRequest {
+  publicKey: { extensions: { prf: { eval: { first: ArrayBuffer } } } };
+}
+
 async function installFakePasskey(page: Page) {
   await page.addInitScript(() => {
-    (window as any).PublicKeyCredential = (window as any).PublicKeyCredential || function () {};
-    (window as any).PublicKeyCredential.getClientCapabilities = async () => ({});
+    const w = window as unknown as { PublicKeyCredential?: unknown };
+    w.PublicKeyCredential = w.PublicKeyCredential ?? function () {};
+    (w.PublicKeyCredential as { getClientCapabilities?: unknown }).getClientCapabilities =
+      async () => ({});
     Object.defineProperty(navigator, "credentials", {
       configurable: true,
       value: {
-        get: async (opts: any) => {
+        get: async (opts: PrfRequest) => {
           const input = new Uint8Array(opts.publicKey.extensions.prf.eval.first);
           const seed = new TextEncoder().encode("ui-spec-passkey");
           const buf = new Uint8Array(seed.length + input.length);
@@ -86,7 +93,10 @@ async function open(page: Page, opts: { funded?: boolean } = {}) {
   // Through a variable: a literal specifier here is type-checked against the
   // Node program, where a browser-served path does not resolve.
   const on = await page.evaluate(
-    (mod) => import(/* @vite-ignore */ mod).then((m: any) => m.FEATURE_HYPERLIQUID),
+    (mod) =>
+      import(/* @vite-ignore */ mod).then(
+        (m: { FEATURE_HYPERLIQUID: boolean }) => m.FEATURE_HYPERLIQUID,
+      ),
     FLAG_MODULE,
   );
   test.skip(!on, "VITE_FEATURE_HYPERLIQUID is off for this server, so the route is not registered");
@@ -163,14 +173,16 @@ test.describe("the Hyperliquid screen", () => {
     const submit = page.getByTestId("hl-deposit");
     const err = page.getByTestId("hl-deposit-error");
 
-    // Under the floor: the bridge keeps it, so the screen must not let it past.
+    // Under the floor: the money would be lost, so the screen must not let
+    // it past. The message states the rule rather than naming the venue or
+    // describing what the bridge does with the money.
     await amount.fill("4.99");
-    await expect(err).toContainText("destroys deposits under 5 USDC");
+    await expect(err).toHaveText("The smallest amount you can add is $5.00.");
     await expect(submit).toBeDisabled();
 
     // More than the Safe holds.
     await amount.fill(String(ARB_USDC + 1));
-    await expect(err).toContainText("only have " + ARB_USDC.toFixed(2));
+    await expect(err).toHaveText("You have $" + ARB_USDC.toFixed(2) + " in your Rift wallet.");
     await expect(submit).toBeDisabled();
 
     // Zero and junk are refused too, without claiming anything about the bridge.

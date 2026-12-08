@@ -34,10 +34,13 @@ async function post<T>(net: HyperliquidNet, path: string, body: unknown): Promis
   try {
     parsed = text ? JSON.parse(text) : null;
   } catch {
-    throw new HyperliquidError("Hyperliquid returned non-JSON (" + res.status + ")", text.slice(0, 300));
+    throw new HyperliquidError("Markets are not answering right now (" + res.status + ").", text.slice(0, 300));
   }
   if (!res.ok) {
-    throw new HyperliquidError("Hyperliquid " + path + " failed (" + res.status + ")", parsed);
+    throw new HyperliquidError("Markets are not answering right now (" + res.status + ").", {
+      path,
+      parsed,
+    });
   }
   return parsed as T;
 }
@@ -117,14 +120,18 @@ export async function exchange(
   if (!result || (result as ExchangeErr).status === "err") {
     const detail = (result as ExchangeErr)?.response;
     throw new HyperliquidError(
-      typeof detail === "string" ? detail : "Hyperliquid rejected the action",
+      typeof detail === "string" ? detail : "The market would not take that. Try again.",
       result,
     );
   }
 
   const statuses = (result as ExchangeOk).response?.data?.statuses ?? [];
   const failed = statuses
-    .map((s) => (s && typeof s === "object" && "error" in (s as any) ? String((s as any).error) : null))
+    .map((s) => {
+      if (!s || typeof s !== "object") return null;
+      const err = (s as { error?: unknown }).error;
+      return err === undefined ? null : String(err);
+    })
     .filter((e): e is string => e !== null);
   if (failed.length) throw new HyperliquidError(failed.join("; "), result);
 

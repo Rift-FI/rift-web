@@ -112,7 +112,7 @@ export async function signUserAction(opts: {
   nonce: number;
 }): Promise<SignedAction> {
   const fields = USER_SIGNED_TYPES[opts.primaryType];
-  if (!fields) throw new Error("unknown Hyperliquid primary type: " + opts.primaryType);
+  if (!fields) throw new Error("unknown signing type: " + opts.primaryType);
 
   const message: Record<string, unknown> = { hyperliquidChain: opts.net, ...opts.payload };
   // The uint64 is called `time` on transfers and `nonce` on the rest.

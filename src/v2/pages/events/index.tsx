@@ -1,13 +1,14 @@
 /**
  * Markets.
  *
- * A list of real-world questions with a live price on each. The price IS
- * the probability, which is the whole reason this product can be
- * explained to someone who has never traded: a share costs what the
- * market thinks the chance is, and pays one dollar if it happens.
+ * A list of real-world questions with a live chance on each. The chance
+ * IS the price, which is the whole reason this product can be explained
+ * to someone who has never invested: what you put in buys a fixed amount
+ * back if the thing happens, and nothing if it does not.
  *
  * Nothing here names the venue. To the person using it this is Rift,
- * their balance is dollars, and a trade is "put $10 on yes".
+ * their balance is dollars, and putting money on something is putting
+ * money on something.
  *
  * Deliberately shallow: category, search, card, tap. No sorting menus, no
  * filters panel, no watchlist. Someone arriving with $10 and a hunch
@@ -19,10 +20,11 @@ import { ChevronRight, Search, Wallet, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
-import { useMarkets, usePositions } from "@/v2/lib/hyperliquid/use-markets";
+import { useMarkets, useMarketsCash, usePositions } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
-import { chancePct, isClosed, signedUsd, until, usd } from "./format";
+import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
+import { MoneyNote } from "./money";
 import { CATEGORY_ICON } from "./icons";
 
 /* ── categories ───────────────────────────────────────────────────── */
@@ -46,7 +48,18 @@ const IMMINENT_MS = 60 * 60 * 1000;
 
 /* ── cards ────────────────────────────────────────────────────────── */
 
-/** A chance bar. Width is the probability, so the row reads before the number. */
+/**
+ * Whether a market's answers are the question's own yes and no.
+ *
+ * The one case where a chance needs no name beside it. Everything else,
+ * including a two-way fixture whose answers are two team names, gets the
+ * named card.
+ */
+function isYesNo(m: Market): boolean {
+  return m.answers.length === 2 && m.answers.every((a) => /^(yes|no)$/i.test(a.label.trim()));
+}
+
+/** A chance bar. Width is the chance, so the row reads before the number. */
 function Bar({ value }: { value: number | undefined }) {
   const w = Math.min(100, Math.max(0, (value ?? 0) * 100));
   return (
@@ -59,9 +72,43 @@ function Bar({ value }: { value: number | undefined }) {
   );
 }
 
-function BinaryCard({ market }: { market: Market }) {
-  const choice = market.choices[0];
-  const closes = until(market.startsAt ?? market.closesAt);
+/**
+ * The top line of a card.
+ *
+ * The live feed's titles run to seventy characters, and the shape is
+ * always "framing: the thing itself" -- "UEFA Champions League Matchday
+ * 6: Slovan Bratislava v Shakhtar Donetsk". Unsplit, the competition
+ * takes the whole first line and the fixture, the only part anyone scans
+ * for, truncates off the end.
+ */
+function Title({ market }: { market: Market }) {
+  const { eyebrow, headline } = splitTitle(market.title);
+  return (
+    <>
+      {eyebrow && (
+        // Sentence case, not caps: "UEFA CHAMPIONS LEAGUE MATCHDAY 6"
+        // with letter spacing ran off the end of a phone and truncated
+        // the one word that distinguishes one matchday from another.
+        <span className="block truncate text-[12px] font-medium text-ink-3">{eyebrow}</span>
+      )}
+      <span className="mt-0.5 block text-[14.5px] font-medium leading-snug text-ink line-clamp-2">
+        {headline}
+      </span>
+    </>
+  );
+}
+
+/**
+ * A market whose two answers are the question's own Yes and No.
+ *
+ * Here, and only here, one number needs no name beside it: the title is
+ * the question and the chance is the chance of it. Everything else goes
+ * through the named card, because a bare percent against "Toronto Raptors
+ * v Charlotte Hornets" could belong to either team.
+ */
+function YesNoCard({ market }: { market: Market }) {
+  const lead = market.answers[0];
+  const closes = until(deadline(market));
   const Icon = CATEGORY_ICON[market.category];
   return (
     <Link
@@ -73,17 +120,15 @@ function BinaryCard({ market }: { market: Market }) {
         <Icon className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="text-[14.5px] font-medium leading-snug text-ink line-clamp-2 sm:block sm:truncate">{market.title}</span>
-        <span className="mt-1 flex items-center gap-2 text-[12.5px] text-ink-3">
-          <span className="font-medium text-ink-2">{choice.label}</span>
-          {closes && <span aria-hidden="true">·</span>}
-          {closes && <span>{closes}</span>}
-        </span>
+        <Title market={market} />
+        {closes && (
+          <span className="mt-1 block text-[12.5px] text-ink-3">Closes in {closes}</span>
+        )}
       </span>
       <span className="flex flex-shrink-0 items-center gap-3">
-        <span className="w-[52px] text-right">
+        <span className="w-[56px] text-right">
           <span className="block text-[17px] font-semibold leading-none tracking-[-0.01em] text-ink tabular-numeric">
-            {chancePct(choice.chance)}
+            {chanceShort(lead?.chance)}
           </span>
           <span className="mt-1 block text-[11.5px] text-ink-3">chance</span>
         </span>
@@ -96,17 +141,22 @@ function BinaryCard({ market }: { market: Market }) {
   );
 }
 
-function MultiCard({ market }: { market: Market }) {
-  const closes = until(market.startsAt ?? market.closesAt);
+/** Every answer the card has room for, each one next to its own number. */
+function NamedCard({ market }: { market: Market }) {
+  const closes = until(deadline(market));
   const Icon = CATEGORY_ICON[market.category];
+  // Ranked by chance for a field of contenders, so the favourite is one
+  // of the three the card has room for. A ladder keeps its own order:
+  // there the sequence of levels IS the question.
   const top = useMemo(
     () =>
-      [...market.choices]
-        .sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
-        .slice(0, 3),
-    [market.choices],
+      (market.ladder
+        ? market.answers
+        : [...market.answers].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
+      ).slice(0, 3),
+    [market.answers, market.ladder],
   );
-  const rest = market.choices.length - top.length;
+  const rest = market.answers.length - top.length;
   return (
     <Link
       to={`/app/events/${market.key}`}
@@ -118,12 +168,13 @@ function MultiCard({ market }: { market: Market }) {
           <Icon className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="text-[14.5px] font-medium leading-snug text-ink line-clamp-2 sm:block sm:truncate">{market.title}</span>
-          <span className="mt-1 flex items-center gap-2 text-[12.5px] text-ink-3">
-            <span>{market.choices.length} options</span>
-            {closes && <span aria-hidden="true">·</span>}
-            {closes && <span>{closes}</span>}
-          </span>
+          <Title market={market} />
+          {/* No "3 answers" count: all three are printed directly below,
+              and anything past three already says "and N more". A bare
+              "5mo" was the only unlabelled number left on the screen. */}
+          {closes && (
+            <span className="mt-1 block text-[12.5px] text-ink-3">Closes in {closes}</span>
+          )}
         </span>
         <ChevronRight
           className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5"
@@ -131,20 +182,20 @@ function MultiCard({ market }: { market: Market }) {
         />
       </span>
       <span className="mt-3 block space-y-2 pl-0 sm:pl-[52px]">
-        {top.map((c) => (
-          <span key={c.outcome} className="block">
+        {top.map((a) => (
+          <span key={`${a.outcome}-${a.side.side}`} className="block">
             <span className="flex items-baseline justify-between gap-3">
-              <span className="truncate text-[13px] text-ink-2">{c.label}</span>
+              <span className="truncate text-[13px] text-ink-2">{a.label}</span>
               <span className="flex-shrink-0 text-[13px] font-semibold text-ink tabular-numeric">
-                {chancePct(c.chance)}
+                {chanceShort(a.chance)}
               </span>
             </span>
             <span className="mt-1 block">
-              <Bar value={c.chance} />
+              <Bar value={a.chance} />
             </span>
           </span>
         ))}
-        {rest > 0 && <span className="block pt-0.5 text-[12px] text-ink-3">+{rest} more</span>}
+        {rest > 0 && <span className="block pt-0.5 text-[12px] text-ink-3">and {rest} more</span>}
       </span>
     </Link>
   );
@@ -155,50 +206,58 @@ function MultiCard({ market }: { market: Market }) {
 /**
  * The strip above the list.
  *
- * Shown only once there is an account, because an empty "$0.00 · +$0.00"
- * header is the single fastest way to make a product look broken. Before
- * that the list itself is the whole screen.
+ * Requirement one of this screen: a person should be able to answer "am I
+ * up or down, and by how much" without thinking. So the strip leads with
+ * what they have, in money, and says the rest in a sentence rather than
+ * as a signed number next to a coloured arrow.
+ *
+ * Shown only once there is money or a holding, because an empty "$0.00"
+ * header is the single fastest way to make a product look broken.
  */
-function PortfolioStrip({ owner }: { owner: string }) {
+function MoneyStrip({ owner }: { owner: string }) {
   const { positions, total, isLoading } = usePositions(owner);
+  const { data: cash } = useMarketsCash(owner);
+  const spare = cash?.cash ?? 0;
+  const worth = total.value + spare;
+
   if (isLoading && !positions.length) {
-    return <Skeleton className="mb-5 h-[72px] w-full rounded-xl" />;
+    return <Skeleton className="mb-5 h-[88px] w-full rounded-xl" />;
   }
-  const open = positions.length;
+  if (!positions.length && spare < 0.01) return null;
+
   return (
     <Link
       to="/app/events/account"
-      data-testid="events-portfolio-strip"
-      className="group mb-5 flex items-center gap-4 rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong"
+      data-testid="events-money-strip"
+      className="group mb-5 block rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong"
     >
-      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-        <Wallet className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12px] font-medium text-ink-3">Your positions</span>
-        <span className="mt-0.5 flex items-baseline gap-2">
-          <span className="text-[19px] font-semibold leading-none tracking-[-0.01em] text-ink tabular-numeric">
-            {usd(total.value)}
-          </span>
-          {open > 0 && total.marked && (
-            <span
-              className={cn(
-                "text-[13px] font-semibold tabular-numeric",
-                total.pnl >= 0 ? "text-success" : "text-danger",
-              )}
-            >
-              {signedUsd(total.pnl)}
-            </span>
-          )}
+      <span className="flex items-center gap-4">
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
+          <Wallet className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
         </span>
-      </span>
-      <span className="flex flex-shrink-0 items-center gap-2 text-[12.5px] text-ink-3">
-        {open > 0 && <span>{open} open</span>}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12px] font-medium text-ink-3">Your money here</span>
+          <span className="mt-0.5 block text-[22px] font-semibold leading-none tracking-[-0.01em] text-ink tabular-numeric">
+            {usd(worth)}
+          </span>
+        </span>
         <ChevronRight
-          className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+          className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5"
           aria-hidden="true"
         />
       </span>
+      {positions.length > 0 && (
+        <span className="mt-2.5 block border-t border-hairline pt-2.5">
+          {/* `value` names the subject, because the headline above also
+              counts money that is not on a market. */}
+          <MoneyNote
+            cost={total.cost}
+            pnl={total.pnl}
+            value={total.value}
+            testId="events-money-note"
+          />
+        </span>
+      )}
     </Link>
   );
 }
@@ -220,7 +279,7 @@ function EventsScreen() {
       ? all.filter(
           (m) =>
             m.title.toLowerCase().includes(needle) ||
-            m.choices.some((c) => c.label.toLowerCase().includes(needle)),
+            m.answers.some((a) => a.label.toLowerCase().includes(needle)),
         )
       : all;
     // Search looks across every category: typing "arsenal" while Crypto is
@@ -235,7 +294,7 @@ function EventsScreen() {
     // markets pushed below the fold. Those go last now, still reachable,
     // just not the front page.
     const soon = Date.now() + IMMINENT_MS;
-    const when = (m: Market) => m.startsAt ?? m.closesAt ?? Infinity;
+    const when = (m: Market) => deadline(m) ?? Infinity;
     return [...scoped].sort((a, b) => {
       const ia = when(a) < soon ? 1 : 0;
       const ib = when(b) < soon ? 1 : 0;
@@ -260,7 +319,7 @@ function EventsScreen() {
     <Page>
       <PageHeader title="Markets" />
 
-      {key && <PortfolioStrip owner={owner} />}
+      {key && <MoneyStrip owner={owner} />}
 
       {/* Search first on a phone: it is the only control that reaches the
           whole list, and the category row scrolls away under the thumb. */}
@@ -358,16 +417,17 @@ function EventsScreen() {
       ) : (
         <ul className="space-y-2.5" data-testid="events-list">
           {markets.map((m) => (
-            <li key={m.key}>{m.kind === "multi" ? <MultiCard market={m} /> : <BinaryCard market={m} />}</li>
+            <li key={m.key}>{isYesNo(m) ? <YesNoCard market={m} /> : <NamedCard market={m} />}</li>
           ))}
         </ul>
       )}
 
       {/* The only words on the screen explaining the mechanic, and the one
-          sentence someone needs: price is chance, a win pays a dollar. */}
+          sentence someone needs: the chance is the price, and a win pays a
+          fixed amount back. */}
       {!!markets.length && (
         <p className="mt-6 text-center text-[12.5px] leading-relaxed text-ink-3">
-          A share costs what the market thinks the chance is and pays $1 if it happens.{" "}
+          The less likely something is, the more you get back if it happens.{" "}
           <button
             type="button"
             onClick={() => navigate("/app/events/account")}

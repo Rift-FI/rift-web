@@ -5,7 +5,8 @@ import { installConsoleMocks } from "./helpers/console-mocks";
  * The Markets screens (src/v2/pages/events/).
  *
  * The venue's info API is stubbed, so these tests are about OUR screens:
- * what the list shows, what the ticket computes, and -- the part that
+ * what the list shows, what the ticket computes, whether a person can see
+ * that they are up or down and get out again, and -- the part that
  * actually protects someone -- whether the recovery phrase can reach the
  * glass without the consent and the hold.
  *
@@ -20,7 +21,7 @@ import { installConsoleMocks } from "./helpers/console-mocks";
 
 const FLAG_MODULE = "/src/v2/lib/hyperliquid/flag.ts";
 
-/** Two markets: one plain yes/no, one question with three named answers. */
+/** Two markets: one plain two-way question, one with three named answers. */
 const META = {
   feeScale: "1",
   outcomes: [
@@ -79,8 +80,10 @@ function candle(i: number, c: number) {
 interface Opts {
   /** Outcome shares the address holds, as [outcome, side, size, cost]. */
   held?: [number, number, number, number][];
-  /** Spendable USDC on the venue's spot side. */
+  /** Spendable money on the side a buy spends from. */
   cash?: number;
+  /** Money that has landed on the other side, which the screens add in. */
+  parked?: number;
 }
 
 async function installVenue(page: Page, opts: Opts = {}) {
@@ -124,21 +127,32 @@ async function installVenue(page: Page, opts: Opts = {}) {
           ],
         });
       case "clearinghouseState":
-        return json({ marginSummary: { accountValue: "0.0" }, withdrawable: "0.0", assetPositions: [] });
+        return json({
+          marginSummary: { accountValue: String(opts.parked ?? 0) },
+          withdrawable: String(opts.parked ?? 0),
+          assetPositions: [],
+        });
       default:
         return json({});
     }
   });
 }
 
+/** Shape of the one WebAuthn call these screens make. */
+interface PrfRequest {
+  publicKey: { extensions: { prf: { eval: { first: ArrayBuffer } } } };
+}
+
 async function installFakePasskey(page: Page) {
   await page.addInitScript(() => {
-    (window as any).PublicKeyCredential = (window as any).PublicKeyCredential || function () {};
-    (window as any).PublicKeyCredential.getClientCapabilities = async () => ({});
+    const w = window as unknown as { PublicKeyCredential?: unknown };
+    w.PublicKeyCredential = w.PublicKeyCredential || function () {};
+    (w.PublicKeyCredential as { getClientCapabilities?: unknown }).getClientCapabilities =
+      async () => ({});
     Object.defineProperty(navigator, "credentials", {
       configurable: true,
       value: {
-        get: async (o: any) => {
+        get: async (o: PrfRequest) => {
           const input = new Uint8Array(o.publicKey.extensions.prf.eval.first);
           const seed = new TextEncoder().encode("events-spec-passkey");
           const buf = new Uint8Array(seed.length + input.length);
@@ -164,7 +178,10 @@ async function open(page: Page, path = "/app/events", opts: Opts = {}) {
   const sep = path.includes("?") ? "&" : "?";
   await page.goto(path + sep + "hl=1");
   const on = await page.evaluate(
-    (mod) => import(/* @vite-ignore */ mod).then((m: any) => m.FEATURE_HYPERLIQUID),
+    (mod) =>
+      import(/* @vite-ignore */ mod).then(
+        (m: { FEATURE_HYPERLIQUID: boolean }) => m.FEATURE_HYPERLIQUID,
+      ),
     FLAG_MODULE,
   );
   test.skip(!on, "VITE_FEATURE_HYPERLIQUID is off for this server, so the routes are not registered");
@@ -200,7 +217,7 @@ test.describe("Markets", () => {
     const list = page.getByTestId("events-list");
     await expect(list).toBeVisible({ timeout: 45_000 });
 
-    // The binary market, titled from its template and its description.
+    // The two-way market, titled from its template and its description.
     const btc = page.getByTestId("market-o1");
     await expect(btc).toContainText("Will BTC be above 120,000");
     await expect(btc).toContainText("62%");
@@ -210,9 +227,11 @@ test.describe("Markets", () => {
     await expect(title).toContainText("Premier League Title winner");
     await expect(title).toContainText("Arsenal");
     await expect(title).toContainText("45%");
-    await expect(title).toContainText("3 options");
+    // Every number on a card says what it is. A bare "5mo" next to a
+    // run of percentages reads as one more quantity to compare.
+    await expect(title).toContainText("Closes in 5mo");
 
-    // Nothing on the screen says where the trade actually goes.
+    // Nothing on the screen says where the money actually goes.
     const text = (await page.locator("body").innerText()).toLowerCase();
     expect(text).not.toContain("hyperliquid");
   });
@@ -231,63 +250,166 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("market-q3")).toBeVisible();
   });
 
-  test("a market page shows the chance, a chart, and both sides priced", async ({ page }) => {
+  test("a market page offers its answers, and nothing to bet against", async ({ page }) => {
+    await open(page, "/app/events/q3");
+    // Three teams, three taps. This market used to render three cards and
+    // six buttons, two of which said "Not Arsenal".
+    await expect(page.getByTestId("answer-7-0")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("answer-7-0")).toContainText("Arsenal");
+    await expect(page.getByTestId("answer-7-0")).toContainText("45%");
+    await expect(page.getByTestId("answer-8-0")).toContainText("Chelsea");
+    await expect(page.getByTestId("answer-9-0")).toContainText("Spurs");
+    // No No-side rows anywhere, and no negated label on screen.
+    await expect(page.getByTestId("answer-7-1")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("Not Arsenal");
+  });
+
+  test("a two-way question keeps both of its own sides", async ({ page }) => {
     await open(page, "/app/events/o1");
-    await expect(page.getByTestId("choice-1")).toBeVisible({ timeout: 45_000 });
+    // Here the venue names both sides itself, and neither is a negation,
+    // so both are offered.
+    await expect(page.getByTestId("answer-1-0")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("answer-1-0")).toContainText("Above");
+    await expect(page.getByTestId("answer-1-1")).toContainText("Below");
     await expect(page.getByTestId("event-chart")).toBeVisible();
-    // Side names from the venue beat "Yes"/"No" where they exist, and the
-    // two sides have to be named the same way as each other.
-    await expect(page.getByTestId("buy-yes-1")).toContainText("Above");
-    await expect(page.getByTestId("buy-yes-1")).toContainText("62c");
-    await expect(page.getByTestId("buy-no-1")).toContainText("Below");
-    await expect(page.getByTestId("buy-no-1")).toContainText("38c");
+    // The chart says what its line is, because an unlabelled line is a riddle.
+    await expect(page.getByTestId("event-chart-caption")).toContainText("The chance of Above");
   });
 
-  test("trying to trade without an account goes to the account screen and back", async ({ page }) => {
+  test("trying to put money on something without an account goes to the money screen", async ({
+    page,
+  }) => {
     await open(page, "/app/events/o1");
-    await page.getByTestId("buy-yes-1").click();
+    await page.getByTestId("answer-1-0").click();
     await expect(page).toHaveURL(/\/app\/events\/account\?.*next=/, { timeout: 45_000 });
-    await expect(page.getByTestId("account-add-cash")).toBeVisible();
+    await expect(page.getByTestId("account-open")).toBeVisible();
     // No ticket was opened behind it.
-    await expect(page.getByTestId("trade-sheet")).toHaveCount(0);
+    await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
   });
 
-  test("the ticket prices a spend in shares and payout, and refuses a trivial one", async ({ page }) => {
+  test("the ticket speaks money, not shares, and refuses a trivial amount", async ({ page }) => {
     await open(page, "/app/events", { cash: 100 });
     await restore(page);
     await page.goto("/app/events/o1?hl=1");
-    await page.getByTestId("buy-yes-1").click();
+    await page.getByTestId("answer-1-0").click();
 
-    const sheet = page.getByTestId("trade-sheet");
+    const sheet = page.getByTestId("buy-sheet");
     await expect(sheet).toBeVisible({ timeout: 45_000 });
-    // $10 at 62c: 16 whole shares, which pay $16 if it happens.
-    await expect(sheet).toContainText("16");
-    await expect(page.getByTestId("trade-confirm")).toBeEnabled();
+    // $10 into a book starting at 62c buys 16 whole shares, so it costs
+    // $9.92 and pays $16.00 back. The screen shows the money and never
+    // the share count.
+    await expect(page.getByTestId("buy-outcome")).toContainText("$9.92");
+    await expect(page.getByTestId("buy-outcome")).toContainText("$16.00");
+    await expect(page.getByTestId("buy-outcome")).toContainText("$6.08 more than you put in");
+    await expect(page.getByTestId("buy-confirm")).toContainText("Put in $9.92");
+    await expect(page.getByTestId("buy-confirm")).toBeEnabled();
+    await expect(sheet).not.toContainText("share");
 
     // Under a share's worth is not a trade, and the button says so by
     // being off rather than by failing at the venue.
-    await page.getByTestId("trade-spend").fill("0.2");
-    await expect(page.getByTestId("trade-problem")).toContainText("Too small");
-    await expect(page.getByTestId("trade-confirm")).toBeDisabled();
+    await page.getByTestId("buy-amount").fill("0.2");
+    await expect(page.getByTestId("buy-problem")).toContainText("too small");
+    await expect(page.getByTestId("buy-confirm")).toBeDisabled();
 
     // More than the balance is caught here too, not at the venue.
-    await page.getByTestId("trade-spend").fill("5000");
-    await expect(page.getByTestId("trade-problem")).toContainText("to spend");
-    await expect(page.getByTestId("trade-confirm")).toBeDisabled();
+    await page.getByTestId("buy-amount").fill("5000");
+    await expect(page.getByTestId("buy-problem")).toContainText("to use");
+    await expect(page.getByTestId("buy-confirm")).toBeDisabled();
   });
 
-  test("a held position shows a sell side and its live value", async ({ page }) => {
-    // 20 shares of outcome 1 yes, bought for $10, now marked at 62c.
+  test("a holding says what it is worth and whether you are up, in words", async ({ page }) => {
+    // 20 shares of outcome 1's first side, bought for $10, now marked at 62c.
     await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
     await restore(page);
-    await page.goto("/app/events/o1?hl=1");
-    await expect(page.getByTestId("market-position")).toContainText("$12.40", { timeout: 45_000 });
-    await expect(page.getByTestId("market-position")).toContainText("+$2.40");
 
-    await page.getByTestId("buy-yes-1").click();
-    await page.getByTestId("trade-mode-sell").click();
-    // Best bid is 60c, so twenty shares are worth about $12.
-    await expect(page.getByTestId("trade-sheet")).toContainText("$12.00");
+    // On the money screen.
+    const row = page.getByTestId("position-1-0");
+    await expect(row).toContainText("$12.40", { timeout: 45_000 });
+    await expect(row).toContainText("worth about");
+    await expect(row).toContainText("You put in $10.00. You are up $2.40.");
+    // Never a bare signed number as the whole signal.
+    await expect(row).not.toContainText("+$2.40");
+
+    // And on the list screen, without opening anything.
+    await page.goto("/app/events?hl=1");
+    const strip = page.getByTestId("events-money-strip");
+    await expect(strip).toBeVisible({ timeout: 45_000 });
+    // The headline above this note counts money that is NOT on a market,
+    // so the note names its own subject rather than saying "You put in".
+    await expect(page.getByTestId("events-money-note")).toContainText(
+      "You put $10.00 on markets, worth $12.40 now.",
+    );
+    await expect(page.getByTestId("events-money-note")).toContainText("up $2.40");
+  });
+
+  test("cashing out is two taps away and says what you get", async ({ page }) => {
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+
+    // Tap one: the button on the position itself.
+    await page.getByTestId("cash-out-1-0").click();
+    const sheet = page.getByTestId("cash-out-sheet");
+    await expect(sheet).toBeVisible({ timeout: 45_000 });
+    // Twenty shares into bids of 50 at 60c is a clean $12.00, which is
+    // LESS than the $12.40 the position is marked at, and the sheet shows
+    // both so the difference is not a surprise.
+    await expect(sheet).toContainText("$12.40");
+    await expect(page.getByTestId("cash-out-confirm")).toContainText("Cash out $12.00");
+    await expect(page.getByTestId("cash-out-confirm")).toBeEnabled();
+    await expect(sheet).toContainText("the result does not change what you get");
+  });
+
+  test("taking everything out is offered, not buried", async ({ page }) => {
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+    await page.getByTestId("account-take-out").click();
+    await expect(page.getByTestId("take-out-sheet")).toBeVisible({ timeout: 45_000 });
+    await page.getByTestId("take-out-everything").click();
+    await expect(page.getByTestId("take-out-all-confirm")).toContainText(
+      "Sell everything and take it out",
+    );
+    // About $61.40 held, minus the dollar it costs to move money out.
+    await expect(page.getByTestId("take-out-sheet")).toContainText("$61.40");
+  });
+
+  test("the amount that lands is worked out in the flow, not published as a rule", async ({
+    page,
+  }) => {
+    await open(page, "/app/events", { cash: 50 });
+    await restore(page);
+    await page.getByTestId("account-take-out").click();
+    await page.getByTestId("take-out-amount").fill("25");
+    const rows = page.getByTestId("take-out-rows");
+    await expect(rows).toContainText("$25.00");
+    await expect(rows).toContainText("$24.00");
+    await expect(rows).toContainText("Lands in your wallet");
+  });
+
+  test("money that has landed on the other side is just money", async ({ page }) => {
+    // The plumbing: a deposit arrives where it cannot be spent from. It
+    // used to show as an "Arriving" strip with a button to move it.
+    await open(page, "/app/events", { cash: 10, parked: 40 });
+    await restore(page);
+    await expect(page.getByTestId("account-balance")).toContainText("$50.00", { timeout: 45_000 });
+    const text = await page.locator("body").innerText();
+    expect(text).not.toMatch(/Arriving/i);
+    expect(text).not.toMatch(/Move to cash/i);
+  });
+
+  test("no screen talks about shares, cents, gas or a network", async ({ page }) => {
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+    for (const path of ["/app/events", "/app/events/account", "/app/events/o1", "/app/events/q3"]) {
+      await page.goto(path + "?hl=1");
+      await page.waitForTimeout(600);
+      const text = (await page.locator("body").innerText()).toLowerCase();
+      for (const banned of ["hyperliquid", "perpetual", "orderbook", "order book", "gas", "share"]) {
+        expect(text, `${path} says "${banned}"`).not.toContain(banned);
+      }
+      // "network" appears in the wallet shell's own copy, so this one is
+      // scoped to the page body rather than the whole document.
+      expect(text, `${path} mentions a network fee`).not.toMatch(/network fee/);
+    }
   });
 
   test("the recovery phrase needs every consent, then a hold, to appear", async ({ page }) => {

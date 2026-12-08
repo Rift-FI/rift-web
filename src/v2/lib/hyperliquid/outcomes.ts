@@ -154,6 +154,20 @@ function prettyNumber(value: string): string | null {
   return n.toLocaleString(undefined, { maximumFractionDigits: 8 });
 }
 
+/**
+ * The fields that carry a price level, and are therefore the only ones
+ * that get thousands separators.
+ *
+ * It used to separate any run of four or more digits, whatever the field
+ * was. The venue's tournament title is "{season} {competition} winner"
+ * and the NFL's season is the bare string "2027", so the live list
+ * carried a card reading "2,027 USA National Football League (NFL)
+ * winner". A year is not a quantity. Whitelisting the level fields is
+ * safer than blacklisting the year ones, because a strike really can be
+ * four digits (SP500 at 7,310) and a season really can look like one.
+ */
+const LEVEL_FIELDS = new Set(["threshold", "target", "low", "high", "strike", "level"]);
+
 function prettyField(key: string, value: string): string {
   if (key === "time" || key === "dateTime" || key === "expiry" || key === "scheduledStart") {
     const t = prettyTime(value);
@@ -164,7 +178,8 @@ function prettyField(key: string, value: string): string {
   // A strike or a level, which is the number the whole question turns on.
   // Truncated on a phone, an unseparated "120000" reads as "1200..." --
   // not merely ugly, a different number.
-  return prettyNumber(value) ?? value;
+  if (LEVEL_FIELDS.has(key)) return prettyNumber(value) ?? value;
+  return value;
 }
 
 /* ── categories ───────────────────────────────────────────────────── */
@@ -206,6 +221,80 @@ export interface Choice {
   chance?: number;
 }
 
+/**
+ * One thing a person can put money on.
+ *
+ * THE ONE RULE OF THIS SCREEN: you back an answer, you never bet against
+ * one. The venue sells both sides of every outcome, so a three-way
+ * football match arrives as three outcomes each with its own Yes and No
+ * book -- six tradeable sides, two of which the venue names "Not
+ * Villarreal CF" and, on the rate decision market, "Not No change". A
+ * double negative is not a thing to offer someone making their first
+ * investment, and "Not Arsenal" is in any case the same bet as backing
+ * the other two answers.
+ *
+ * So this is the flattened, buyable list, and what goes in it depends on
+ * the shape:
+ *
+ *   question  one answer per named outcome, Yes side only. The named
+ *             outcomes already span the question (team, draw, team).
+ *   binary    both of the venue's own two sides. The question is "BTC
+ *             above 47,810 at 1:40 AM?" and Yes and No are the answer.
+ *   ladder    one answer per rung, Yes side only. Read top to bottom the
+ *             rungs ARE the question ("how high will it be"), and the
+ *             Below sides are the same bets inverted.
+ *
+ * Holdings are still valued on either side, because someone may hold a
+ * No side bought before this rule existed, or minted by the venue. The
+ * rule is about what we offer, not about what we are willing to name.
+ */
+export interface Answer {
+  /** The outcome this answer belongs to, for joining to holdings. */
+  outcome: number;
+  /** The side a buy actually hits. */
+  side: Side;
+  /** What it is called on screen. */
+  label: string;
+  /** 0..1, and also the price. Undefined when nothing is quoted. */
+  chance?: number;
+}
+
+const answerOf = (side: Side): Answer => ({
+  outcome: side.outcome,
+  side,
+  label: side.label,
+  chance: side.px,
+});
+
+/**
+ * The two sides of one question, rounded so they agree.
+ *
+ * Yes and No are two halves of a single outcome and the venue quotes
+ * them as a pair that sums to one. Rounded apart, 0.515 and 0.485 render
+ * as "52%" and "49%", sitting one above the other on the same card and
+ * adding to 101. That is our rounding, not the market's opinion, and on
+ * a screen whose entire job is to say what a number means it reads as a
+ * mistake. So the No side is shown as what is left over.
+ *
+ * Only when the pair already agrees. If the two books have genuinely
+ * come apart, that is real and both numbers stand as quoted.
+ */
+function pair(yes: Side, no: Side): Answer[] {
+  const a = answerOf(yes);
+  const b = answerOf(no);
+  if (a.chance !== undefined && b.chance !== undefined) {
+    if (Math.abs(a.chance + b.chance - 1) <= 0.02) {
+      // Complement of what the Yes row will SAY, not of what it holds:
+      // 0.515 and 0.485 are both rounded up by a formatter that reads
+      // them one at a time, and 1 minus 0.515 is still 0.485. The Yes
+      // value itself is left alone.
+      const shown = a.chance < 0.1 || a.chance > 0.9 ? 1000 : 100;
+      b.chance = 1 - Math.round(a.chance * shown) / shown;
+    }
+  }
+  return [a, b];
+}
+
 export interface Market {
   key: string;
   kind: "binary" | "multi";
@@ -218,6 +307,18 @@ export interface Market {
   /** Multiplies the venue's base trading fee for this market. */
   feeScale: number;
   choices: Choice[];
+  /** What a person can actually put money on. See {@link Answer}. */
+  answers: Answer[];
+  /**
+   * The answers are a price ladder, so their order is the question.
+   *
+   * A list card shows only the first few answers and ranks them by
+   * chance, which is right for a field of named contenders and wrong
+   * here: ranking a ladder printed "Above 47,702 · Above 47,952 ·
+   * Above 47,657", three strikes out of sequence, which reads as a
+   * broken screen rather than as a thin book.
+   */
+  ladder?: boolean;
   /** Raw fields, for the detail screen to show provenance. */
   fields: Record<string, string>;
   templateId: string;
@@ -275,14 +376,27 @@ function sideOf(
   };
 }
 
-/** Side labels can themselves be templated, e.g. "{shortNameA}". */
+/**
+ * Side labels can themselves be templated, e.g. "{shortNameA}".
+ *
+ * A two-way fixture names its sides with the league's short codes, so the
+ * live list carried cards reading "69% TOR" against a title about the
+ * Toronto Raptors. Those codes are for people who follow the league, and
+ * this product is for people who have never owned an investment. The same
+ * record carries the full participant name, so where a side is nothing
+ * but a short code, the full name is used instead.
+ */
 function sideLabels(raw: RawOutcome, fields: Record<string, string>): [string, string] {
-  const a = raw.sideSpecs?.[0]?.name ?? "Yes";
-  const b = raw.sideSpecs?.[1]?.name ?? "No";
-  return [
-    fillTemplate(templateId(a), fields) || templateId(a),
-    fillTemplate(templateId(b), fields) || templateId(b),
-  ];
+  const expand = (spec: string | undefined, fallback: string): string => {
+    const id = templateId(spec ?? fallback);
+    const short = /^\{shortName([AB])\}$/.exec(id);
+    if (short) {
+      const full = fields["participant" + short[1]];
+      if (full) return full;
+    }
+    return fillTemplate(id, fields) || id;
+  };
+  return [expand(raw.sideSpecs?.[0]?.name, "Yes"), expand(raw.sideSpecs?.[1]?.name, "No")];
 }
 
 /* ── strike ladders ───────────────────────────────────────────────── */
@@ -402,6 +516,7 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
       venue: byId.get(q.namedOutcomes?.[0] ?? -1)?.venue ?? "out",
       feeScale: Number(byId.get(q.namedOutcomes?.[0] ?? -1)?.deployerFeeScale ?? meta.feeScale ?? 1),
       choices,
+      answers: choices.map((c) => answerOf(c.yes)),
       fields,
       templateId: tid,
     });
@@ -448,17 +563,29 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
     rungs.sort((a, b) => a.rung - b.rung);
     const fields = rungs[0].fields;
     const tid = templateId(rungs[0].raw.name);
-    const choices: Choice[] = rungs.map(({ raw, fields: f }) => {
+    const seen = new Set<string>();
+    const choices: Choice[] = [];
+    for (const { raw, fields: f } of rungs) {
       const [label, other] = rungLabels(tid, f);
+      // The venue mints rungs continuously and two can land on the same
+      // level, which put "Above 81" twice on one card, at the same
+      // chance. Two rows asking the identical question is the kind of
+      // thing that makes a person close the app.
+      if (seen.has(label)) continue;
+      seen.add(label);
       const yes = sideOf(raw.outcome, YES, label, mids);
-      return {
+      choices.push({
         outcome: raw.outcome,
         label,
         yes,
         no: sideOf(raw.outcome, NO, other, mids),
         chance: yes.px,
-      };
-    });
+      });
+    }
+    if (choices.length < 2) {
+      singles.push(rungs[0]);
+      continue;
+    }
     out.push({
       key: "l" + rungs[0].raw.outcome,
       kind: "multi",
@@ -468,6 +595,8 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
       venue: rungs[0].raw.venue ?? "out",
       feeScale: Number(rungs[0].raw.deployerFeeScale ?? meta.feeScale ?? 1),
       choices,
+      answers: choices.map((c) => answerOf(c.yes)),
+      ladder: true,
       fields,
       templateId: tid,
     });
@@ -479,6 +608,7 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
     const [la, lb] = sideLabels(o, fields);
     const yes = sideOf(o.outcome, YES, la, mids);
     if (yes.px === undefined) continue; // nothing quoted, nothing to trade
+    const no = sideOf(o.outcome, NO, lb, mids);
     out.push({
       key: "o" + o.outcome,
       kind: "binary",
@@ -491,9 +621,12 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
       closesAt: parseVenueTime(fields.time ?? fields.expiry),
       venue: o.venue ?? "out",
       feeScale: Number(o.deployerFeeScale ?? meta.feeScale ?? 1),
-      choices: [
-        { outcome: o.outcome, label: la, yes, no: sideOf(o.outcome, NO, lb, mids), chance: yes.px },
-      ],
+      choices: [{ outcome: o.outcome, label: la, yes, no, chance: yes.px }],
+      // A one-question market's two sides ARE its two answers: the venue
+      // names them itself ("Yes"/"No" on a price question, "Arsenal"/
+      // "Chelsea" on a two-way fixture) and neither is a negation of the
+      // other.
+      answers: pair(yes, no),
       fields,
       templateId: tid,
     });
@@ -667,6 +800,38 @@ export function quoteBuy(asks: BookLevel[], shares: number): { cost: number; wor
     if (left <= 1e-9) return { cost, worst };
   }
   return null; // book cannot fill it
+}
+
+/**
+ * What selling `shares` actually returns, walking the bids.
+ *
+ * Not `shares * bestBid`. The top of an outcome book is routinely a
+ * handful of shares deep, so the best bid is the price of the first few
+ * and a worse price pays for the rest. Quoting the top bid as the whole
+ * proceeds overstates a cash-out, which is the one number in this product
+ * that must not be optimistic: the user is about to accept it.
+ *
+ * `filled` is less than `shares` when the book cannot absorb the lot.
+ */
+export function quoteSell(
+  bids: BookLevel[],
+  shares: number,
+): { proceeds: number; filled: number; worst: number } | null {
+  if (!(shares > 0) || !bids.length) return null;
+  let left = shares;
+  let proceeds = 0;
+  let worst = bids[0].px;
+  for (const level of bids) {
+    const take = Math.min(left, level.sz);
+    if (take <= 0) break;
+    proceeds += take * level.px;
+    worst = level.px;
+    left -= take;
+    if (left <= 1e-9) break;
+  }
+  const filled = shares - Math.max(0, left);
+  if (!(filled > 0)) return null;
+  return { proceeds, filled, worst };
 }
 
 export interface Quote {

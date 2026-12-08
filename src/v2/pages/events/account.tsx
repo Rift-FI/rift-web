@@ -1,368 +1,163 @@
 /**
- * Your markets account: cash in, cash out, and the backup that makes it
- * survivable.
+ * Your money: what you have, how it is doing, and how to get it out.
  *
- * The account is a key held on this device, sealed under a passkey. Rift
- * never sees it, which is exactly why the recovery phrase gets a third of
- * this screen -- a self-custody account without a readable backup story
- * is a trap, however good the trading UI is.
+ * ONE BALANCE, ONE PAIR OF ACTIONS. The venue keeps money in two wallets
+ * and a deposit lands in the one you cannot spend from, which this screen
+ * used to show as a "Cash" figure, an "Arriving" figure and a button
+ * between them. Nobody has an opinion about which of a venue's wallets
+ * holds their money. Both are added up into one number now and the
+ * shuffling happens inside whatever action needs it, for the same single
+ * passkey prompt (see use-markets.ts).
  *
- * Two balances, named for what they are to the person holding them:
- *   Cash      spendable right now
- *   Arriving  bridged in, one tap from spendable
- * The venue calls these spot and perp. Nobody using this needs to know
- * that, and saying it would only invite them to guess wrong.
+ * The account itself is a key held on this device, sealed under a
+ * passkey. Rift never sees it, which is exactly why the recovery phrase
+ * still gets a whole card: a self-custody account without a readable
+ * backup story is a trap, however plain the rest of the screen is.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import {
-  AlertTriangle,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Check,
-  Loader2,
-  RefreshCw,
-  Sparkles,
-  Wallet,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowDownToLine, ArrowUpFromLine, Sparkles } from "lucide-react";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
-import { MIN_DEPOSIT_USDC } from "@/v2/lib/hyperliquid/config";
-import type { OpenStep } from "@/v2/lib/hyperliquid/submit";
+import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import {
-  depositProblem,
-  useArbitrumUsdc,
-  useHyperliquidActions,
-  useHyperliquidBalances,
-  useSafeAddress,
-  useTradingKey,
-} from "@/v2/lib/hyperliquid/use-hyperliquid";
-import { usePositions, useSpotUsdc } from "@/v2/lib/hyperliquid/use-markets";
-import { signedUsd, usd } from "./format";
+  useMarketsCash,
+  usePositions,
+  type Position,
+} from "@/v2/lib/hyperliquid/use-markets";
+import { usd } from "./format";
+import { MoneyNote, CashOutSheet, PositionRow } from "./money";
+import { AddMoneySheet, TakeOutSheet } from "./transfer";
 import { RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
 
-/** Progress wording. Never names the venue or the key. */
-const STEP_COPY: Record<OpenStep, string> = {
-  "creating-key": "Setting up your account",
-  "signing-permit": "Authorising",
-  funding: "Moving your cash",
-  depositing: "Sending it over",
-  waiting: "Almost there",
-  done: "Done",
-};
+/* ── the balance ──────────────────────────────────────────────────── */
 
-/* ── balances ─────────────────────────────────────────────────────── */
-
-function Balances({ owner }: { owner: string }) {
-  const { data: cash, isLoading } = useSpotUsdc(owner);
-  const { data: bal } = useHyperliquidBalances(owner);
-  const { total, positions } = usePositions(owner);
-  const arriving = bal?.perpUsd ?? 0;
-  const { move } = useHyperliquidActions(owner);
+function Balance({
+  owner,
+  onAdd,
+  onTakeOut,
+}: {
+  owner: string;
+  onAdd: () => void;
+  onTakeOut: () => void;
+}) {
+  const { data: cash, isLoading } = useMarketsCash(owner);
+  const { positions, total } = usePositions(owner);
+  const spare = cash?.cash ?? 0;
+  const worth = spare + total.value;
 
   return (
-    <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="account-balances">
-      <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <Wallet className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-ink-3">Cash</p>
-          {isLoading && cash === undefined ? (
-            <Skeleton className="mt-1 h-7 w-28 rounded-md" />
-          ) : (
-            <p className="mt-0.5 text-[26px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-numeric">
-              {usd(cash)}
-            </p>
-          )}
-        </div>
-      </div>
+    <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="account-balance">
+      <p className="text-[12px] font-medium text-ink-3">Your money here</p>
+      {isLoading && cash === undefined ? (
+        <Skeleton className="mt-1.5 h-9 w-36 rounded-md" />
+      ) : (
+        <p className="mt-1 text-[34px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-numeric">
+          {usd(worth)}
+        </p>
+      )}
 
       {positions.length > 0 && (
-        <div className="mt-4 flex items-baseline justify-between gap-3 border-t border-hairline pt-3.5">
-          <span className="text-[13px] text-ink-3">In {positions.length === 1 ? "1 market" : `${positions.length} markets`}</span>
-          <span className="flex items-baseline gap-2">
-            <span className="text-[14px] font-semibold text-ink tabular-numeric">{usd(total.value)}</span>
-            {total.marked && (
-              <span
-                className={cn(
-                  "text-[12.5px] font-semibold tabular-numeric",
-                  total.pnl >= 0 ? "text-success" : "text-danger",
-                )}
-              >
-                {signedUsd(total.pnl)}
-              </span>
-            )}
-          </span>
-        </div>
+        <MoneyNote
+          cost={total.cost}
+          pnl={total.pnl}
+          value={total.value}
+          className="mt-2.5"
+          testId="account-money-note"
+        />
       )}
 
-      {arriving > 0.01 && (
-        <div
-          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-tint-pending px-3.5 py-3"
-          data-testid="account-arriving"
-        >
-          <p className="text-[13px] text-ink-2">
-            <span className="font-semibold text-ink tabular-numeric">{usd(arriving)}</span> arrived
-            and needs one tap to become spendable.
-          </p>
-          <Button
-            size="sm"
-            disabled={move.isPending}
-            onClick={() => move.mutate({ amount: arriving.toFixed(2), toPerp: false })}
-            data-testid="account-move"
-          >
-            {move.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Moving
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Move to cash
-              </>
-            )}
-          </Button>
-        </div>
+      {/* Only once there is something to split. With nothing on a market
+          the two rows restate the headline and then say "In 0 markets
+          $0.00", which is three figures for one number. */}
+      {positions.length > 0 && (
+        <dl className="mt-4 space-y-2 border-t border-hairline pt-3.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[13px] text-ink-3">Ready to use</dt>
+            <dd className="text-[13.5px] font-semibold text-ink tabular-numeric">{usd(spare)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[13px] text-ink-3">
+              {positions.length === 1 ? "In 1 market" : `In ${positions.length} markets`}
+            </dt>
+            <dd className="text-[13.5px] font-semibold text-ink tabular-numeric">
+              {usd(total.value)}
+            </dd>
+          </div>
+        </dl>
       )}
-      {move.isError && (
-        <p className="mt-2 text-[12.5px] text-danger">
-          {move.error instanceof Error ? move.error.message : "That did not go through."}
-        </p>
-      )}
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Button size="lg" onClick={onAdd} data-testid="account-add">
+          <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
+          Add money
+        </Button>
+        <Button size="lg" variant="secondary" onClick={onTakeOut} data-testid="account-take-out">
+          <ArrowUpFromLine className="h-4 w-4" aria-hidden="true" />
+          Take out
+        </Button>
+      </div>
     </section>
   );
 }
 
-/* ── add cash ─────────────────────────────────────────────────────── */
+/* ── what you are holding ─────────────────────────────────────────── */
 
-function AddCash({ owner, onDone }: { owner: string; onDone?: () => void }) {
-  const { amount: available, isLoading } = useArbitrumUsdc();
-  const [step, setStep] = useState<OpenStep | null>(null);
-  const [amount, setAmount] = useState("");
-  const { open } = useHyperliquidActions(owner, setStep);
-  const problem = depositProblem(amount, available);
-  const n = Number(amount);
-
-  const presets = useMemo(
-    () => [10, 25, 50, 100].filter((p) => p <= Math.max(available, 10)),
-    [available],
-  );
-
-  async function submit() {
-    setStep(null);
-    try {
-      await open.mutateAsync(amount);
-      setAmount("");
-      onDone?.();
-    } catch {
-      /* surfaced below */
-    } finally {
-      setStep(null);
-    }
-  }
-
+function Holdings({
+  positions,
+  onCashOut,
+}: {
+  positions: Position[];
+  onCashOut: (p: Position) => void;
+}) {
+  if (!positions.length) return null;
   return (
-    <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="account-add-cash">
-      <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <ArrowDownToLine className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-ink">Add cash</h2>
-          <p className="mt-1 text-[13px] text-ink-2">
-            {isLoading ? "Checking your balance…" : `${usd(available)} ready to move from your wallet.`}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-4 flex items-center rounded-xl border border-hairline bg-canvas px-4 focus-within:border-hairline-strong">
-        <span className="text-[20px] font-semibold text-ink-3">$</span>
-        <input
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-          placeholder="0"
-          aria-label="Amount to add"
-          data-testid="account-amount"
-          className="h-14 w-full bg-transparent pl-1 text-[20px] font-semibold text-ink tabular-numeric placeholder:text-ink-3 focus:outline-none"
-        />
-      </div>
-      <div className="mt-2.5 flex gap-2">
-        {presets.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setAmount(String(p))}
-            className={cn(
-              "h-9 flex-1 cursor-pointer rounded-lg text-[13.5px] font-semibold transition-colors duration-150",
-              Number(amount) === p
-                ? "bg-accent-solid text-white"
-                : "border border-hairline bg-card text-ink-2 hover:text-ink",
-            )}
-          >
-            ${p}
-          </button>
+    <section data-testid="account-holdings">
+      <h2 className="mb-2.5 text-[13px] font-semibold text-ink-2">What your money is on</h2>
+      <div className="space-y-2.5">
+        {positions.map((p) => (
+          <PositionRow
+            key={`${p.outcome}-${p.side}`}
+            position={p}
+            onCashOut={() => onCashOut(p)}
+          />
         ))}
       </div>
-
-      {problem && (
-        <p className="mt-2.5 text-[12.5px] text-ink-2" data-testid="account-problem">
-          {problem.replace(/Hyperliquid destroys deposits under/, "The minimum is")}
-        </p>
-      )}
-      {open.isError && (
-        <p
-          className="mt-3 flex items-start gap-2 rounded-lg bg-tint-danger px-3 py-2.5 text-[13px] text-danger"
-          data-testid="account-add-error"
-        >
-          <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" aria-hidden="true" />
-          {open.error instanceof Error ? open.error.message : "That did not go through."}
-        </p>
-      )}
-
-      <Button
-        block
-        size="lg"
-        className="mt-4"
-        disabled={!!problem || !amount || n < MIN_DEPOSIT_USDC || open.isPending}
-        onClick={() => void submit()}
-        data-testid="account-add-submit"
-      >
-        {open.isPending ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            {step ? STEP_COPY[step] : "Working"}
-          </>
-        ) : (
-          "Add cash"
-        )}
-      </Button>
-      <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
-        No gas, no network to choose. It takes about a minute to land.
-      </p>
-    </section>
-  );
-}
-
-/* ── cash out ─────────────────────────────────────────────────────── */
-
-function CashOut({ owner }: { owner: string }) {
-  const { data: bal } = useHyperliquidBalances(owner);
-  const { data: cash } = useSpotUsdc(owner);
-  const { move, withdraw } = useHyperliquidActions(owner);
-  const [amount, setAmount] = useState("");
-  const [sent, setSent] = useState(false);
-  const spendable = cash ?? 0;
-  const onPerp = bal?.perpUsd ?? 0;
-  const n = Number(amount);
-
-  // Withdrawal leaves from the perp side, so cash has to go back there
-  // first. Done for them in one flow rather than explained as two.
-  async function submit() {
-    setSent(false);
-    const need = Math.max(0, n - onPerp);
-    if (need > 0.004) await move.mutateAsync({ amount: need.toFixed(2), toPerp: true });
-    await withdraw.mutateAsync(amount);
-    setAmount("");
-    setSent(true);
-  }
-
-  const total = spendable + onPerp;
-  const busy = move.isPending || withdraw.isPending;
-  const problem =
-    !amount || n <= 0
-      ? null
-      : n > total
-        ? `You have ${usd(total)} to take out.`
-        : n <= 1
-          ? "The network charges $1, so take out more than that."
-          : null;
-  const err = withdraw.error ?? move.error;
-
-  return (
-    <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="account-cash-out">
-      <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <ArrowUpFromLine className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-ink">Take cash out</h2>
-          <p className="mt-1 text-[13px] text-ink-2">Back to your Rift wallet. $1 network fee.</p>
-        </div>
-      </div>
-
-      <div className="mt-4 flex items-center rounded-xl border border-hairline bg-canvas px-4 focus-within:border-hairline-strong">
-        <span className="text-[20px] font-semibold text-ink-3">$</span>
-        <input
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-          placeholder="0"
-          aria-label="Amount to take out"
-          data-testid="account-out-amount"
-          className="h-14 w-full bg-transparent pl-1 text-[20px] font-semibold text-ink tabular-numeric placeholder:text-ink-3 focus:outline-none"
-        />
-        {total > 1 && (
-          <button
-            type="button"
-            onClick={() => setAmount(total.toFixed(2))}
-            className="flex-shrink-0 cursor-pointer text-[13px] font-semibold text-accent-primary hover:underline"
-          >
-            Max
-          </button>
-        )}
-      </div>
-
-      {problem && <p className="mt-2.5 text-[12.5px] text-ink-2">{problem}</p>}
-      {err && (
-        <p className="mt-3 flex items-start gap-2 rounded-lg bg-tint-danger px-3 py-2.5 text-[13px] text-danger">
-          <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" aria-hidden="true" />
-          {err instanceof Error ? err.message : "That did not go through."}
-        </p>
-      )}
-      {sent && (
-        <p className="mt-3 flex items-center gap-2 rounded-lg bg-tint-success px-3 py-2.5 text-[13px] text-success">
-          <Check className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-          On its way. It lands in your wallet in a few minutes.
-        </p>
-      )}
-
-      <Button
-        variant="secondary"
-        className="mt-4"
-        disabled={!!problem || !amount || n <= 1 || busy}
-        onClick={() => void submit()}
-        data-testid="account-out-submit"
-      >
-        {busy ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Sending
-          </>
-        ) : (
-          "Take out"
-        )}
-      </Button>
     </section>
   );
 }
 
 /* ── how it works ─────────────────────────────────────────────────── */
 
+/**
+ * Four things, in the order they matter to someone who has never done
+ * this. The first one is the mechanic, stated in money rather than as a
+ * price and a probability, because a chance and a price being the same
+ * number is the thing people get wrong about this product.
+ */
 const RULES: [string, string][] = [
-  ["A price is a chance", "A share at 63c means the market thinks there is a 63% chance. It pays $1 if it happens, $0 if it does not."],
-  ["You can only lose what you put in", "No borrowing, no liquidation, no margin call. The worst case is the amount you spent."],
-  ["Fees come at the end", "Nothing to open. A small fee when you sell or when the market settles."],
-  ["Payouts are automatic", "When a market resolves, winning shares turn into cash on their own. Nothing to claim."],
+  [
+    "The less likely it is, the more you get back",
+    "Put $10 on something the market thinks is very likely and you get a little more than $10 back if it happens. Put $10 on a long shot and you could get several times that. Either way you get nothing back if it does not happen.",
+  ],
+  [
+    "You can only lose what you put in",
+    "There is no borrowing here, and a market can never ask you for more. The worst case is that the thing does not happen and you lose the amount you put in.",
+  ],
+  [
+    "You can change your mind",
+    "Cash out any time before the result and take what buyers are offering. Once you cash out, the result does not change what you get.",
+  ],
+  [
+    "You get paid without asking",
+    "When a market gets its result, money for the right answer turns up here on its own. A small amount goes to the market when you cash out or when it pays out.",
+  ],
 ];
 
 function HowItWorks() {
   return (
-    <section className="rounded-xl border border-hairline bg-card px-5 py-5">
+    <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="how-it-works">
       <div className="flex items-start gap-3">
         <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
           <Sparkles className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
@@ -381,27 +176,48 @@ function HowItWorks() {
   );
 }
 
-/* ── open the account ─────────────────────────────────────────────── */
+/* ── opening it ───────────────────────────────────────────────────── */
 
 function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void }) {
+  const [adding, setAdding] = useState(false);
   return (
     <>
-      <section className="rounded-xl border border-hairline bg-card px-5 py-6">
+      <section className="rounded-xl border border-hairline bg-card px-5 py-6" data-testid="account-open">
         <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
-          Open your markets account
+          Put money on what you think will happen
         </h2>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
-          Add cash and you are in. You get twelve recovery words to write down, and this device
-          locks the account with your passkey.
+          Move some money across from your Rift wallet and you are in. The smallest amount is{" "}
+          {usd(5)}, you can take it back out whenever you like, and you can only ever lose what you
+          put in.
         </p>
+        <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">
+          You get twelve recovery words to write down, and this device locks the account with your
+          passkey.
+        </p>
+        <Button
+          block
+          size="lg"
+          className="mt-4"
+          onClick={() => setAdding(true)}
+          data-testid="account-open-add"
+        >
+          <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
+          Add money to start
+        </Button>
       </section>
-      <AddCash owner={owner} onDone={onOpened} />
       <HowItWorks />
       {/* Restoring from a phrase creates the account without spending a
           cent, so it has to refresh this screen too -- not only the
           deposit path. Leaving it out stranded someone who had just typed
           twelve correct words on the signup screen. */}
       <RestoreCard owner={owner} existing={null} onRestored={onOpened} />
+      <AddMoneySheet
+        owner={owner}
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={onOpened}
+      />
     </>
   );
 }
@@ -411,12 +227,16 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
 function AccountScreen() {
   const owner = useSafeAddress();
   const { data: key, isLoading, refetch } = useTradingKey(owner);
+  const { positions } = usePositions(owner);
   const [params] = useSearchParams();
   const next = params.get("next");
   const navigate = useNavigate();
+  const [adding, setAdding] = useState(false);
+  const [takingOut, setTakingOut] = useState(false);
+  const [leaving, setLeaving] = useState<Position | null>(null);
 
   // Arriving from a market with ?next=: once the account exists, go back to
-  // the trade they were trying to make rather than leaving them here.
+  // the thing they were trying to do rather than leaving them here.
   useEffect(() => {
     if (key && next) navigate(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -425,7 +245,7 @@ function AccountScreen() {
   if (isLoading && key === undefined) {
     return (
       <Page width="narrow">
-        <PageHeader title="Account" back="/app/events" />
+        <PageHeader title="Your money" back="/app/events" />
         <Skeleton className="h-[140px] w-full rounded-xl" />
       </Page>
     );
@@ -433,7 +253,7 @@ function AccountScreen() {
 
   return (
     <Page width="narrow">
-      <PageHeader title="Account" back="/app/events" />
+      <PageHeader title="Your money" back="/app/events" />
       <div className="space-y-4">
         {!key ? (
           <OpenAccount
@@ -445,15 +265,22 @@ function AccountScreen() {
           />
         ) : (
           <>
-            <Balances owner={owner} />
-            <AddCash owner={owner} />
-            <RecoveryPhraseCard owner={owner} record={key} />
-            <CashOut owner={owner} />
+            <Balance
+              owner={owner}
+              onAdd={() => setAdding(true)}
+              onTakeOut={() => setTakingOut(true)}
+            />
+            <Holdings positions={positions} onCashOut={setLeaving} />
             <HowItWorks />
+            <RecoveryPhraseCard owner={owner} record={key} />
             <RestoreCard owner={owner} existing={key} onRestored={() => void refetch()} />
           </>
         )}
       </div>
+
+      <AddMoneySheet owner={owner} open={adding} onClose={() => setAdding(false)} />
+      <TakeOutSheet owner={owner} open={takingOut} onClose={() => setTakingOut(false)} />
+      <CashOutSheet owner={owner} position={leaving} onClose={() => setLeaving(null)} />
     </Page>
   );
 }

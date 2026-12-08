@@ -57,8 +57,14 @@ export interface DepositBatch {
 
 export class DepositTooSmall extends Error {
   constructor(readonly minimum = MIN_DEPOSIT_USDC) {
-    // Worth a specific error: the bridge does not refund below the floor.
-    super("Hyperliquid destroys deposits under " + minimum + " USDC. Send at least that.");
+    /*
+     * Worth its own error: below the floor the money is gone, not
+     * refunded. The MESSAGE, though, reaches a screen -- the transfer
+     * sheet prints error.message when something fails -- so it states
+     * the rule in dollars and names nothing. The mechanism is a comment,
+     * which is where it belongs.
+     */
+    super("The smallest amount you can add is $" + minimum.toFixed(2) + ".");
     this.name = "DepositTooSmall";
   }
 }

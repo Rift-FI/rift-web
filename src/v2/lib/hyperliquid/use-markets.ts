@@ -8,20 +8,30 @@
  * market list barely changes, the order book changes constantly, and a
  * candle only closes once per interval. One shared number would either
  * hammer the list or show a stale book.
+ *
+ * THE PLUMBING LIVES HERE, NOT ON THE SCREENS. The venue keeps two
+ * wallets: bridge deposits land on one and shares are bought with the
+ * other. That is an implementation detail of a venue nobody using this
+ * has heard of, so the screens read ONE balance (`useMarketsCash`) and
+ * call ONE action, and the shuffling between the two wallets happens
+ * inside the mutation that needs it, in the same unlocked session, for
+ * the same single passkey prompt.
  */
 
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { spotState } from "./client";
+import { exchange, perpState, spotState } from "./client";
 import { NET } from "./use-hyperliquid";
 import { rpId } from "./submit";
 import { withTradingKey } from "./trading-key";
+import { nonceNow, signUserAction, usdClassTransfer, withdraw3 } from "./actions";
 import {
   book,
   candles,
   holdings,
   loadMarkets,
   placeOrder,
+  quoteSell,
   roundPx,
   roundSz,
   type BookLevel,
@@ -36,7 +46,10 @@ import {
  * unit tests can import it without dragging the React app in. Re-exported
  * here because the screens want one import for "markets".
  */
-export { quoteSpend, roundPx, roundSz, type Quote } from "./outcomes";
+export { quoteSpend, quoteSell, roundPx, roundSz, type Quote } from "./outcomes";
+
+/** What the venue charges to move money off it, in dollars. */
+export const TAKE_OUT_COST = 1;
 
 /* ── reads ────────────────────────────────────────────────────────── */
 
@@ -69,39 +82,38 @@ export function useBook(coin: string | undefined) {
   });
 }
 
-export type ChartRange = "1H" | "6H" | "1D" | "1W" | "1M";
-
-const RANGE: Record<ChartRange, { interval: "1m" | "15m" | "1h" | "4h"; ms: number }> = {
-  "1H": { interval: "1m", ms: 60 * 60 * 1000 },
-  "6H": { interval: "1m", ms: 6 * 60 * 60 * 1000 },
-  "1D": { interval: "15m", ms: 24 * 60 * 60 * 1000 },
-  "1W": { interval: "1h", ms: 7 * 24 * 60 * 60 * 1000 },
-  "1M": { interval: "4h", ms: 30 * 24 * 60 * 60 * 1000 },
-};
-
 /**
- * Which ranges a market can honestly offer, from how long it has left.
+ * The history window, chosen from how long the market has left.
  *
- * The venue mints fifteen-minute price markets, and asking one of those
- * for hourly candles over a week returns a single bar -- which the chart
- * can only render as "no price history yet". The window has to be cut to
- * the market's own life or the chart is empty for a market that has been
- * trading briskly for twenty minutes.
+ * There used to be five ranges and a line/candle switch above the chart.
+ * Four controls over one line, for people who have never owned an
+ * investment, existed because the venue has intervals. The window is now
+ * picked for them: a market closing this afternoon gets the last six
+ * hours, one closing next month gets the last month, and the caption says
+ * which.
  */
-export function rangesFor(closesAt: number | undefined): ChartRange[] {
+export function windowFor(closesAt: number | undefined): {
+  interval: "1m" | "15m" | "1h" | "4h";
+  ms: number;
+  caption: string;
+} {
   const left = closesAt === undefined ? Infinity : closesAt - Date.now();
-  if (left < 2 * 60 * 60 * 1000) return ["1H", "6H", "1D"];
-  if (left < 2 * 24 * 60 * 60 * 1000) return ["6H", "1D", "1W"];
-  return ["1D", "1W", "1M"];
+  if (left < 2 * 60 * 60 * 1000) {
+    return { interval: "1m", ms: 6 * 60 * 60 * 1000, caption: "over the last few hours" };
+  }
+  if (left < 2 * 24 * 60 * 60 * 1000) {
+    return { interval: "15m", ms: 24 * 60 * 60 * 1000, caption: "over the last day" };
+  }
+  if (left < 14 * 24 * 60 * 60 * 1000) {
+    return { interval: "1h", ms: 7 * 24 * 60 * 60 * 1000, caption: "over the last week" };
+  }
+  return { interval: "4h", ms: 30 * 24 * 60 * 60 * 1000, caption: "over the last month" };
 }
 
-/** The one to open on: the middle of what is offered. */
-export const defaultRange = (closesAt: number | undefined): ChartRange => rangesFor(closesAt)[1];
-
-export function useCandles(coin: string | undefined, range: ChartRange = "1W") {
-  const { interval, ms } = RANGE[range];
+export function useCandles(coin: string | undefined, closesAt: number | undefined) {
+  const { interval, ms } = windowFor(closesAt);
   return useQuery<Candle[]>({
-    queryKey: ["hl", "outcomes", "candles", NET, coin ?? "", range],
+    queryKey: ["hl", "outcomes", "candles", NET, coin ?? "", interval, ms],
     enabled: Boolean(coin),
     queryFn: () => candles(NET, coin!, interval, ms),
     staleTime: 30_000,
@@ -138,6 +150,53 @@ export function useSpotUsdc(address: string | undefined) {
   });
 }
 
+/** Where a bridge deposit lands, before anything sweeps it. */
+function useParkedUsdc(address: string | undefined) {
+  return useQuery<number>({
+    queryKey: ["hl", "outcomes", "parked-usdc", NET, address ?? ""],
+    enabled: Boolean(address),
+    queryFn: async () => {
+      const st = await perpState(NET, address!);
+      return Number(st.marginSummary?.accountValue ?? 0);
+    },
+    refetchInterval: 15_000,
+  });
+}
+
+export interface MarketsCash {
+  /** Everything the person has as cash here. The ONLY number a screen shows. */
+  cash: number;
+  /** Already on the side a buy spends from. */
+  ready: number;
+  /** Landed, on the other side, swept by whatever action needs it. */
+  parked: number;
+}
+
+/**
+ * One cash balance.
+ *
+ * The screens used to show "Cash" and "Arriving" with a button between
+ * them, because that is how the venue holds it. Nobody has an opinion
+ * about which of a venue's two wallets their money sits in, and offering
+ * them a button to move it between them invites them to form one. Both
+ * are added up here and swept on demand, which is what Robinhood does
+ * with its own second balance and what the savings products in this
+ * market do with theirs.
+ */
+export function useMarketsCash(address: string | undefined) {
+  const ready = useSpotUsdc(address);
+  const parked = useParkedUsdc(address);
+  const r = ready.data ?? 0;
+  const p = parked.data ?? 0;
+  return {
+    data:
+      ready.data === undefined && parked.data === undefined
+        ? undefined
+        : ({ cash: r + p, ready: r, parked: p } satisfies MarketsCash),
+    isLoading: ready.isLoading || parked.isLoading,
+  };
+}
+
 /* ── positions ────────────────────────────────────────────────────── */
 
 export interface Position extends Holding {
@@ -145,9 +204,14 @@ export interface Position extends Holding {
   /** The side held, so the screen can name it without re-deriving. */
   sideInfo?: Side;
   choiceLabel: string;
+  /** What this position is called on screen, in one phrase. */
+  label: string;
   /** Live mark, 0..1. Undefined when the venue quotes nothing. */
   mark?: number;
-  /** size x mark, in USDC. */
+  /**
+   * size x mark, in USDC. "About": the mark is the middle of the book and
+   * a sale pays the near side of it, so every screen says "worth about".
+   */
   value?: number;
   /** value - cost. Undefined when unmarked, NOT zero. */
   pnl?: number;
@@ -185,6 +249,7 @@ export function usePositions(address: string | undefined) {
         market,
         sideInfo,
         choiceLabel,
+        label: sideInfo?.label || choiceLabel || "this market",
         mark,
         value,
         pnl: value === undefined ? undefined : value - h.cost,
@@ -201,7 +266,7 @@ export function usePositions(address: string | undefined) {
       value += p.value ?? 0;
       cost += p.cost;
     }
-    return { value, cost, pnl: value - cost, marked };
+    return { value, cost, pnl: marked ? value - cost : undefined, marked };
   }, [positions]);
 
   return {
@@ -218,7 +283,21 @@ export function sharesHeld(positions: Position[], outcome: number, side: number)
   return positions.find((p) => p.outcome === outcome && p.side === side)?.size ?? 0;
 }
 
-/* ── pricing a trade ──────────────────────────────────────────────── */
+/** The position in one market, if any, summed over its answers. */
+export function positionsIn(positions: Position[], market: Market | undefined) {
+  const mine = market
+    ? positions.filter((p) => market.choices.some((c) => c.outcome === p.outcome))
+    : [];
+  let value = 0;
+  let cost = 0;
+  let marked = true;
+  for (const p of mine) {
+    if (p.value === undefined) marked = false;
+    value += p.value ?? 0;
+    cost += p.cost;
+  }
+  return { mine, value, cost, pnl: marked ? value - cost : undefined, marked };
+}
 
 /* ── writes ───────────────────────────────────────────────────────── */
 
@@ -230,6 +309,11 @@ export interface TradeArgs {
   sz: number;
   /** Limit price. For a buy this is the ceiling, for a sell the floor. */
   px: number;
+  /**
+   * Cash the buy needs. When the spendable side is short of it and the
+   * other side has it, it is swept first, inside this same unlock.
+   */
+  needs?: number;
 }
 
 /**
@@ -238,17 +322,38 @@ export interface TradeArgs {
  * Immediate-or-cancel, always: a resting order the user cannot see or
  * cancel from this screen would be a trap, and an unfilled IOC is a
  * clear "nothing happened" rather than a surprise fill tomorrow.
+ *
+ * A buy may sweep first. `withTradingKey` reuses the unlocked session, so
+ * the sweep and the order together still cost exactly one passkey prompt
+ * -- which is the whole reason the user never has to know the sweep
+ * happened.
  */
 export function useTrade(owner: string) {
   const qc = useQueryClient();
+  const ready = useSpotUsdc(owner);
+  const parked = useParkedUsdc(owner);
   const invalidate = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["hl"] });
   }, [qc]);
 
+  const spendable = ready.data ?? 0;
+  const held = parked.data ?? 0;
+
   return useMutation({
-    mutationFn: (args: TradeArgs) =>
-      withTradingKey({ owner, rpId: rpId() }, (wallet) =>
-        placeOrder({
+    mutationFn: async (args: TradeArgs) => {
+      const short = (args.needs ?? 0) - spendable;
+      const sweep = args.isBuy && short > 0.004 ? Math.min(held, Math.ceil(short * 100) / 100) : 0;
+      return withTradingKey({ owner, rpId: rpId() }, async (wallet) => {
+        if (sweep > 0) {
+          const signed = await signUserAction({
+            wallet,
+            net: NET,
+            nonce: nonceNow(),
+            ...usdClassTransfer(sweep.toFixed(2), false),
+          });
+          await exchange(NET, signed);
+        }
+        return placeOrder({
           wallet,
           net: NET,
           outcome: args.outcome,
@@ -257,8 +362,169 @@ export function useTrade(owner: string) {
           px: roundPx(args.px),
           sz: roundSz(args.sz),
           tif: "Ioc",
-        }),
-      ),
+        });
+      });
+    },
     onSuccess: invalidate,
+  });
+}
+
+/**
+ * Sell one position back, whole.
+ *
+ * No size field. Someone who wants out wants out, and a quantity box is
+ * the thing that makes getting out feel like an advanced action. The
+ * price floor is a little under what the book walk already showed them,
+ * so a book that moves between tap and fill cannot surprise them.
+ */
+export function useCashOut(owner: string) {
+  const trade = useTrade(owner);
+  return {
+    ...trade,
+    cashOut: (p: { outcome: number; side: number; size: number; floor: number }) =>
+      trade.mutateAsync({
+        outcome: p.outcome,
+        side: p.side,
+        isBuy: false,
+        sz: Math.floor(p.size),
+        px: p.floor * 0.98,
+      }),
+  };
+}
+
+/**
+ * Take money back to the Rift wallet.
+ *
+ * The venue only pays out from one of its two wallets, so cash has to go
+ * back there first. Done for them, in one action, inside one unlock,
+ * rather than explained as two steps.
+ */
+export function useTakeOut(owner: string) {
+  const qc = useQueryClient();
+  const parked = useParkedUsdc(owner);
+  const held = parked.data ?? 0;
+
+  return useMutation({
+    mutationFn: async (amount: string) => {
+      const n = Number(amount);
+      const need = Math.max(0, n - held);
+      return withTradingKey({ owner, rpId: rpId() }, async (wallet) => {
+        if (need > 0.004) {
+          const moved = await signUserAction({
+            wallet,
+            net: NET,
+            nonce: nonceNow(),
+            ...usdClassTransfer(need.toFixed(2), true),
+          });
+          await exchange(NET, moved);
+        }
+        const out = await signUserAction({
+          wallet,
+          net: NET,
+          nonce: nonceNow(),
+          ...withdraw3(owner, amount),
+        });
+        await exchange(NET, out);
+        return out;
+      });
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["hl"] }),
+  });
+}
+
+export interface ExitAllResult {
+  /** Positions sold. */
+  sold: number;
+  /** Positions nobody would buy, which are still held. */
+  stuck: number;
+  /** Dollars sent back to the wallet, or 0 when there was nothing to send. */
+  sent: number;
+}
+
+/**
+ * Sell everything and send it all back.
+ *
+ * The single most important action on these screens, because a product
+ * that is easy to get into and fiddly to get out of is a trap. One tap,
+ * one passkey prompt, and it reports what it could not do rather than
+ * claiming a clean exit: a position with no bid cannot be sold at any
+ * price, and saying otherwise would leave someone looking for money that
+ * is still in a market.
+ */
+export function useExitAll(owner: string) {
+  const qc = useQueryClient();
+  const { positions } = usePositions(owner);
+
+  return useMutation<ExitAllResult>({
+    mutationFn: async () => {
+      let sold = 0;
+      let stuck = 0;
+      await withTradingKey({ owner, rpId: rpId() }, async (wallet) => {
+        for (const p of positions) {
+          const size = Math.floor(p.size);
+          if (size < 1) continue;
+          let depth: { bids: BookLevel[]; asks: BookLevel[] } | null = null;
+          try {
+            depth = await book(NET, p.sideInfo?.coin ?? "");
+          } catch {
+            depth = null;
+          }
+          const q = depth ? quoteSell(depth.bids, size) : null;
+          if (!q) {
+            stuck += 1;
+            continue;
+          }
+          try {
+            await placeOrder({
+              wallet,
+              net: NET,
+              outcome: p.outcome,
+              side: p.side,
+              isBuy: false,
+              px: roundPx(q.worst * 0.98),
+              sz: roundSz(size),
+              tif: "Ioc",
+            });
+            sold += 1;
+          } catch {
+            stuck += 1;
+          }
+        }
+      });
+
+      // Re-read rather than trusting the sum: a partial fill is normal,
+      // and withdrawing a number we computed instead of one the venue
+      // confirms is how a withdrawal fails for the whole amount.
+      await qc.invalidateQueries({ queryKey: ["hl"] });
+      const [spot, perp] = await Promise.all([spotState(NET, owner), perpState(NET, owner)]);
+      const spendable = Number(
+        (spot.balances ?? []).find((b) => b.coin === "USDC")?.total ?? 0,
+      );
+      const parked = Number(perp.marginSummary?.accountValue ?? 0);
+      const all = spendable + parked;
+      if (all <= TAKE_OUT_COST) return { sold, stuck, sent: 0 };
+
+      const amount = all.toFixed(2);
+      await withTradingKey({ owner, rpId: rpId() }, async (wallet) => {
+        if (spendable > 0.004) {
+          const moved = await signUserAction({
+            wallet,
+            net: NET,
+            nonce: nonceNow(),
+            ...usdClassTransfer(spendable.toFixed(2), true),
+          });
+          await exchange(NET, moved);
+        }
+        const out = await signUserAction({
+          wallet,
+          net: NET,
+          nonce: nonceNow(),
+          ...withdraw3(owner, amount),
+        });
+        await exchange(NET, out);
+      });
+      return { sold, stuck, sent: Number(amount) };
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["hl"] }),
   });
 }

@@ -1,14 +1,21 @@
 /**
- * Price history for one outcome side, as a chance.
+ * How the chance has moved.
  *
  * The series is a probability, so the axis is a percentage and the scale
- * is pinned to the slice of 0–100% the data actually visits. Letting
- * lightweight-charts autoscale a 2–4% market filled the card with noise;
- * forcing the full 0–100% flattened every market into a straight line.
+ * is pinned to the slice of 0 to 100% the data actually visits. Letting
+ * lightweight-charts autoscale a 2 to 4% market filled the card with
+ * noise; forcing the full range flattened every market into a straight
+ * line.
  *
- * Line by default, candles on request. A prediction market's intraday
- * high and low are real, so the candles are not decoration -- but most
- * people reading "will this happen" want the shape, not the wicks.
+ * ONE LINE, NO CONTROLS. There used to be a line/candles switch and five
+ * range buttons above this. Six controls, for an audience whose first
+ * investment this is, existed because the venue publishes intervals. A
+ * prediction market's intraday high and low are real, but nobody asking
+ * "will this happen" wants wicks, and nobody picks a candle interval to
+ * find out. The window is chosen from how long the market has left (see
+ * windowFor in use-markets.ts) and the caption says which window it is,
+ * because the single documented failure of this product's charts is
+ * people not knowing what the number on screen is.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -16,15 +23,14 @@ import {
   CrosshairMode,
   LineStyle,
   LineType,
+  TickMarkType,
   createChart,
   type IChartApi,
   type ISeriesApi,
   type Time,
 } from "lightweight-charts";
 import { cn } from "@/lib/utils";
-import type { BookLevel, Candle } from "@/v2/lib/hyperliquid/outcomes";
-import type { ChartRange } from "@/v2/lib/hyperliquid/use-markets";
-import { cents, usd } from "./format";
+import type { Candle } from "@/v2/lib/hyperliquid/outcomes";
 
 const SERIES = { light: "#2a78d6", dark: "#3987e5" };
 
@@ -35,10 +41,6 @@ function palette() {
   return {
     text: v("--color-ink-3", dark ? "#93a1a4" : "#566265"),
     grid: v("--color-hairline", dark ? "#263133" : "#e3e7e8"),
-    // Polarity, not identity: up/down is the one place a status colour is
-    // the right answer, because every trading chart already uses it.
-    up: v("--color-success", dark ? "#4cc38a" : "#1d7a4c"),
-    down: v("--color-danger", dark ? "#f07a6e" : "#b42318"),
     line: dark ? SERIES.dark : SERIES.light,
   };
 }
@@ -59,17 +61,16 @@ function useDark() {
 /** Chances read as whole percents; a third decimal is book noise. */
 const pct = (v: number) => (v * 100).toFixed(v < 0.1 || v > 0.9 ? 1 : 0) + "%";
 
-
-
-function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; range: ChartRange }) {
+/** True when the window is short enough that the axis wants clocks. */
+function Plot({ rows, intraday }: { rows: Candle[]; intraday: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
-  const series = useRef<ISeriesApi<"Line" | "Candlestick"> | null>(null);
+  const series = useRef<ISeriesApi<"Line"> | null>(null);
   const dark = useDark();
   // The chart is built once; the tick formatter closes over this rather
-  // than over `range`, so switching range does not need a rebuild.
-  const rangeRef = useRef(range);
-  rangeRef.current = range;
+  // than over the prop, so a new window does not need a rebuild.
+  const intradayRef = useRef(intraday);
+  intradayRef.current = intraday;
 
   useEffect(() => {
     const el = host.current;
@@ -85,7 +86,11 @@ function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; rang
         attributionLogo: false,
       },
       grid: { vertLines: { visible: false }, horzLines: { color: p.grid, style: LineStyle.Solid } },
-      rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.14, bottom: 0.12 } },
+      rightPriceScale: {
+        borderVisible: false,
+        entireTextOnly: true,
+        scaleMargins: { top: 0.14, bottom: 0.12 },
+      },
       leftPriceScale: { visible: false },
       timeScale: {
         borderVisible: false,
@@ -95,21 +100,31 @@ function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; rang
         timeVisible: true,
         secondsVisible: false,
         /**
-         * One format per axis. Left to itself the library mixes them and
-         * prints "2 · 4 · 6 · 18:44" -- three bare day numbers and a
-         * clock, which nobody can read as a timeline. Intraday gets
-         * clocks, everything longer gets dates, and never both.
+         * A tick says either which day or which hour, never a bare number.
+         *
+         * Left to itself the library prints "2 · 4 · 6 · 18:44": three
+         * bare day numbers and a clock, which nobody reads as a timeline.
+         * Forcing one format instead printed "Dec 5 · Dec 6 · Dec 6 ·
+         * Dec 7 · Dec 7 · Dec 7" on a two day window, which is worse,
+         * because a repeated label looks like a broken chart. The library
+         * already knows which ticks open a new day (tickMarkType 0 to 2)
+         * and which sit inside one (3 and up), so each kind gets the
+         * thing it is actually marking.
          */
-        tickMarkFormatter: (time: number) => {
+        tickMarkFormatter: (time: number, tickMarkType: TickMarkType) => {
           const d = new Date(time * 1000);
-          return rangeRef.current === "1H" || rangeRef.current === "6H" || rangeRef.current === "1D"
-            ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-            : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+          if (tickMarkType <= TickMarkType.DayOfMonth) {
+            return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+          }
+          return d.toLocaleTimeString(
+            undefined,
+            intradayRef.current ? { hour: "numeric", minute: "2-digit" } : { hour: "numeric" },
+          );
         },
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
-        vertLine: { color: p.text, width: 1, style: LineStyle.Dotted, labelVisible: true },
+        vertLine: { color: p.text, width: 1, style: LineStyle.Dotted, labelVisible: false },
         horzLine: { color: p.text, width: 1, style: LineStyle.Dotted, labelVisible: true },
       },
       localization: { priceFormatter: pct },
@@ -140,40 +155,20 @@ function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; rang
     const vals = bars.flatMap((b) => [b.h, b.l]);
     const lo = Math.max(0, Math.min(...vals) - 0.02);
     const hi = Math.min(1, Math.max(...vals) + 0.02);
-    const autoscale = () => ({ priceRange: { minValue: lo, maxValue: hi } });
-    const fmt = { priceFormat: { type: "custom" as const, formatter: pct, minMove: 0.001 } };
-
-    if (candles) {
-      const s = c.addCandlestickSeries({
-        upColor: p.up,
-        downColor: p.down,
-        borderUpColor: p.up,
-        borderDownColor: p.down,
-        wickUpColor: p.up,
-        wickDownColor: p.down,
-        autoscaleInfoProvider: autoscale,
-        ...fmt,
-      });
-      s.setData(
-        bars.map((b) => ({ time: (b.t / 1000) as Time, open: b.o, high: b.h, low: b.l, close: b.c })),
-      );
-      series.current = s;
-    } else {
-      const s = c.addLineSeries({
-        color: p.line,
-        lineWidth: 2,
-        lineType: LineType.Curved,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerRadius: 3,
-        autoscaleInfoProvider: autoscale,
-        ...fmt,
-      });
-      s.setData(bars.map((b) => ({ time: (b.t / 1000) as Time, value: b.c })));
-      series.current = s;
-    }
+    const s = c.addLineSeries({
+      color: p.line,
+      lineWidth: 2,
+      lineType: LineType.Curved,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerRadius: 3,
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: lo, maxValue: hi } }),
+      priceFormat: { type: "custom", formatter: pct, minMove: 0.001 },
+    });
+    s.setData(bars.map((b) => ({ time: (b.t / 1000) as Time, value: b.c })));
+    series.current = s;
     c.timeScale().fitContent();
-  }, [rows, candles, dark]);
+  }, [rows, dark]);
 
   useEffect(() => {
     const c = chart.current;
@@ -189,122 +184,80 @@ function Plot({ rows, candles, range }: { rows: Candle[]; candles: boolean; rang
 }
 
 /**
- * What the chart shows when there is nothing to chart.
+ * How far back the line actually goes.
  *
- * A third of priced markets on the venue have a live book and no trades
- * at all, so "no price history yet" is the most common thing this card
- * would ever say -- a shrug, in the largest element on the screen, about
- * a market someone can buy right now.
- *
- * The book is the answer. It always exists for a priced market, it is
- * what the person is about to transact against, and two prices with the
- * money behind them beat an empty rectangle.
+ * Described from the data rather than from the window that was asked
+ * for. A market minted this morning answers a request for a month with
+ * four hours of bars, and a caption reading "over the last month" under
+ * four hours of line is a small lie in the one place this product cannot
+ * afford one.
  */
-function LiveBook({ book }: { book?: { bids: BookLevel[]; asks: BookLevel[] } }) {
-  const ask = book?.asks[0];
-  const bid = book?.bids[0];
-  const depth = (ls?: BookLevel[]) => (ls ?? []).reduce((n, l) => n + l.px * l.sz, 0);
-  if (!ask && !bid) {
-    return (
-      <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-[13px] text-ink-3">
-        No trades yet, and nothing on offer right now.
-      </p>
-    );
-  }
-  return (
-    <div className="absolute inset-0 flex flex-col justify-center px-5" data-testid="event-book">
-      <p className="text-[12.5px] text-ink-3">Not traded yet. This is the market right now.</p>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <div className="rounded-lg bg-tint-success px-4 py-3">
-          <p className="text-[12px] font-medium text-success/80">Buy at</p>
-          <p className="mt-0.5 text-[22px] font-semibold leading-none text-success tabular-numeric">
-            {cents(ask?.px)}
-          </p>
-          <p className="mt-1.5 text-[11.5px] text-success/80">{usd(depth(book?.asks), 0)} on offer</p>
-        </div>
-        <div className="rounded-lg bg-tint-danger px-4 py-3">
-          <p className="text-[12px] font-medium text-danger/80">Sell at</p>
-          <p className="mt-0.5 text-[22px] font-semibold leading-none text-danger tabular-numeric">
-            {cents(bid?.px)}
-          </p>
-          <p className="mt-1.5 text-[11.5px] text-danger/80">{usd(depth(book?.bids), 0)} wanted</p>
-        </div>
-      </div>
-    </div>
-  );
+function spanOf(rows: Candle[]): string {
+  if (rows.length < 2) return "";
+  const ms = rows[rows.length - 1].t - rows[0].t;
+  const hours = Math.round(ms / 3_600_000);
+  if (hours < 2) return "over the last hour";
+  if (hours < 36) return `over the last ${hours} hours`;
+  const days = Math.round(hours / 24);
+  if (days < 14) return `over the last ${days} days`;
+  const weeks = Math.round(days / 7);
+  if (weeks < 6) return `over the last ${weeks} weeks`;
+  return `over the last ${Math.round(days / 30)} months`;
 }
 
 export function EventChart({
   rows,
   loading,
-  range,
-  ranges,
-  onRange,
-  book,
+  subject,
+  intraday,
   className,
 }: {
   rows: Candle[] | undefined;
   loading: boolean;
-  range: ChartRange;
-  ranges: ChartRange[];
-  onRange: (r: ChartRange) => void;
-  book?: { bids: BookLevel[]; asks: BookLevel[] };
+  /** Names what the line is. Never omitted: an unlabelled line is a riddle. */
+  subject: string;
+  intraday: boolean;
   className?: string;
 }) {
-  const [candles, setCandles] = useState(false);
   const data = useMemo(() => rows ?? [], [rows]);
   const empty = !loading && data.length < 2;
+  const caption = `${subject}, ${spanOf([...data].sort((a, z) => a.t - z.t))}.`;
+
+  // A third of priced markets have a live book and no trades at all, so
+  // "nothing to draw" is a normal state rather than an error. The reply
+  // is the one thing the person needs to know: the chances on screen are
+  // still real, they just have no history behind them. Phrased without
+  // "above", because on a named-answer market the chances sit below this
+  // card rather than over it.
+  if (empty) {
+    return (
+      <div
+        className={cn("rounded-xl border border-hairline bg-card px-5 py-6", className)}
+        data-testid="event-chart-empty"
+      >
+        <p className="text-[13px] leading-relaxed text-ink-2">
+          Nobody has traded this yet, so there is nothing to show over time. The chances you see
+          are what the market thinks right now.
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div className={cn("rounded-xl border border-hairline bg-card", className)} data-testid="event-chart">
-      {/* Range and style pick how to draw a line. With no line to draw
-          they are four dead controls above an explanation, so they go. */}
-      <div className={cn("items-center justify-between gap-2 px-3 pt-3", empty ? "hidden" : "flex")}>
-        <div className="inline-flex rounded-lg p-0.5 ring-1 ring-hairline" role="group" aria-label="Range">
-          {ranges.map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => onRange(r)}
-              aria-pressed={range === r}
-              data-testid={`event-range-${r}`}
-              className={cn(
-                "cursor-pointer rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors duration-150",
-                range === r ? "bg-surface-subtle text-ink" : "text-ink-3 hover:text-ink",
-              )}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-        <div className="inline-flex rounded-lg p-0.5 ring-1 ring-hairline" role="group" aria-label="Chart style">
-          {([["line", false], ["candles", true]] as const).map(([k, on]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setCandles(on)}
-              aria-pressed={candles === on}
-              aria-label={on ? "Candles" : "Line"}
-              data-testid={`event-style-${k}`}
-              className={cn(
-                "cursor-pointer rounded-md px-2.5 py-1 text-[12px] font-medium capitalize transition-colors duration-150",
-                candles === on ? "bg-surface-subtle text-ink" : "text-ink-3 hover:text-ink",
-              )}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className={cn("relative w-full", empty ? "h-[170px]" : "mt-1 h-[220px] sm:h-[260px]")}>
-        {empty ? (
-          <LiveBook book={book} />
-        ) : loading && !data.length ? (
+    <div
+      className={cn("rounded-xl border border-hairline bg-card pt-3", className)}
+      data-testid="event-chart"
+    >
+      <div className="relative h-[200px] w-full sm:h-[240px]">
+        {loading && !data.length ? (
           <div className="absolute inset-3 animate-pulse rounded-lg bg-surface-subtle" />
         ) : (
-          <Plot rows={data} candles={candles} range={range} />
+          <Plot rows={data} intraday={intraday} />
         )}
       </div>
+      <p className="px-5 pb-3.5 pt-1 text-[12px] text-ink-3" data-testid="event-chart-caption">
+        {caption}
+      </p>
     </div>
   );
 }
