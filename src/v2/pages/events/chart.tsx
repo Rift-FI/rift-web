@@ -32,17 +32,36 @@ import {
 import { cn } from "@/lib/utils";
 import type { Candle } from "@/v2/lib/hyperliquid/outcomes";
 
+/** Used only if the hue variable is missing, which means the stylesheet
+    did not load -- at which point one readable blue beats an invisible
+    line. */
 const SERIES = { light: "#2a78d6", dark: "#3987e5" };
 
-function palette() {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string, fb: string) => css.getPropertyValue(name).trim() || fb;
-  const dark = document.documentElement.classList.contains("dark");
+/**
+ * `hueVar` names the answer's own colour token, so the line is the same
+ * colour as the dot on the row that was tapped to get here. It is read
+ * from CSS rather than passed as a hex because the token changes with
+ * the theme and the chart paints to a canvas, where a class is no use.
+ */
+function token(name: string, fallback: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+function isDark(): boolean {
+  return document.documentElement.classList.contains("dark");
+}
+
+/** Axis and gridline colours, which do not depend on the answer. */
+function chrome() {
+  const dark = isDark();
   return {
-    text: v("--color-ink-3", dark ? "#93a1a4" : "#566265"),
-    grid: v("--color-hairline", dark ? "#263133" : "#e3e7e8"),
-    line: dark ? SERIES.dark : SERIES.light,
+    text: token("--color-ink-3", dark ? "#93a1a4" : "#566265"),
+    grid: token("--color-hairline", dark ? "#263133" : "#e3e7e8"),
   };
+}
+
+function lineColor(hueVar: string): string {
+  return token(hueVar, isDark() ? SERIES.dark : SERIES.light);
 }
 
 function useDark() {
@@ -62,7 +81,7 @@ function useDark() {
 const pct = (v: number) => (v * 100).toFixed(v < 0.1 || v > 0.9 ? 1 : 0) + "%";
 
 /** True when the window is short enough that the axis wants clocks. */
-function Plot({ rows, intraday }: { rows: Candle[]; intraday: boolean }) {
+function Plot({ rows, intraday, hueVar }: { rows: Candle[]; intraday: boolean; hueVar: string }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Line"> | null>(null);
@@ -75,7 +94,7 @@ function Plot({ rows, intraday }: { rows: Candle[]; intraday: boolean }) {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const p = palette();
+    const p = chrome();
     const c = createChart(el, {
       autoSize: true,
       layout: {
@@ -142,7 +161,6 @@ function Plot({ rows, intraday }: { rows: Candle[]; intraday: boolean }) {
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
-    const p = palette();
     if (series.current) {
       c.removeSeries(series.current);
       series.current = null;
@@ -156,7 +174,7 @@ function Plot({ rows, intraday }: { rows: Candle[]; intraday: boolean }) {
     const lo = Math.max(0, Math.min(...vals) - 0.02);
     const hi = Math.min(1, Math.max(...vals) + 0.02);
     const s = c.addLineSeries({
-      color: p.line,
+      color: lineColor(hueVar),
       lineWidth: 2,
       lineType: LineType.Curved,
       priceLineVisible: false,
@@ -168,17 +186,17 @@ function Plot({ rows, intraday }: { rows: Candle[]; intraday: boolean }) {
     s.setData(bars.map((b) => ({ time: (b.t / 1000) as Time, value: b.c })));
     series.current = s;
     c.timeScale().fitContent();
-  }, [rows, dark]);
+  }, [rows, dark, hueVar]);
 
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
-    const p = palette();
+    const p = chrome();
     c.applyOptions({
       layout: { textColor: p.text },
       grid: { horzLines: { color: p.grid, style: LineStyle.Solid } },
     });
-  }, [dark]);
+  }, [dark, hueVar]);
 
   return <div ref={host} className="absolute inset-0" data-testid="event-chart-plot" />;
 }
@@ -210,6 +228,7 @@ export function EventChart({
   loading,
   subject,
   intraday,
+  hueVar,
   className,
 }: {
   rows: Candle[] | undefined;
@@ -217,6 +236,8 @@ export function EventChart({
   /** Names what the line is. Never omitted: an unlabelled line is a riddle. */
   subject: string;
   intraday: boolean;
+  /** The CSS variable naming the answer's hue, from `hueFor` in icons.ts. */
+  hueVar: string;
   className?: string;
 }) {
   const data = useMemo(() => rows ?? [], [rows]);
@@ -252,7 +273,7 @@ export function EventChart({
         {loading && !data.length ? (
           <div className="absolute inset-3 animate-pulse rounded-lg bg-surface-subtle" />
         ) : (
-          <Plot rows={data} intraday={intraday} />
+          <Plot rows={data} intraday={intraday} hueVar={hueVar} />
         )}
       </div>
       <p className="px-5 pb-3.5 pt-1 text-[12px] text-ink-3" data-testid="event-chart-caption">

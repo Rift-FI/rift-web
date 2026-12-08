@@ -162,8 +162,8 @@ export function RecoveryPhraseCard({
     return (
       <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="phrase-card">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-            <KeyRound className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-amber-tint">
+            <KeyRound className="h-[18px] w-[18px] text-hue-amber" strokeWidth={1.9} aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-ink">Recovery phrase</h2>
@@ -181,8 +181,8 @@ export function RecoveryPhraseCard({
   return (
     <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="phrase-card">
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <KeyRound className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-amber-tint">
+          <KeyRound className="h-[18px] w-[18px] text-hue-amber" strokeWidth={1.9} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-semibold text-ink">Recovery phrase</h2>

@@ -259,6 +259,34 @@ input[type="number"]::-webkit-inner-spin-button {
   /* solid fill behind white text (AA in both themes) */
   --color-accent-solid: #23757e;
   --color-accent-solid-hover: #1c6168;
+
+  /* Category and answer hues.
+
+     One teal accent is right for a product with one action per screen,
+     but a market list is a set of parallel things -- five categories,
+     and up to a dozen answers competing inside one question. Rendered in
+     a single colour, the eye has to read every label to tell them apart.
+     These six hues exist only to separate; none of them means "good" or
+     "up". The exceptions are green and rose on a Yes and a No, where the
+     colour already agrees with the word next to it.
+
+     Each hue carries a solid, for a dot or a bar, and a tint, for the
+     pale tile a glyph sits in. The solids clear 3:1 on card in both
+     themes, which is the floor for a graphic that carries meaning; no
+     hue is ever the only thing saying what a row is, so none of them is
+     load bearing for anyone who cannot see it. */
+  --color-hue-teal: #23757e;
+  --color-hue-amber: #a86a05;
+  --color-hue-blue: #1f62b8;
+  --color-hue-violet: #6d47c7;
+  --color-hue-rose: #b4295c;
+  --color-hue-green: #1d7a4c;
+  --color-hue-teal-tint: #e3f0f1;
+  --color-hue-amber-tint: #fbf0db;
+  --color-hue-blue-tint: #e5ecf9;
+  --color-hue-violet-tint: #ece7fa;
+  --color-hue-rose-tint: #fae4ec;
+  --color-hue-green-tint: #dcefe4;
 }
 
 html.dark {
@@ -277,6 +305,20 @@ html.dark {
   --color-tint-neutral: #1d2628;
   --color-accent-solid: #23757e;
   --color-accent-solid-hover: #2a8a94;
+
+  /* Lifted hues: the light set goes muddy on a near-black card. */
+  --color-hue-teal: #3fa7b2;
+  --color-hue-amber: #e0a33c;
+  --color-hue-blue: #6fa8f5;
+  --color-hue-violet: #ab8df2;
+  --color-hue-rose: #f07da4;
+  --color-hue-green: #4cc38a;
+  --color-hue-teal-tint: #12292c;
+  --color-hue-amber-tint: #2c2310;
+  --color-hue-blue-tint: #111d2f;
+  --color-hue-violet-tint: #1d1830;
+  --color-hue-rose-tint: #2f131e;
+  --color-hue-green-tint: #12301f;
 
   /* legacy token names used by the flow screens */
   --color-app-background: #0d1214;

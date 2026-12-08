@@ -16,7 +16,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { ChevronRight, Search, Wallet, X } from "lucide-react";
+import { ChevronRight, Clock, Search, Wallet, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
@@ -25,7 +25,7 @@ import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliq
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
 import { MoneyNote } from "./money";
-import { CATEGORY_ICON } from "./icons";
+import { CATEGORY_LOOK, hueFor, type Hue } from "./icons";
 
 /* ── categories ───────────────────────────────────────────────────── */
 
@@ -59,15 +59,60 @@ function isYesNo(m: Market): boolean {
   return m.answers.length === 2 && m.answers.every((a) => /^(yes|no)$/i.test(a.label.trim()));
 }
 
-/** A chance bar. Width is the chance, so the row reads before the number. */
-function Bar({ value }: { value: number | undefined }) {
+/**
+ * A chance bar. Width is the chance, so the row reads before the number.
+ *
+ * The hue is the answer's own, which is what makes a three-answer card
+ * readable at a glance: the bar, the dot and the label are one colour,
+ * so the eye pairs them without reading either.
+ */
+function Bar({ value, hue }: { value: number | undefined; hue: Hue }) {
   const w = Math.min(100, Math.max(0, (value ?? 0) * 100));
   return (
     <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded-full bg-surface-subtle">
       <span
-        className="block h-full rounded-full bg-accent-solid transition-[width] duration-300"
+        className={cn("block h-full rounded-full transition-[width] duration-300", hue.bar)}
         style={{ width: w + "%" }}
       />
+    </span>
+  );
+}
+
+/**
+ * How long is left.
+ *
+ * The one place on a card where a colour is information rather than
+ * separation: inside two hours the clock turns amber, because "42m" and
+ * "42d" are the same shape on the page and the letter is the only thing
+ * telling them apart. The word "Closes" stays, so the colour is never
+ * carrying the meaning on its own.
+ */
+function Closes({ market }: { market: Market }) {
+  const at = deadline(market);
+  const text = until(at);
+  if (!text) return null;
+  const soon = at !== undefined && at > Date.now() && at - Date.now() < 2 * 60 * 60 * 1000;
+  return (
+    <span
+      className={cn(
+        "mt-1 flex items-center gap-1 text-[12.5px]",
+        soon ? "font-medium text-hue-amber" : "text-ink-3",
+      )}
+    >
+      <Clock className="h-3 w-3 flex-shrink-0" strokeWidth={2} aria-hidden="true" />
+      {text === "closed" ? "Closed" : `Closes in ${text}`}
+    </span>
+  );
+}
+
+/** The tile a category's glyph sits in, tinted to its hue. */
+function CategoryTile({ category }: { category: Category }) {
+  const { Icon, fg, bg } = CATEGORY_LOOK[category];
+  return (
+    <span
+      className={cn("flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg", bg)}
+    >
+      <Icon className={cn("h-[18px] w-[18px]", fg)} strokeWidth={1.9} aria-hidden="true" />
     </span>
   );
 }
@@ -108,22 +153,16 @@ function Title({ market }: { market: Market }) {
  */
 function YesNoCard({ market }: { market: Market }) {
   const lead = market.answers[0];
-  const closes = until(deadline(market));
-  const Icon = CATEGORY_ICON[market.category];
   return (
     <Link
       to={`/app/events/${market.key}`}
       data-testid={`market-${market.key}`}
       className="group flex items-center gap-3 rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong sm:gap-4"
     >
-      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-        <Icon className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-      </span>
+      <CategoryTile category={market.category} />
       <span className="min-w-0 flex-1">
         <Title market={market} />
-        {closes && (
-          <span className="mt-1 block text-[12.5px] text-ink-3">Closes in {closes}</span>
-        )}
+        <Closes market={market} />
       </span>
       <span className="flex flex-shrink-0 items-center gap-3">
         <span className="w-[56px] text-right">
@@ -143,8 +182,6 @@ function YesNoCard({ market }: { market: Market }) {
 
 /** Every answer the card has room for, each one next to its own number. */
 function NamedCard({ market }: { market: Market }) {
-  const closes = until(deadline(market));
-  const Icon = CATEGORY_ICON[market.category];
   // Ranked by chance for a field of contenders, so the favourite is one
   // of the three the card has room for. A ladder keeps its own order:
   // there the sequence of levels IS the question.
@@ -164,17 +201,13 @@ function NamedCard({ market }: { market: Market }) {
       className="group block rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong"
     >
       <span className="flex items-center gap-3 sm:gap-4">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <Icon className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-        </span>
+        <CategoryTile category={market.category} />
         <span className="min-w-0 flex-1">
           <Title market={market} />
           {/* No "3 answers" count: all three are printed directly below,
               and anything past three already says "and N more". A bare
               "5mo" was the only unlabelled number left on the screen. */}
-          {closes && (
-            <span className="mt-1 block text-[12.5px] text-ink-3">Closes in {closes}</span>
-          )}
+          <Closes market={market} />
         </span>
         <ChevronRight
           className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5"
@@ -182,19 +215,28 @@ function NamedCard({ market }: { market: Market }) {
         />
       </span>
       <span className="mt-3 block space-y-2 pl-0 sm:pl-[52px]">
-        {top.map((a) => (
-          <span key={`${a.outcome}-${a.side.side}`} className="block">
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="truncate text-[13px] text-ink-2">{a.label}</span>
-              <span className="flex-shrink-0 text-[13px] font-semibold text-ink tabular-numeric">
-                {chanceShort(a.chance)}
+        {top.map((a, i) => {
+          const hue = hueFor(top, i);
+          return (
+            <span key={`${a.outcome}-${a.side.side}`} className="block">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={cn("h-2 w-2 flex-shrink-0 rounded-full", hue.dot)}
+                  />
+                  <span className="truncate text-[13px] text-ink-2">{a.label}</span>
+                </span>
+                <span className="flex-shrink-0 text-[13px] font-semibold text-ink tabular-numeric">
+                  {chanceShort(a.chance)}
+                </span>
+              </span>
+              <span className="mt-1 block">
+                <Bar value={a.chance} hue={hue} />
               </span>
             </span>
-            <span className="mt-1 block">
-              <Bar value={a.chance} />
-            </span>
-          </span>
-        ))}
+          );
+        })}
         {rest > 0 && <span className="block pt-0.5 text-[12px] text-ink-3">and {rest} more</span>}
       </span>
     </Link>
@@ -232,8 +274,8 @@ function MoneyStrip({ owner }: { owner: string }) {
       className="group mb-5 block rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong"
     >
       <span className="flex items-center gap-4">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <Wallet className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-teal-tint">
+          <Wallet className="h-[18px] w-[18px] text-hue-teal" strokeWidth={1.9} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] font-medium text-ink-3">Your money here</span>
@@ -355,7 +397,7 @@ function EventsScreen() {
         aria-label="Category"
       >
         {tabs.map((t) => {
-          const Icon = t === "All" ? null : CATEGORY_ICON[t];
+          const look = t === "All" ? null : CATEGORY_LOOK[t];
           const on = cat === t;
           return (
             <button
@@ -372,7 +414,17 @@ function EventsScreen() {
                   : "border border-hairline bg-card text-ink-2 hover:text-ink",
               )}
             >
-              {Icon && <Icon className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />}
+              {/* The glyph keeps its category's hue when the pill is off,
+                  which is what makes the row scannable; on the selected
+                  pill it goes white, because there the fill is the
+                  signal and a second colour would compete with it. */}
+              {look && (
+                <look.Icon
+                  className={cn("h-[15px] w-[15px]", on ? "text-white" : look.fg)}
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+              )}
               {t}
             </button>
           );

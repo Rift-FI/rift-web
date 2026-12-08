@@ -17,7 +17,8 @@
  */
 import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Clock } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import type { Answer } from "@/v2/lib/hyperliquid/outcomes";
 import {
@@ -32,7 +33,7 @@ import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliq
 import { needsBackup } from "@/v2/lib/hyperliquid/trading-key";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { EventChart } from "./chart";
-import { CATEGORY_ICON } from "./icons";
+import { CATEGORY_LOOK, hueFor, hueForLabel, type Hue } from "./icons";
 import { CashOutSheet, PositionRow } from "./money";
 import { BuySheet } from "./ticket";
 import {
@@ -59,10 +60,12 @@ import {
 function AnswerRow({
   answer,
   held,
+  hue,
   onPick,
 }: {
   answer: Answer;
   held: number;
+  hue: Hue;
   onPick: () => void;
 }) {
   const pct = Math.min(100, Math.max(0, (answer.chance ?? 0) * 100));
@@ -74,10 +77,16 @@ function AnswerRow({
       className="group block w-full cursor-pointer rounded-xl border border-hairline bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:border-hairline-strong"
     >
       <span className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={cn("h-2.5 w-2.5 flex-shrink-0 rounded-full", hue.dot)}
+        />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14.5px] font-medium text-ink">{answer.label}</span>
           {held >= 1 && (
-            <span className="mt-0.5 block text-[12px] text-ink-3">you have money on this</span>
+            <span className={cn("mt-0.5 block text-[12px] font-medium", hue.text)}>
+              you have money on this
+            </span>
           )}
         </span>
         <span className="flex-shrink-0 text-right">
@@ -98,7 +107,7 @@ function AnswerRow({
         className="mt-2.5 block h-1 w-full overflow-hidden rounded-full bg-surface-subtle"
       >
         <span
-          className="block h-full rounded-full bg-accent-solid transition-[width] duration-300"
+          className={cn("block h-full rounded-full transition-[width] duration-300", hue.bar)}
           style={{ width: pct + "%" }}
         />
       </span>
@@ -132,6 +141,14 @@ function MarketScreen() {
   const shownLabel = mine.mine[0]?.label ?? lead?.label ?? "";
   const win = windowFor(when);
   const { data: bars, isLoading: barsLoading } = useCandles(shownSide?.coin, when);
+  // The line takes the colour of the answer it is the chance of, so the
+  // chart and the row below it are visibly about the same thing.
+  const shownIndex =
+    market?.answers.findIndex(
+      (a) => a.outcome === shownSide?.outcome && a.side.side === shownSide?.side,
+    ) ?? -1;
+  const shownHue =
+    market && shownIndex >= 0 ? hueFor(market.answers, shownIndex) : hueForLabel(shownLabel);
 
   if (isLoading && !market) {
     return (
@@ -157,10 +174,13 @@ function MarketScreen() {
     );
   }
 
-  const Icon = CATEGORY_ICON[market.category];
+  const look = CATEGORY_LOOK[market.category];
   const { eyebrow, headline } = splitTitle(market.title);
   const closes = until(deadline(market));
   const closed = isClosed(market);
+  const closesAt = deadline(market);
+  const soon =
+    closesAt !== undefined && closesAt > Date.now() && closesAt - Date.now() < 2 * 60 * 60 * 1000;
   const headline2Way =
     market.answers.length === 2 && market.answers.every((a) => /^(yes|no)$/i.test(a.label.trim()));
   const shownChance =
@@ -192,15 +212,31 @@ function MarketScreen() {
       <PageHeader title={headline} back="/app/events" />
 
       <div className="mb-4 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-card px-2.5 py-1 font-medium text-ink-2">
-          <Icon className="h-[13px] w-[13px]" strokeWidth={1.9} aria-hidden="true" />
+        {/* The category chip carries its hue so the detail screen is
+            recognisably the same thing as the card that got here. */}
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium",
+            look.bg,
+            look.fg,
+          )}
+        >
+          <look.Icon className="h-[13px] w-[13px]" strokeWidth={2} aria-hidden="true" />
           {market.category}
         </span>
         {eyebrow && (
           <span className="rounded-full border border-hairline bg-card px-2.5 py-1">{eyebrow}</span>
         )}
         {closes && (
-          <span className="rounded-full border border-hairline bg-card px-2.5 py-1">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1",
+              soon
+                ? "bg-hue-amber-tint font-medium text-hue-amber"
+                : "border border-hairline bg-card",
+            )}
+          >
+            <Clock className="h-[13px] w-[13px]" strokeWidth={2} aria-hidden="true" />
             {closed ? "Closed" : `Closes in ${closes}`}
           </span>
         )}
@@ -242,6 +278,7 @@ function MarketScreen() {
             loading={barsLoading}
             intraday={win.interval === "1m" || win.interval === "15m"}
             subject={`The chance of ${shownLabel}`}
+            hueVar={shownHue.cssVar}
           />
         </>
       )}
@@ -256,10 +293,11 @@ function MarketScreen() {
             {market.answers.length > 2 ? "Put your money on one" : "What do you think?"}
           </h2>
           <div className="space-y-2.5">
-            {market.answers.map((a) => (
+            {market.answers.map((a, i) => (
               <AnswerRow
                 key={`${a.outcome}-${a.side.side}`}
                 answer={a}
+                hue={hueFor(market.answers, i)}
                 held={positions.find((p) => p.outcome === a.outcome && p.side === a.side.side)?.size ?? 0}
                 onPick={() => pick(a)}
               />

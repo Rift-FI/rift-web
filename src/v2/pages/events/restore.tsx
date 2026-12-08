@@ -81,8 +81,8 @@ export function RestoreCard({
         data-testid="restore-open"
         className="flex w-full items-center gap-3 rounded-xl border border-hairline bg-card px-5 py-4 text-left transition-colors duration-150 hover:border-hairline-strong cursor-pointer"
       >
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <RotateCcw className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-violet-tint">
+          <RotateCcw className="h-[18px] w-[18px] text-hue-violet" strokeWidth={1.9} aria-hidden="true" />
         </span>
         <span className="min-w-0">
           <span className="block text-[14.5px] font-medium text-ink">

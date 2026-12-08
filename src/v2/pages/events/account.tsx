@@ -160,8 +160,8 @@ function HowItWorks() {
   return (
     <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="how-it-works">
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-surface-subtle">
-          <Sparkles className="h-[18px] w-[18px] text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-blue-tint">
+          <Sparkles className="h-[18px] w-[18px] text-hue-blue" strokeWidth={1.9} aria-hidden="true" />
         </span>
         <h2 className="mt-1.5 text-[15px] font-semibold text-ink">How it works</h2>
       </div>
