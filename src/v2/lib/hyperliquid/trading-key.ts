@@ -150,7 +150,76 @@ async function readSealed(
   }
 }
 
+/* ── which of this device's accounts is in use ────────────────────── */
+
+/**
+ * The owner string is not as stable as the store assumed.
+ *
+ * `useSafeAddress` reads `evmAddress`, then `address`, then a value in
+ * localStorage, and the source comment admits "both have been the live
+ * one at different times". The record is filed under whichever came
+ * back, so when the field flips, the lookup misses, and before this the
+ * miss meant "no account" and a brand new key got minted. That is how
+ * one person ended up with two accounts and a deposit under the one the
+ * app had stopped asking about.
+ *
+ * A pointer fixes the symptom without touching the seals. Records stay
+ * exactly where they are, under their original key and with their
+ * original `owner`, which matters because `owner` is the AES-GCM
+ * additional data: re-filing a record is safe, re-owning one would make
+ * it undecryptable. The pointer only says which of them to read.
+ */
+const ACTIVE_PREFIX = "active:";
+
+function isRecord(v: unknown): v is SealedTradingKey {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as SealedTradingKey).address === "string" &&
+    typeof (v as SealedTradingKey).owner === "string" &&
+    typeof (v as SealedTradingKey).credIdB64 === "string"
+  );
+}
+
+/** Every markets account stored on this device, newest first. */
+export async function listSealed(): Promise<SealedTradingKey[]> {
+  if (typeof indexedDB === "undefined") return [];
+  try {
+    const rows = await idb<unknown[]>("readonly", (s) => s.getAll());
+    return (rows ?? []).filter(isRecord).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  } catch {
+    return [];
+  }
+}
+
+async function activeAddress(owner: string): Promise<string | null> {
+  try {
+    const v = await idb<unknown>("readonly", (s) => s.get(ACTIVE_PREFIX + recordKey(owner)));
+    return typeof v === "string" ? v.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Point this sign-in at one of the device's accounts.
+ *
+ * Nothing is moved, copied or re-sealed. The chosen record is still
+ * opened with the passkey that sealed it, so pointing at an account
+ * somebody else put on this browser gets you an address and a refusal,
+ * not their money.
+ */
+export async function pinStoredAccount(owner: string, address: string): Promise<void> {
+  await idb("readwrite", (s) => s.put(address.toLowerCase(), ACTIVE_PREFIX + recordKey(owner)));
+}
+
 export async function loadSealed(owner: string): Promise<SealedTradingKey | null> {
+  const pinned = await activeAddress(owner);
+  if (pinned) {
+    const all = await listSealed();
+    const hit = all.find((r) => r.address.toLowerCase() === pinned);
+    if (hit) return hit;
+  }
   const r = await readSealed(owner);
   return r.ok ? r.record : null;
 }

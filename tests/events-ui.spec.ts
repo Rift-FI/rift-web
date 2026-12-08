@@ -742,6 +742,19 @@ test.describe("Markets", () => {
     await expect(page).toHaveURL(/\/app\/events$/);
   });
 
+  test("the account screen is reachable from Markets with nothing running", async ({ page }) => {
+    // The link that names your open markets only exists once you have
+    // some. With none, the balance itself has to be the way in, or the
+    // account screen is only reachable from a line under the whole list.
+    await open(page, "/app/events/account", { parked: 0 });
+    await restore(page);
+    await page.goto("/app/events");
+    await expect(page.getByTestId("events-open-trades")).toHaveCount(0);
+    await page.getByTestId("events-account-link").click();
+    await expect(page).toHaveURL(/\/app\/events\/account/, { timeout: 45_000 });
+    await expect(page.getByTestId("account-address-value")).toBeVisible({ timeout: 45_000 });
+  });
+
   test("the header stays away until there is an account", async ({ page }) => {
     // Browsing with no account: an empty $0.00 over a list someone has
     // not read yet is the fastest way to look broken.

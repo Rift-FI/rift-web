@@ -364,27 +364,65 @@ function MoneyHeader({ owner }: { owner: string }) {
       data-testid="events-money-strip"
       className="mb-5 rounded-xl border border-hairline bg-card px-4 py-4"
     >
-      <div className="flex items-start gap-4">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-teal-tint">
-          <Wallet className="h-[18px] w-[18px] text-hue-teal" strokeWidth={1.9} aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-ink-3">Your money here</p>
-          <p
-            data-testid="events-money-total"
-            className="mt-0.5 text-[26px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-numeric"
+      {/* Wrapping, not a breakpoint on each piece.
+
+          At 390px the one row layout put a 9px tile, a label, a 26px
+          number and two buttons across 350 usable pixels: "Your money
+          here" broke over two lines, the buttons squeezed it, and the
+          amount ended up somewhere under the label rather than reading
+          as the headline. The button group is full width below sm and
+          auto above it, so on a phone it wraps to its own row and the
+          balance gets the whole line it needs. */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-4">
+        {/* The balance is the way in to the account screen, and it has to
+            be, because the link that used to do it only appears once
+            something is running. Replacing the old all-over Link with
+            buttons left someone with no positions no route to their own
+            account except a "How it works" line under the whole list. */}
+        <Link
+          to="/app/events/account"
+          data-testid="events-account-link"
+          className="group flex min-w-0 flex-1 items-center gap-3.5"
+        >
+          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-hue-teal-tint">
+            <Wallet
+              className="h-[19px] w-[19px] text-hue-teal"
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[12px] font-medium text-ink-3">
+              Your money here
+            </span>
+            <span className="mt-1 flex items-center gap-1">
+              <span
+                data-testid="events-money-total"
+                className="text-[28px] font-semibold leading-none tracking-[-0.025em] text-ink tabular-numeric"
+              >
+                {usd(worth)}
+              </span>
+              <ChevronRight
+                className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </span>
+          </span>
+        </Link>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <Button
+            size="sm"
+            className="flex-1 sm:flex-none"
+            onClick={() => setAdding(true)}
+            data-testid="events-add-money"
           >
-            {usd(worth)}
-          </p>
-        </div>
-        <div className="flex flex-shrink-0 gap-2">
-          <Button size="sm" onClick={() => setAdding(true)} data-testid="events-add-money">
             <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
             Add
           </Button>
           <Button
             size="sm"
             variant="secondary"
+            className="flex-1 sm:flex-none"
             onClick={() => setTakingOut(true)}
             data-testid="events-take-out"
             disabled={worth < 0.01}

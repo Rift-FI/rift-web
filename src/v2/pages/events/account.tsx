@@ -15,6 +15,7 @@
  * backup story is a trap, however plain the rest of the screen is.
  */
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ArrowDownToLine, ArrowUpFromLine, Check, Copy, Hash, Sparkles } from "lucide-react";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
@@ -37,6 +38,7 @@ import {
 import { BackupFirst, RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
 import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
+import { AccountsOnDevice } from "./accounts-on-device";
 
 /* ── the balance ──────────────────────────────────────────────────── */
 
@@ -332,6 +334,7 @@ function AccountScreen() {
   const [adding, setAdding] = useState(false);
   const [takingOut, setTakingOut] = useState(false);
   const [leaving, setLeaving] = useState<Position | null>(null);
+  const qc = useQueryClient();
 
   // Arriving from a market with ?next=: once the account exists, go back to
   // the thing they were trying to do rather than leaving them here. Unless
@@ -395,6 +398,14 @@ function AccountScreen() {
             <Holdings positions={positions} onCashOut={setLeaving} />
             <HowItWorks />
             <AccountAddress record={key} />
+            <AccountsOnDevice
+              owner={owner}
+              current={key}
+              onSwitched={() => {
+                void qc.invalidateQueries({ queryKey: ["hl"] });
+                void refetch();
+              }}
+            />
             <RecoveryPhraseCard owner={owner} record={key} />
             <RestoreCard owner={owner} existing={key} onRestored={() => void refetch()} />
           </>
