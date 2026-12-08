@@ -17,7 +17,7 @@
  * laptop should not come back to their seed on screen.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Eye, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Check, Copy, Eye, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/v2/ui";
 import { rpId } from "@/v2/lib/hyperliquid/submit";
@@ -33,6 +33,20 @@ const HOLD_MS = 500;
 
 /** Then they go away on their own. */
 const VISIBLE_MS = 60_000;
+
+/**
+ * How long a copied phrase is left on the clipboard.
+ *
+ * Copying twelve words that ARE the account is a real trade. Paper is
+ * still the advice and still what the card asks for, but people use
+ * password managers, and somebody who cannot copy will photograph the
+ * screen instead -- which is worse, because a photo lasts forever and
+ * syncs. So it is offered, with what it costs said plainly, and taken
+ * back as soon as a paste would reasonably have happened. Clearing is
+ * best effort: a browser can refuse it while the page is not focused,
+ * which is exactly when it matters, so nothing here promises it worked.
+ */
+const CLIPBOARD_MS = 60_000;
 
 /**
  * The three things someone has to actually understand. Worded as what is
@@ -127,12 +141,29 @@ export function RecoveryPhraseCard({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
   const reveal = useHoldToReveal();
+  const wipe = useRef<number | null>(null);
 
   // Wipe the words from React state the moment the card unmounts or the
   // reveal is dismissed. The browser may still hold the string, but there
   // is no reason for us to keep a reference to it.
   useEffect(() => () => setPhrase(null), []);
+
+  /** Take the clipboard back, and stop trying if we leave. */
+  const forget = useCallback(() => {
+    if (wipe.current) window.clearTimeout(wipe.current);
+    wipe.current = null;
+    setCopied(false);
+    void navigator.clipboard?.writeText("").catch(() => {});
+  }, []);
+  useEffect(() => () => void forget(), [forget]);
+  // Hiding the words should take back the copy of them too: a card that
+  // has visibly closed should not still be holding the account open on
+  // the clipboard.
+  useEffect(() => {
+    if (!reveal.shown && copied) forget();
+  }, [reveal.shown, copied, forget]);
 
   const all = agreed.every(Boolean);
   const words = phrase ? phrase.split(/\s+/) : [];
@@ -149,7 +180,21 @@ export function RecoveryPhraseCard({
     }
   }
 
+  async function copyAll() {
+    try {
+      await navigator.clipboard.writeText(words.join(" "));
+      setCopied(true);
+      if (wipe.current) window.clearTimeout(wipe.current);
+      wipe.current = window.setTimeout(forget, CLIPBOARD_MS);
+    } catch {
+      // Some browsers refuse the clipboard outright. The words are on
+      // screen either way, which is what the card is really for.
+      setErr("This browser would not let Rift copy. Write the words down instead.");
+    }
+  }
+
   function done() {
+    forget();
     reveal.conceal();
     setPhrase(null);
     setSaved(true);
@@ -276,10 +321,46 @@ export function RecoveryPhraseCard({
               </button>
             )}
           </div>
+          {reveal.shown && (
+            <button
+              type="button"
+              onClick={() => void copyAll()}
+              data-testid="phrase-copy"
+              className="mt-2.5 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-card text-[13.5px] font-semibold text-ink-2 transition-colors duration-150 hover:text-ink"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-success" aria-hidden="true" />
+                  Copied all twelve
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                  Copy all twelve words
+                </>
+              )}
+            </button>
+          )}
           <p className="mt-3 text-[12.5px] leading-relaxed text-ink-3">
             Write them down on paper in this order. They hide again in a minute. Never type them
             into anything but Rift.
           </p>
+          {copied && (
+            <p
+              className="mt-2.5 flex items-start gap-2 rounded-lg bg-hue-amber-tint px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-2"
+              data-testid="phrase-copied-warning"
+            >
+              <AlertTriangle
+                className="mt-px h-4 w-4 flex-shrink-0 text-hue-amber"
+                aria-hidden="true"
+              />
+              <span>
+                Paste it straight into a password manager and nowhere else. Anything else on this
+                device can read what you copy. Rift tries to wipe it again after a minute, which is
+                not a guarantee.
+              </span>
+            </p>
+          )}
           <div className="mt-4 flex gap-2">
             <Button onClick={done} data-testid="phrase-written-down">
               <Check className="h-4 w-4" aria-hidden="true" />

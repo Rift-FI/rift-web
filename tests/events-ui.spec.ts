@@ -392,15 +392,29 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("event-chart-caption")).toContainText("The chance of Above");
   });
 
-  test("trying to put money on something without an account goes to the money screen", async ({
-    page,
-  }) => {
+  test("what you would get is answerable without an account", async ({ page }) => {
+    // Tapping an answer used to bounce straight to signup, which
+    // answered a question nobody had asked. The one thing being weighed
+    // at that moment -- put in ten dollars, get what back -- is read off
+    // a public order book, so there is no reason to charge an account
+    // for it.
     await open(page, "/app/events/o1");
     await page.getByTestId("answer-1-0").click();
+    await expect(page.getByTestId("buy-sheet")).toBeVisible({ timeout: 45_000 });
+
+    // The real numbers, not a teaser. $10 at 62c buys 16 whole units,
+    // which cost $9.92 and pay $16.00 if it happens.
+    const out = page.getByTestId("buy-outcome");
+    await expect(out).toContainText("$16.00");
+    await expect(out).toContainText("$9.92");
+    await expect(page.getByTestId("buy-no-account")).toBeVisible();
+
+    // Only the button knows the difference, and it asks for what is
+    // actually missing.
+    await expect(page.getByTestId("buy-confirm")).toHaveCount(0);
+    await page.getByTestId("buy-open-account").click();
     await expect(page).toHaveURL(/\/app\/events\/account\?.*next=/, { timeout: 45_000 });
     await expect(page.getByTestId("account-open")).toBeVisible();
-    // No ticket was opened behind it.
-    await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
   });
 
   test("the first buy is refused until the twelve words are written down", async ({ page }) => {
@@ -410,10 +424,16 @@ test.describe("Markets", () => {
     await page.goto("/app/events/o1");
     await page.getByTestId("answer-1-0").click();
 
-    // The ticket never opens. They are sent to write the phrase down, and
-    // the screen says why rather than just refusing.
+    // The ticket opens and shows what the market is offering -- that part
+    // costs nothing and refusing it taught nobody anything. What it will
+    // not do is take the money: there is no confirm button, only the way
+    // to the thing standing in the way.
+    await expect(page.getByTestId("buy-sheet")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("buy-confirm")).toHaveCount(0);
+    await page.getByTestId("buy-open-account").click();
+
+    // And the screen says why rather than just refusing.
     await expect(page.getByTestId("backup-first")).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
     await expect(page.getByTestId("backup-first")).toContainText("lose this phone");
 
     // Doing it returns them to the market they wanted.
@@ -1095,6 +1115,59 @@ test.describe("Markets", () => {
     await page.goto("/app/events/account?hl=1");
     await expect(page.getByTestId("account-balance")).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("account-curve")).toHaveCount(0);
+  });
+
+  test("not enough money offers to fix that, without leaving the ticket", async ({ page }) => {
+    // An account, the risks seen, the phrase written down -- and three
+    // dollars. The payout for the amount typed is still the answer to
+    // the question; the shortfall is a separate fact, said under the
+    // button that fixes it.
+    await open(page, "/app/events", { cash: 3 });
+    await restore(page);
+    await writeDownPhrase(page);
+    await page.goto("/app/events/o1?hl=1");
+    await page.getByTestId("answer-1-0").click();
+    await expect(page.getByTestId("buy-sheet")).toBeVisible({ timeout: 45_000 });
+
+    await expect(page.getByTestId("buy-outcome")).toContainText("$16.00");
+    await expect(page.getByTestId("buy-short")).toContainText("$7.00");
+    await expect(page.getByTestId("buy-confirm")).toHaveCount(0);
+
+    // Adding happens here, not a screen away: somebody short by a dollar
+    // should not have to leave the answer they were looking at.
+    await page.getByTestId("buy-add-money").click();
+    await expect(page.getByTestId("add-money-sheet")).toBeVisible({ timeout: 45_000 });
+    await expect(page).toHaveURL(/\/app\/events\/o1/);
+  });
+
+  test("the twelve words can be copied in one go, and the cost of that is said", async ({
+    page,
+  }) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await open(page, "/app/events/account");
+    await restore(page);
+
+    const card = page.getByTestId("phrase-card");
+    for (const i of [0, 1, 2]) await card.getByTestId(`phrase-consent-${i}`).check();
+    await page.getByTestId("phrase-reveal").click();
+    await page.getByTestId("phrase-hold").hover();
+    await page.mouse.down();
+    await page.waitForTimeout(900);
+    await page.mouse.up();
+
+    await page.getByTestId("phrase-copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PHRASE);
+
+    // Copying the thing that IS the account is a real trade, so what it
+    // costs is on screen the moment it happens -- and the promise is
+    // only what can actually be kept.
+    const warn = page.getByTestId("phrase-copied-warning");
+    await expect(warn).toContainText("password manager");
+    await expect(warn).toContainText("not a guarantee");
+
+    // Hiding the words takes the copy back with them.
+    await page.getByRole("button", { name: "Hide" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("");
   });
 
   test("the tab is there for everyone", async ({ page }) => {

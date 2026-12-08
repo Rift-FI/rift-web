@@ -39,6 +39,7 @@ import { CATEGORY_LOOK, hueFor, hueForLabel, logoFor, symbolOf, type Hue } from 
 import { ExitBadge, useExitRead } from "./exit-badge";
 import { CashOutSheet, PositionHeadline } from "./money";
 import { BuySheet } from "./ticket";
+import { AddMoneySheet } from "./transfer";
 import {
   chancePct,
   chanceShort,
@@ -138,6 +139,7 @@ function MarketScreen() {
   // defaults are also what somebody browsing silently gets.
   const [range, setRange] = useState<RangeId | undefined>(undefined);
   const [money, setMoney] = useState(false);
+  const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
 
   const mine = positionsIn(positions, market);
@@ -216,22 +218,29 @@ function MarketScreen() {
     mine.mine[0]?.mark ??
     lead?.chance;
 
+  /**
+   * Tapping an answer opens the ticket, whoever is tapping.
+   *
+   * It used to bounce anybody without a finished account straight to
+   * the signup screen, which answered a question nobody had asked yet.
+   * The one thing somebody is weighing at that moment -- put in ten
+   * dollars, get what back -- comes entirely from the order book, which
+   * is public, so there is no reason to charge an account for it. The
+   * ticket shows the numbers and its button asks for whatever is
+   * actually missing.
+   */
   function pick(answer: Answer) {
     // The key lives in IndexedDB, so the lookup is milliseconds -- but
     // "undefined because still reading" and "null because absent" are not
-    // the same answer, and treating the first as the second would bounce
-    // someone who already has an account to the signup screen.
+    // the same answer, and treating the first as the second would offer
+    // to open an account to somebody who already has one.
     if (keyLoading) return;
-    // No account yet, an account that has never been shown the risks, or
-    // one whose phrase has never been written down: all three go to the
-    // same screen, which works out which one it is and in what order.
-    // The last case is the one that matters most, because the money is
-    // already there and losing this device would end it.
-    if (!tradingKey || needsTerms(tradingKey) || needsBackup(tradingKey)) {
-      navigate("/app/events/account?next=" + encodeURIComponent(`/app/events/${market!.key}`));
-      return;
-    }
     setPicked(answer);
+  }
+
+  /** No account, never shown the risks, or a phrase never written down. */
+  function toAccount() {
+    navigate("/app/events/account?next=" + encodeURIComponent(`/app/events/${market!.key}`));
   }
 
   return (
@@ -384,7 +393,19 @@ function MarketScreen() {
         </>
       )}
 
-      <BuySheet market={market} answer={picked} owner={owner} onClose={() => setPicked(null)} />
+      <BuySheet
+        market={market}
+        answer={picked}
+        owner={owner}
+        ready={!!tradingKey && !needsTerms(tradingKey) && !needsBackup(tradingKey)}
+        onOpenAccount={toAccount}
+        onAddMoney={() => setAdding(true)}
+        onClose={() => setPicked(null)}
+      />
+      {/* Adding money happens here rather than a screen away: somebody
+          mid-ticket who is short by a dollar should not have to leave
+          the answer they were looking at to fix it. */}
+      <AddMoneySheet owner={owner} open={adding} onClose={() => setAdding(false)} />
       <CashOutSheet owner={owner} position={leaving} onClose={() => setLeaving(null)} />
     </Page>
   );

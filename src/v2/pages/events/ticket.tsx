@@ -12,6 +12,15 @@
  * numbers, so the cost of a round $10 is usually not $10. The real cost
  * is what the rows and the button show, computed for this transaction
  * rather than explained as a rule.
+ *
+ * IT OPENS WITHOUT AN ACCOUNT. Every number here comes from the order
+ * book, which is public, so "put in $10 and get $16.10 back if it
+ * happens" is answerable for somebody who has never signed up. It used
+ * to be answerable only after making an account, funding it and typing
+ * an amount -- three commitments before the one fact that decides
+ * whether any of them is worth making. Tapping an answer now opens this
+ * ticket whoever you are; only the button at the bottom knows the
+ * difference, and it asks for what is actually missing.
  */
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
@@ -43,11 +52,20 @@ export function BuySheet({
   market,
   answer,
   owner,
+  ready,
+  onOpenAccount,
+  onAddMoney,
   onClose,
 }: {
   market: Market;
   answer: Answer | null;
   owner: string;
+  /** An account that exists, has seen the risks and has its phrase written down. */
+  ready: boolean;
+  /** No account yet, or one of its gates still standing. */
+  onOpenAccount: () => void;
+  /** An account, but not enough money in it for this. */
+  onAddMoney: () => void;
   onClose: () => void;
 }) {
   const { data: depth } = useBook(answer?.side.coin);
@@ -81,16 +99,20 @@ export function BuySheet({
   const back = shares;
   const more = back - cost;
 
+  // Not enough money is not the same obstacle as no account, and on the
+  // screen that exists to answer "what would I get", neither of them is
+  // a reason to withhold the answer. Both are stated under the button
+  // that fixes them, not as a complaint about the amount typed.
+  const short = ready && available !== undefined && amount > available;
+
   let problem: string | null = null;
   if (!spend) problem = null;
   else if (!Number.isFinite(amount) || amount <= 0) problem = "Enter an amount.";
-  else if (available !== undefined && amount > available)
-    problem = `You have ${usd(available)} to use.`;
   else if (!depth) problem = null;
   else if (!quote) problem = "There is not enough on offer to take that much.";
   else if (shares < 1) problem = "That is too small to buy anything here. Try a dollar more.";
 
-  const canSubmit = !!answer && !problem && !trade.isPending && shares >= 1;
+  const canSubmit = ready && !short && !!answer && !problem && !trade.isPending && shares >= 1;
 
   async function submit() {
     if (!answer || !canSubmit) return;
@@ -128,7 +150,17 @@ export function BuySheet({
       description={shortTitle(market.title)}
       testId="buy-sheet"
       footer={
-        done === null ? (
+        done !== null ? undefined : !ready ? (
+          // The numbers above already answered the question. This asks
+          // for the thing that is actually missing, and says which.
+          <Button block size="lg" onClick={onOpenAccount} data-testid="buy-open-account">
+            Add money to do this
+          </Button>
+        ) : short ? (
+          <Button block size="lg" onClick={onAddMoney} data-testid="buy-add-money">
+            Add money
+          </Button>
+        ) : (
           <Button
             block
             size="lg"
@@ -147,7 +179,7 @@ export function BuySheet({
               "Put in"
             )}
           </Button>
-        ) : undefined
+        )
       }
     >
       {done ? (
@@ -267,6 +299,24 @@ export function BuySheet({
                 <p className="mt-0.5 text-right text-[12px] text-ink-3">you lose the {usd(cost)}</p>
               </div>
             </dl>
+          )}
+          {/* Said after the answer, never instead of it. Somebody
+              working out whether this is worth joining has earned the
+              numbers first. */}
+          {!ready && (
+            <p className="mt-4 text-[12.5px] leading-relaxed text-ink-2" data-testid="buy-no-account">
+              This is what the market is offering right now. To take it you need money in your
+              markets account, which takes a minute to set up from your Rift wallet.
+            </p>
+          )}
+          {short && (
+            <p className="mt-4 text-[12.5px] leading-relaxed text-ink-2" data-testid="buy-short">
+              You have {usd(available)} here, so you need{" "}
+              <span className="font-semibold text-ink tabular-numeric">
+                {usd(Math.max(0, amount - (available ?? 0)))}
+              </span>{" "}
+              more for this. Moving it across from your Rift wallet takes a moment.
+            </p>
           )}
           <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
             You can lose what you put in, and never more than that.
