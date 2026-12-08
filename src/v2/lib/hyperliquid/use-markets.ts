@@ -21,7 +21,7 @@
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exchange, perpState, spotState } from "./client";
-import { NET } from "./use-hyperliquid";
+import { NET, useTradingKey } from "./use-hyperliquid";
 import { rpId } from "./submit";
 import { withTradingKey } from "./trading-key";
 import { nonceNow, signUserAction, usdClassTransfer, withdraw3 } from "./actions";
@@ -180,7 +180,32 @@ export function useCandles(coin: string | undefined, closesAt: number | undefine
 }
 
 /** Shares held, straight from the venue. */
-export function useHoldings(address: string | undefined) {
+/**
+ * The address the venue knows this person by.
+ *
+ * NOT the Safe. The Safe is who they are in Rift; the venue has never
+ * heard of it. Every balance, holding and fill at the venue belongs to
+ * the trading EOA, because that is the address the bridge deposit
+ * credits and the address whose signature the venue recovers.
+ *
+ * This translation is done here, at the bottom, rather than at the dozen
+ * screens that ask for a balance. It was missing, and the write path had
+ * it -- `openTradingAccount` deposits to `sealed.address` -- so money
+ * went to the right place and then every screen looked for it at the
+ * wrong one and printed $0.00. A deposit that lands correctly and shows
+ * as nothing is the worst failure this product has, so the translation
+ * belongs somewhere a new screen cannot forget it.
+ *
+ * Undefined while the record is still being read, which leaves the
+ * queries disabled rather than firing them at the Safe.
+ */
+function useVenueAddress(owner: string | undefined): string | undefined {
+  const { data: key } = useTradingKey(owner ?? "");
+  return key?.address;
+}
+
+export function useHoldings(owner: string | undefined) {
+  const address = useVenueAddress(owner);
   return useQuery<Holding[]>({
     queryKey: ["hl", "outcomes", "holdings", NET, address ?? ""],
     enabled: Boolean(address),
@@ -195,7 +220,8 @@ export function useHoldings(address: string | undefined) {
  * trade. Showing perp value here was the old build's most confusing bug:
  * the balance read fine and every buy failed.
  */
-export function useSpotUsdc(address: string | undefined) {
+export function useSpotUsdc(owner: string | undefined) {
+  const address = useVenueAddress(owner);
   return useQuery<number>({
     queryKey: ["hl", "outcomes", "spot-usdc", NET, address ?? ""],
     enabled: Boolean(address),
@@ -209,7 +235,8 @@ export function useSpotUsdc(address: string | undefined) {
 }
 
 /** Where a bridge deposit lands, before anything sweeps it. */
-function useParkedUsdc(address: string | undefined) {
+function useParkedUsdc(owner: string | undefined) {
+  const address = useVenueAddress(owner);
   return useQuery<number>({
     queryKey: ["hl", "outcomes", "parked-usdc", NET, address ?? ""],
     enabled: Boolean(address),
@@ -241,9 +268,9 @@ export interface MarketsCash {
  * with its own second balance and what the savings products in this
  * market do with theirs.
  */
-export function useMarketsCash(address: string | undefined) {
-  const ready = useSpotUsdc(address);
-  const parked = useParkedUsdc(address);
+export function useMarketsCash(owner: string | undefined) {
+  const ready = useSpotUsdc(owner);
+  const parked = useParkedUsdc(owner);
   const r = ready.data ?? 0;
   const p = parked.data ?? 0;
   return {
@@ -281,8 +308,8 @@ export interface Position extends Holding {
  * A share with no matching market is still listed, with whatever the
  * venue knows: dropping it would hide real money from its owner.
  */
-export function usePositions(address: string | undefined) {
-  const holdingsQ = useHoldings(address);
+export function usePositions(owner: string | undefined) {
+  const holdingsQ = useHoldings(owner);
   const marketsQ = useMarkets();
 
   const positions = useMemo<Position[]>(() => {

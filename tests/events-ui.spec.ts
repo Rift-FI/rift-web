@@ -123,7 +123,12 @@ async function installVenue(page: Page, opts: Opts = {}) {
         return json({ levels: BOOKS[opts.book ?? "normal"] });
       case "candleSnapshot":
         return json(Array.from({ length: 24 }, (_, i) => candle(i, 0.5 + i * 0.005)));
+      // The venue answers for the address it was asked about and knows
+      // nothing of any other, which is the whole point: it has never
+      // heard of the Safe. Answering every address would let a screen
+      // query the wrong one and still look right.
       case "spotClearinghouseState":
+        if (!knownUser(body.user)) return json({ balances: [] });
         return json({
           balances: [
             { coin: "USDC", total: String(opts.cash ?? 0), hold: "0" },
@@ -135,6 +140,8 @@ async function installVenue(page: Page, opts: Opts = {}) {
           ],
         });
       case "clearinghouseState":
+        if (!knownUser(body.user))
+          return json({ marginSummary: { accountValue: "0" }, withdrawable: "0", assetPositions: [] });
         return json({
           marginSummary: { accountValue: String(opts.parked ?? 0) },
           withdrawable: String(opts.parked ?? 0),
@@ -202,6 +209,20 @@ async function tickRisks(page: Page, prefix: "open-risk" | "accept-risk") {
 
 /** Seed a restored account so the screens have a key without a create flow. */
 const PHRASE = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+
+/**
+ * The trading EOA that PHRASE derives at m/44'/60'/0'/0/0.
+ *
+ * The venue knows this address and no other. In particular it does not
+ * know the Safe, which is the mistake that let a real $10 deposit land
+ * correctly and show as $0.00 on every screen for the person who made
+ * it: the money was credited here, and the screens asked about the Safe.
+ */
+const TRADING_ADDRESS = "0x58a57ed9d8d624cbd12e2c467d34787555bb1b25";
+
+function knownUser(user: unknown): boolean {
+  return typeof user === "string" && user.toLowerCase() === TRADING_ADDRESS;
+}
 
 async function restore(page: Page) {
   await page.goto("/app/events/account?hl=1");
@@ -662,6 +683,35 @@ test.describe("Markets", () => {
       await expect(note).toContainText(must);
     });
   }
+
+  /**
+   * The regression for the first real deposit this product ever took.
+   *
+   * 10 USDC reached the venue and was credited to the trading EOA, which
+   * is exactly where the deposit code sends it. Every screen then read
+   * the balance for the Safe, which the venue has never heard of, and
+   * printed $0.00. The money was never at risk and never moved; it was
+   * invisible, which for the person holding it is the same feeling.
+   */
+  test("a bridge deposit shows up, because balances are read for the venue account", async ({
+    page,
+  }) => {
+    // parked, not cash: the bridge credits the margin wallet, and the
+    // screens add both sides and sweep on demand.
+    await open(page, "/app/events/account", { parked: 10 });
+    await restore(page);
+
+    await expect(page.getByTestId("account-balance")).toContainText("$10.00", {
+      timeout: 45_000,
+    });
+
+    // The list strip is a second reader of the same balance, so it is a
+    // second chance to ask the wrong address.
+    await page.goto("/app/events");
+    await expect(page.getByTestId("events-money-strip")).toContainText("$10.00", {
+      timeout: 45_000,
+    });
+  });
 
   test("the tab is there for everyone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
