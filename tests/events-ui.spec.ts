@@ -98,11 +98,13 @@ interface Opts {
    */
   elsewhere?: { address: string; usdc: number };
   /**
-   * Coins whose book is a trap, whatever `book` says for the rest.
-   * Lets one answer on one market be unleavable while its neighbours
-   * are fine, which is the case the list filter exists for.
+   * Coins nobody traded today, whatever the rest did. Lets one answer on
+   * one market be dead while its neighbours are fine, which is the case
+   * the list filter exists for.
    */
-  trapped?: string[];
+  untraded?: string[];
+  /** The venue refuses to say what traded today. */
+  volumeDown?: boolean;
 }
 
 const BOOKS = {
@@ -138,8 +140,24 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
         return json(TEMPLATES);
       case "allMids":
         return json(MIDS);
+      /**
+       * Every market's day in one answer, which is how the list decides
+       * what to show. The venue returns [meta, contexts] and only the
+       * contexts are read.
+       */
+      case "spotMetaAndAssetCtxs":
+        if (opts.volumeDown) return route.fulfill({ status: 500, body: "nope" });
+        return json([
+          { universe: [] },
+          Object.keys(MIDS).map((coin) => ({
+            coin,
+            dayNtlVlm: opts.untraded?.includes(coin) ? "0" : "4821.5",
+            markPx: MIDS[coin],
+            midPx: MIDS[coin],
+            prevDayPx: MIDS[coin],
+          })),
+        ]);
       case "l2Book":
-        if (opts.trapped?.includes(String(body.coin))) return json({ levels: BOOKS.wide });
         // A thin book on purpose: a deep flat one would never exercise the
         // walk, which is the part that can overstate what someone gets.
         return json({ levels: BOOKS[opts.book ?? "normal"] });
@@ -1178,25 +1196,39 @@ test.describe("Markets", () => {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("");
   });
 
-  test("a market nobody would buy back is not listed at all", async ({ page }) => {
-    // The venue quotes about five markets for every four it trades, and
-    // the difference is one-way doors: on the live venue, 72 of 400
-    // priced sides cost more than a fifth of their value to sell back
-    // the moment you bought them.
+  test("a market nobody has traded is not listed at all", async ({ page }) => {
+    // The venue quotes far more than it trades, and the difference is
+    // one-way doors: on the live venue 660 outcome sides were quoted
+    // and fewer than 400 of them had traded a single dollar that day.
     //
     // Here one side of the BTC market is that. The whole market goes,
     // not the answer: a person reads the question, picks the side they
-    // believe, and the trap is whichever side that happens to be.
-    await open(page, "/app/events", { trapped: ["#10"] });
+    // believe, and the dead one is whichever side that happens to be.
+    await open(page, "/app/events", { untraded: ["#10"] });
     await expect(page.getByTestId("events-list")).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("market-q3")).toBeVisible();
     await expect(page.getByTestId("market-o1")).toHaveCount(0);
     // And the shorter list is a decision somebody should know was made.
-    await expect(page.getByTestId("events-only-leavable")).toBeVisible();
+    await expect(page.getByTestId("events-only-traded")).toBeVisible();
   });
 
-  test("a market you can leave stays listed", async ({ page }) => {
-    // The same screen with nothing trapped, so the test above is
+  test("a venue that will not say what traded lists everything, not nothing", async ({ page }) => {
+    // This is the bug this filter shipped with. "Unknown" counted as
+    // "cannot be left", so when the volume read failed every market
+    // failed with it and the screen rendered empty -- for minutes, with
+    // the skeleton waiting on a read that was never going to come.
+    //
+    // An app with a few thin markets in it is a worse app. An app with
+    // nothing in it is a broken one.
+    await open(page, "/app/events", { volumeDown: true });
+    await expect(page.getByTestId("market-o1")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("market-q3")).toBeVisible();
+    // And it does not claim a filter it could not apply.
+    await expect(page.getByTestId("events-only-traded")).toHaveCount(0);
+  });
+
+  test("a market people trade stays listed", async ({ page }) => {
+    // The same screen with everything traded, so the test above is
     // measuring the filter rather than a broken list.
     await open(page, "/app/events");
     await expect(page.getByTestId("market-o1")).toBeVisible({ timeout: 45_000 });

@@ -171,3 +171,32 @@ export function portfolio(
 ): Promise<[string, PortfolioWindow][]> {
   return info(net, { type: "portfolio", user });
 }
+
+/** One market's day so far, as the venue summarises it in bulk. */
+export interface SpotContext {
+  coin: string;
+  /** Dollars traded in the last 24h. "0" means nobody traded it. */
+  dayNtlVlm: string;
+  markPx: string;
+  midPx: string | null;
+  prevDayPx: string;
+}
+
+/**
+ * Every tradeable thing on the venue and what it did today, in one call.
+ *
+ * This is the endpoint that makes "only list markets people trade"
+ * affordable. Its name says spot, and the outcome sides of an event ARE
+ * spot pairs here -- #628830 and friends appear in the same list as
+ * PURR/USDC. On 2026-12-08 it returned 1201 contexts, 660 of them
+ * outcome sides, in 932ms.
+ *
+ * Shaped as [meta, contexts]; only the contexts are wanted, and a shape
+ * the venue has changed returns nothing rather than throwing, because
+ * the caller's fallback is to list everything.
+ */
+export async function spotContexts(net: HyperliquidNet): Promise<SpotContext[]> {
+  const raw = await info<unknown>(net, { type: "spotMetaAndAssetCtxs" });
+  if (!Array.isArray(raw) || !Array.isArray(raw[1])) return [];
+  return (raw[1] as SpotContext[]).filter((c) => c && typeof c.coin === "string");
+}

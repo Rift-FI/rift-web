@@ -20,9 +20,8 @@
 
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { exchange, perpState, portfolio, spotState } from "./client";
+import { exchange, perpState, portfolio, spotContexts, spotState } from "./client";
 import { NET, useTradingKey } from "./use-hyperliquid";
-import { readExit } from "./liquidity";
 import { rpId } from "./submit";
 import { withTradingKey } from "./trading-key";
 import { nonceNow, signUserAction, usdClassTransfer, withdraw3 } from "./actions";
@@ -717,70 +716,66 @@ export function useAccountCurve(owner: string | undefined) {
   });
 }
 
-/* ── markets you can get out of ───────────────────────────────────── */
+/* ── markets people actually trade ───────────────────── */
 
 /**
- * Which markets a person could leave again, measured rather than guessed.
+ * Which markets have been traded today, in one request.
  *
- * The venue quotes far more than it trades. On 2026-12-08 it quoted 662
- * sides across 331 outcomes; 158 of those sides sat at exactly 0.5 with
- * nobody on either end (already dropped by unpriced), and of 400 of the
- * rest, 72 cost more than a fifth of their value to sell back the moment
- * you bought them. Those are not investments, they are one-way doors,
- * and a list that shows them next to real markets is selling a door as
- * a market.
+ * The venue quotes far more than it trades. On 2026-12-08 it quoted 660
+ * outcome sides and only 368 of them had seen a single dollar change
+ * hands that day; the median side had traded $14. A list that shows the
+ * other half next to real markets is selling a door as a market: you
+ * can walk in, and then there is nobody to sell to.
  *
- * A market is listed only if EVERY answer on it can be left. Hiding the
+ * THE FIRST VERSION OF THIS WAS THE BUG. It read one order book per
+ * side -- 660 requests -- because spotMetaAndAssetCtxs looked like it
+ * covered trading pairs and not outcomes. It covers both: 1201
+ * contexts, 660 of them outcome sides, each carrying dayNtlVlm. The
+ * sweep did not merely take seven seconds, it got rate limited, every
+ * book came back as an error, every error counted as "cannot leave",
+ * and the list rendered EMPTY for minutes. One request, under a second,
+ * and no rate limit to hit.
+ *
+ * A market is listed only if EVERY answer on it has traded. Hiding the
  * market rather than the answer is the point: a person reads the
- * question, picks the side they believe, and the trap is whichever side
- * that happens to be.
+ * question, picks the side they believe, and the dead one is whichever
+ * side that happens to be.
  *
- * THE COST. There is no bulk endpoint for this -- no outcomeAssetCtxs,
- * no volume field -- so it is one book per side, batched. Roughly seven
- * seconds for the whole venue, which is why it is cached for five
- * minutes and why the list waits for it rather than showing markets and
- * then taking them away. A list that rearranges itself under a thumb is
- * worse than a list that takes a moment to arrive.
+ * Volume is a proxy for "somebody will buy this back", not a proof of
+ * it. The proof is the book, which the market page and the ticket both
+ * read live before anybody commits -- and which still labels a thin
+ * answer as thin there. This filter only decides what is worth putting
+ * in front of somebody.
  */
-const EXIT_BATCH = 50;
-
-export function useExitable(markets: Market[] | undefined) {
-  const coins = useMemo(() => {
-    const seen = new Set<string>();
-    for (const m of markets ?? []) for (const a of m.answers) seen.add(a.side.coin);
-    return [...seen].sort();
-  }, [markets]);
-
+export function useTraded() {
   return useQuery<Set<string>>({
-    queryKey: ["hl", "exitable", NET, coins.join(",")],
-    enabled: coins.length > 0,
-    // Liquidity moves far slower than price, and the market page and the
-    // ticket both re-read the live book before anybody commits, so a
-    // five minute old answer to "is this listable" costs nothing.
-    staleTime: 5 * 60_000,
+    queryKey: ["hl", "traded", NET],
+    // Volume moves slowly and nothing is committed on the strength of
+    // it, so a two minute old answer to "is this worth listing" is
+    // free.
+    staleTime: 2 * 60_000,
     gcTime: 10 * 60_000,
     queryFn: async () => {
       const ok = new Set<string>();
-      for (let i = 0; i < coins.length; i += EXIT_BATCH) {
-        const batch = coins.slice(i, i + EXIT_BATCH);
-        const books = await Promise.all(
-          // One side the venue will not answer for must not decide the
-          // whole list. An unreadable book counts as not listable, which
-          // is the safe way round: it hides a market rather than
-          // offering one nobody can leave.
-          batch.map((c) => book(NET, c).catch(() => null)),
-        );
-        books.forEach((bk, j) => {
-          if (bk && readExit(bk)?.how === "easy") ok.add(batch[j]);
-        });
+      for (const c of await spotContexts(NET)) {
+        if (Number(c.dayNtlVlm) > 0) ok.add(c.coin);
       }
       return ok;
     },
   });
 }
 
-/** True when every answer on this market has somebody buying it back. */
-export function canLeave(m: Market, ok: Set<string> | undefined): boolean {
-  if (!ok) return false;
+/**
+ * True when every answer on this market has traded today.
+ *
+ * Unknown counts as yes. The old version had this the other way round,
+ * reasoning that hiding a market is safer than offering a dead one --
+ * which is true of one market and catastrophic for all of them. When
+ * the volume read failed, "no" for everything emptied the entire app.
+ * An app with a few thin markets in it is a worse app; an app with
+ * nothing in it is a broken one.
+ */
+export function hasTraded(m: Market, ok: Set<string> | undefined): boolean {
+  if (!ok) return true;
   return m.answers.length > 0 && m.answers.every((a) => ok.has(a.side.coin));
 }

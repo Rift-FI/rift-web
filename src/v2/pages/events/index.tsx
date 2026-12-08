@@ -29,11 +29,11 @@ import { cn } from "@/lib/utils";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
 import {
-  canLeave,
-  useExitable,
+  hasTraded,
   useMarkets,
   useMarketsCash,
   usePositions,
+  useTraded,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
@@ -490,14 +490,14 @@ function EventsScreen() {
   const [q, setQ] = useState("");
   const navigate = useNavigate();
 
-  // Measured on the live books, not inferred from the listing. See
-  // useExitable: the venue quotes about five markets for every four it
-  // trades, and the difference is one-way doors.
-  const { data: leavable, isLoading: checking } = useExitable(data);
+  // Read from the venue's own day summary, not inferred from the
+  // listing. See useTraded: it quotes 660 outcome sides and trades
+  // fewer than 400 of them, and the difference is one-way doors.
+  const { data: traded, isLoading: checking } = useTraded();
 
   const markets = useMemo(() => {
     const all = (data ?? []).filter(
-      (m) => SHOWN.includes(m.category) && !isClosed(m) && canLeave(m, leavable),
+      (m) => SHOWN.includes(m.category) && !isClosed(m) && hasTraded(m, traded),
     );
     const needle = q.trim().toLowerCase();
     const matched = needle
@@ -527,7 +527,7 @@ function EventsScreen() {
       if (when(a) !== when(b)) return when(a) - when(b);
       return a.title.localeCompare(b.title);
     });
-  }, [data, cat, q, leavable]);
+  }, [data, cat, q, traded]);
 
   const counts = useMemo(() => {
     const m = new Map<Category, number>();
@@ -625,11 +625,12 @@ function EventsScreen() {
             Try again
           </button>
         </div>
-      ) : (isLoading && !data) || (checking && !leavable) ? (
-        // Waiting on the liquidity read too. Showing the full list and
-        // then removing a fifth of it as the books come back would
-        // rearrange the page under somebody's thumb, which is worse than
-        // arriving a moment later.
+      ) : (isLoading && !data) || (checking && !traded) ? (
+        // Waiting on the volume read too -- one request, under a second.
+        // Showing the full list and then removing a third of it would
+        // rearrange the page under somebody's thumb. If that read fails
+        // this does not wait for it: the list arrives unfiltered rather
+        // than not at all.
         <div className="space-y-2.5" data-testid="events-loading">
           {Array.from({ length: 8 }).map((_, i) => (
             <Skeleton key={i} className="h-[74px] w-full rounded-xl" />
@@ -665,13 +666,16 @@ function EventsScreen() {
           sentence someone needs: the chance is the price, and a win pays a
           fixed amount back. */}
       {/* Said once, at the bottom, because a shorter list than the venue
-          has is a decision somebody should know was made for them. */}
-      {!!markets.length && (
+          has is a decision somebody should know was made for them --
+          and NOT said when the volume read failed, because then no such
+          decision was made and the list is everything. */}
+      {!!markets.length && !!traded && (
         <p
           className="mt-5 text-center text-[12px] leading-relaxed text-ink-3"
-          data-testid="events-only-leavable"
+          data-testid="events-only-traded"
         >
-          Only markets you could sell out of again are listed.
+          Only markets people are trading today are listed, so there is somebody to sell back
+          to.
         </p>
       )}
 
