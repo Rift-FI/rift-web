@@ -13,7 +13,8 @@
  * own. Up and down are words. Amounts are dollars.
  */
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Loader2 } from "lucide-react";
+import { Link } from "react-router";
+import { AlertTriangle, Check, ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button, SideSheet } from "@/v2/ui";
 import { OrderRejected } from "@/v2/lib/hyperliquid/outcomes";
@@ -137,23 +138,59 @@ export function PositionRow({
   testId?: string;
 }) {
   const title = position.market ? shortTitle(position.market.title) : null;
-  return (
-    <div
-      className="rounded-xl border border-hairline bg-card px-4 py-3.5"
-      data-testid={testId ?? `position-${position.outcome}-${position.side}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14.5px] font-medium text-ink">{position.label}</p>
-          {title && <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{title}</p>}
-        </div>
-        <div className="flex-shrink-0 text-right">
+  /**
+   * The row is the way to the market it is about.
+   *
+   * It was not, and that was a dead end with money in it: somebody with
+   * a position landed on this screen, saw the market named, and had
+   * nowhere to tap. The chart, the chance over time and everything else
+   * about the question live one route away at /app/events/<key>, and the
+   * only other door to it was the browse list -- find your own market
+   * again among everybody else's.
+   *
+   * The button stays outside the link. A button inside an anchor is
+   * invalid markup and, worse here, puts "leave this position" and "look
+   * at this position" inside one target.
+   */
+  const to = position.market ? `/app/events/${position.market.key}` : null;
+  const facts = (
+    <>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14.5px] font-medium text-ink">{position.label}</p>
+        {title && <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{title}</p>}
+      </div>
+      <div className="flex flex-shrink-0 items-start gap-1.5 text-right">
+        <div>
           <p className="text-[16px] font-semibold leading-none text-ink tabular-numeric">
             {usd(position.value)}
           </p>
           <p className="mt-1 text-[12px] text-ink-3">worth about</p>
         </div>
+        {to && (
+          <ChevronRight
+            className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3"
+            aria-hidden="true"
+          />
+        )}
       </div>
+    </>
+  );
+  return (
+    <div
+      className="rounded-xl border border-hairline bg-card px-4 py-3.5"
+      data-testid={testId ?? `position-${position.outcome}-${position.side}`}
+    >
+      {to ? (
+        <Link
+          to={to}
+          className="flex items-start justify-between gap-3"
+          data-testid={`position-open-${position.outcome}-${position.side}`}
+        >
+          {facts}
+        </Link>
+      ) : (
+        <div className="flex items-start justify-between gap-3">{facts}</div>
+      )}
       <div className="mt-3 flex items-center justify-between gap-3">
         <MoneyNote cost={position.cost} pnl={position.pnl} className="min-w-0 flex-1" />
         <Button

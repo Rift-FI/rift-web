@@ -954,6 +954,25 @@ test.describe("Markets", () => {
     });
   });
 
+  test("a position is a door to its market, from both screens", async ({ page }) => {
+    // The chart, the chance over time and everything else about the
+    // question live on the market's own page. Somebody holding one
+    // landed on the money screen, saw their market named, and had
+    // nowhere to tap: the only other way in was to find it again in the
+    // browse list among everybody else's.
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+
+    await page.getByTestId("position-open-1-0").click();
+    await expect(page).toHaveURL(/\/app\/events\/o1/, { timeout: 45_000 });
+    await expect(page.getByTestId("position-headline-1-0")).toBeVisible();
+
+    // And "1 market running" means that market, not a screen listing it.
+    await page.goto("/app/events?hl=1");
+    await page.getByTestId("events-open-trades").click();
+    await expect(page).toHaveURL(/\/app\/events\/o1/, { timeout: 45_000 });
+  });
+
   test("the tab is there for everyone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);

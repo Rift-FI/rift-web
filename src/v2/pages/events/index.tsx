@@ -443,8 +443,16 @@ function MoneyHeader({ owner }: { owner: string }) {
             value={total.value}
             testId="events-money-note"
           />
+          {/* One market running goes to that market, which is what the
+              words say. It used to go to the money screen for any
+              number, and with exactly one position that is a stop on
+              the way to the page somebody actually meant. */}
           <Link
-            to="/app/events/account"
+            to={
+              positions.length === 1 && positions[0].market
+                ? `/app/events/${positions[0].market.key}`
+                : "/app/events/account"
+            }
             data-testid="events-open-trades"
             className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-accent-primary hover:underline"
           >
