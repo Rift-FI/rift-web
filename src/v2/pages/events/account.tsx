@@ -16,7 +16,7 @@
  */
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import { ArrowDownToLine, ArrowUpFromLine, Sparkles } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Check, Copy, Hash, Sparkles } from "lucide-react";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
@@ -28,7 +28,12 @@ import {
 import { usd } from "./format";
 import { MoneyNote, CashOutSheet, PositionRow } from "./money";
 import { AddMoneySheet, TakeOutSheet } from "./transfer";
-import { markTermsAccepted, needsBackup, needsTerms } from "@/v2/lib/hyperliquid/trading-key";
+import {
+  markTermsAccepted,
+  needsBackup,
+  needsTerms,
+  type SealedTradingKey,
+} from "@/v2/lib/hyperliquid/trading-key";
 import { BackupFirst, RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
 import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
@@ -249,6 +254,72 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
   );
 }
 
+/**
+ * The address this account's money is held under.
+ *
+ * It was shown nowhere, and that turned an ordinary question -- "my
+ * balance says zero, where did my deposit go" -- into something only
+ * a block explorer and the source could answer. A deposit lands at this
+ * address and nowhere else, so a person should be able to read it off
+ * the screen and check it themselves.
+ *
+ * Deliberately not called a wallet or a key. It is the account number,
+ * it is safe to show anyone, and the twelve words are the secret.
+ */
+function AccountAddress({ record }: { record: SealedTradingKey }) {
+  const [copied, setCopied] = useState(false);
+  const address = record.address;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // A denied clipboard is not worth an error state: the address is
+      // on the screen in full and can be read off it.
+    }
+  }
+
+  return (
+    <section
+      className="rounded-xl border border-hairline bg-card px-5 py-5"
+      data-testid="account-address"
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-teal-tint">
+          <Hash className="h-[18px] w-[18px] text-hue-teal" strokeWidth={1.9} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold text-ink">Your account number</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-ink-2">
+            Money you add is held here. Safe to show anyone.
+          </p>
+        </div>
+      </div>
+      <p
+        data-testid="account-address-value"
+        className="mt-3.5 break-all rounded-lg bg-surface-subtle px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-ink-2"
+      >
+        {address}
+      </p>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        data-testid="account-address-copy"
+        className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-accent-primary hover:underline"
+      >
+        {copied ? (
+          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </section>
+  );
+}
+
 /* ── the screen ───────────────────────────────────────────────────── */
 
 function AccountScreen() {
@@ -323,6 +394,7 @@ function AccountScreen() {
             />
             <Holdings positions={positions} onCashOut={setLeaving} />
             <HowItWorks />
+            <AccountAddress record={key} />
             <RecoveryPhraseCard owner={owner} record={key} />
             <RestoreCard owner={owner} existing={key} onRestored={() => void refetch()} />
           </>

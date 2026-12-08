@@ -128,14 +128,31 @@ function recordKey(owner: string): string {
   return owner.toLowerCase();
 }
 
-export async function loadSealed(owner: string): Promise<SealedTradingKey | null> {
-  if (typeof indexedDB === "undefined") return null;
+/**
+ * Read the record, keeping "there is none" apart from "I could not look".
+ *
+ * These are the same answer to a screen deciding whether to show a
+ * balance, and emphatically not the same answer to code deciding whether
+ * to mint a new key. A blocked or transiently failing store that reads
+ * as "no account" sends the next deposit to a brand new address and
+ * leaves the last one's money behind, under a key the owner still has
+ * but the app has stopped asking about.
+ */
+async function readSealed(
+  owner: string,
+): Promise<{ ok: true; record: SealedTradingKey | null } | { ok: false }> {
+  if (typeof indexedDB === "undefined") return { ok: false };
   try {
     const row = await idb<SealedTradingKey | undefined>("readonly", (s) => s.get(recordKey(owner)));
-    return row ?? null;
+    return { ok: true, record: row ?? null };
   } catch {
-    return null; // storage blocked (private mode, ITP) — treat as "none"
+    return { ok: false }; // storage blocked (private mode, ITP)
   }
+}
+
+export async function loadSealed(owner: string): Promise<SealedTradingKey | null> {
+  const r = await readSealed(owner);
+  return r.ok ? r.record : null;
 }
 
 export async function hasTradingKey(owner: string): Promise<boolean> {
@@ -239,8 +256,17 @@ export async function createTradingKey(opts: {
   rpId: string;
   credIdsB64?: string[];
 }): Promise<SealedTradingKey> {
-  const existing = await loadSealed(opts.owner);
-  if (existing) return existing;
+  // Not loadSealed: this is the one caller that must not treat a failed
+  // read as an empty one. Minting a second key for an owner who already
+  // has one is how money ends up at an address the app no longer asks
+  // about, and it cannot be undone from here.
+  const existing = await readSealed(opts.owner);
+  if (!existing.ok) {
+    throw new Error(
+      "Could not read this device's stored account. Close any private window, allow site data, and try again. Nothing was created.",
+    );
+  }
+  if (existing.record) return existing.record;
 
   const prfSeed = newPrfSaltSeed();
   const hkdfSalt = crypto.getRandomValues(new Uint8Array(16));

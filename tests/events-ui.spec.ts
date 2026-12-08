@@ -750,6 +750,18 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("events-money-strip")).toHaveCount(0);
   });
 
+  test("the account screen shows the address the money is held under", async ({ page }) => {
+    await open(page, "/app/events/account", { parked: 10 });
+    await restore(page);
+    // The address a deposit lands at, readable off the screen. Without
+    // it, "my balance says zero" can only be answered with a block
+    // explorer and the source.
+    await expect(page.getByTestId("account-address-value")).toContainText(TRADING_ADDRESS, {
+      timeout: 45_000,
+      ignoreCase: true,
+    });
+  });
+
   test("the tab is there for everyone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
