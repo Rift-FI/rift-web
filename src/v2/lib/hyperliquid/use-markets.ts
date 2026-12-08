@@ -33,13 +33,17 @@ import {
   loadMarkets,
   placeOrder,
   quoteSell,
-  roundPx,
+  measure,
   outcomeFills,
+  roundPx,
   roundSz,
+  ruleFor,
   type BookLevel,
   type Candle,
   type Holding,
   type Market,
+  type Measured,
+  type Rule,
   type Side,
   type Trade,
 } from "./outcomes";
@@ -401,10 +405,18 @@ export function usePositions(owner: string | undefined) {
   // deleted at the venue, and the result that arrives afterwards carries
   // nothing but the coin.
   useEffect(() => {
-    const next: Record<string, { title: string; label: string }> = {};
+    const next: Record<string, Omit<Remembered, "at">> = {};
     for (const p of positions) {
       if (!p.market) continue;
-      next[coinFor(p.outcome, p.side)] = { title: p.market.title, label: p.label };
+      // The ANSWER's rule, not the card's: a ladder's rungs each carry
+      // their own level, and the card's fields hold only the first.
+      const choice = p.market.choices.find((c) => c.outcome === p.outcome);
+      const rule = choice ? ruleFor(p.market, choice) : null;
+      next[coinFor(p.outcome, p.side)] = {
+        title: p.market.title,
+        label: p.label,
+        ...(rule ? { rule } : {}),
+      };
     }
     rememberLabels(next);
   }, [positions]);
@@ -453,6 +465,13 @@ interface Remembered {
   title: string;
   /** The side held, in the words the ticket used. */
   label: string;
+  /**
+   * How it settles, for a price market. Copied because the venue
+   * deletes the rule along with the market, while the price it points
+   * at outlives both -- so this is what makes a result checkable
+   * instead of merely asserted.
+   */
+  rule?: Rule;
   at: number;
 }
 
@@ -471,7 +490,7 @@ function readLabels(): Record<string, Remembered> {
 /** Keep the store from growing without bound on a heavy account. */
 const MAX_LABELS = 300;
 
-function rememberLabels(next: Record<string, { title: string; label: string }>): void {
+function rememberLabels(next: Record<string, Omit<Remembered, "at">>): void {
   const keys = Object.keys(next);
   if (!keys.length) return;
   try {
@@ -479,7 +498,14 @@ function rememberLabels(next: Record<string, { title: string; label: string }>):
     let changed = false;
     for (const k of keys) {
       const have = all[k];
-      if (have && have.title === next[k].title && have.label === next[k].label) continue;
+      if (
+        have &&
+        have.title === next[k].title &&
+        have.label === next[k].label &&
+        JSON.stringify(have.rule ?? null) === JSON.stringify(next[k].rule ?? null)
+      ) {
+        continue;
+      }
       all[k] = { ...next[k], at: Date.now() };
       changed = true;
     }
@@ -501,6 +527,8 @@ export interface Entry extends Trade {
   title?: string;
   /** The side traded, in the words it was bought under. */
   label?: string;
+  /** How it settles, for a price market this device saw while it existed. */
+  rule?: Rule;
 }
 
 export interface History {
@@ -547,7 +575,7 @@ export function useHistory(owner: string | undefined) {
     const known = readLabels();
     const entries: Entry[] = trades.map((t) => {
       const hit = known[t.coin];
-      return { ...t, title: hit?.title, label: hit?.label };
+      return { ...t, title: hit?.title, label: hit?.label, rule: hit?.rule };
     });
     let realised = 0;
     let spent = 0;
@@ -561,6 +589,24 @@ export function useHistory(owner: string | undefined) {
   }, [q.data]);
 
   return { ...data, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
+}
+
+/**
+ * What the underlying did at the moment a market was decided.
+ *
+ * Read only when somebody opens the proof, because it is one request
+ * per settled market and nobody needs all of them at once. Cached hard:
+ * the answer is a minute of history that happened and cannot change.
+ */
+export function useMeasured(rule: Rule | undefined) {
+  return useQuery<Measured>({
+    queryKey: ["hl", "measured", NET, rule?.coin ?? "", rule?.at ?? 0],
+    enabled: Boolean(rule),
+    queryFn: () => measure(NET, rule!),
+    staleTime: Infinity,
+    gcTime: 60 * 60_000,
+    retry: 1,
+  });
 }
 
 /** Shares of one outcome side held by this address. */

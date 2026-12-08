@@ -28,7 +28,8 @@ const META = {
     {
       outcome: 1,
       name: "crypto_above",
-      description: "perp:BTC|strike:120000|time:20270101-0000",
+      description:
+        "perp:BTC|priceDescription:the BTC perp trade|seconds:90|threshold:120000|time:20270101-0000",
       venue: "out",
       deployerFeeScale: "1",
       sideSpecs: [{ name: "Above" }, { name: "Below" }],
@@ -49,7 +50,7 @@ const META = {
 };
 
 const TEMPLATES = [
-  { id: "crypto_above", name: "Will {perp} be above {strike} on {time}?" },
+  { id: "crypto_above", name: "Will {perp} be above {threshold} on {time}?" },
   { id: "sports_winner", name: "{competition} {stage} winner" },
   { id: "sports_win", name: "{participant}" },
 ];
@@ -129,6 +130,8 @@ interface Opts {
    * why a position writes its own name down while it still can.
    */
   gone?: number[];
+  /** The underlying's price history is unavailable, so the proof cannot measure. */
+  priceDown?: boolean;
 }
 
 const BOOKS = {
@@ -227,6 +230,28 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
       case "candleSnapshot": {
         const req = body.req ?? {};
         asked?.push({ interval: req.interval, ms: Number(req.endTime) - Number(req.startTime) });
+        // An underlying instrument, asked for by the resolution proof.
+        // Priced in thousands rather than in 0..1, because that is what
+        // makes the proof's own axis and wording different from a
+        // market's.
+        if (typeof req.coin === "string" && !req.coin.startsWith("#")) {
+          if (opts.priceDown) return route.fulfill({ status: 500, body: "nope" });
+          const base = Number(req.startTime);
+          return json(
+            Array.from({ length: 36 }, (_, i) => {
+              const c = 121_500 - i * 10;
+              return {
+                t: base + i * 60_000,
+                o: String(c),
+                h: String(c + 20),
+                l: String(c - 20),
+                c: String(c),
+                v: "1000",
+                n: 100,
+              };
+            }),
+          );
+        }
         return json(Array.from({ length: 24 }, (_, i) => candle(i, 0.5 + i * 0.005)));
       }
       // The venue answers for the address it was asked about and knows
@@ -770,6 +795,100 @@ test.describe("Markets", () => {
     await page.getByTestId("device-account-use").first().click();
     await expect(page.getByTestId("account-balance")).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("account-balance")).toContainText("$25.00");
+  });
+
+  /**
+   * "I should see the resolution."
+   *
+   * A price market settles on a named instrument at a named time
+   * against a named level, so the result is checkable rather than a
+   * thing to be taken on trust. The catch is that the venue deletes the
+   * RULE along with the market while the price it points at outlives
+   * both, so the rule has to be copied out when the position is taken.
+   */
+  test("a settled market can be checked, not just believed", async ({ page }) => {
+    const venue: Opts = { cash: 5, held: [[1, 0, 20, 10]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    // Rendering the position is what writes the rule down.
+    await expect(page.getByTestId("position-1-0")).toBeVisible({ timeout: 45_000 });
+
+    venue.held = [];
+    venue.cash = 25;
+    venue.gone = [1];
+    venue.settled = [[1, 0, 20, true, 10]];
+
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("account-history")).toBeVisible({ timeout: 45_000 });
+    // Folded by default: somebody who accepts the result should not have
+    // to scroll past the arithmetic.
+    await expect(page.getByTestId("how-settled")).toHaveCount(0);
+    await page.getByTestId("how-settled-toggle").click();
+
+    const proof = page.getByTestId("how-settled");
+    await expect(proof).toBeVisible();
+    // The rule, in the venue's own terms, recovered from a market that
+    // no longer exists.
+    await expect(page.getByTestId("how-settled-rule")).toContainText("BTC");
+    await expect(page.getByTestId("how-settled-rule")).toContainText("had to be above");
+    await expect(page.getByTestId("how-settled-rule")).toContainText("$120,000");
+    // And what the price actually did, read from the underlying.
+    // 121,500 - 30 minutes of -10 = 121,200, which is above the level --
+    // so the measurement and the payout agree, as they must.
+    await expect(page.getByTestId("how-settled-measured")).toContainText("It was $121,200");
+    await expect(page.getByTestId("resolution-chart")).toBeVisible();
+    await expect(proof).toContainText("90-second average");
+    await expect(proof).toContainText("Nothing about it is anyone's opinion.");
+    // The way out to check it independently.
+    const src = page.getByTestId("how-settled-source");
+    await expect(src).toBeVisible();
+    await expect(src).toHaveAttribute("href", /\/trade\/BTC$/);
+    await expect(src).toHaveAttribute("target", "_blank");
+    await expect(src).toHaveAttribute("rel", /noreferrer/);
+  });
+
+  test("a price the venue will not serve is not guessed at", async ({ page }) => {
+    const venue: Opts = { cash: 5, held: [[1, 0, 20, 10]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("position-1-0")).toBeVisible({ timeout: 45_000 });
+
+    venue.held = [];
+    venue.gone = [1];
+    venue.settled = [[1, 0, 20, false, -10]];
+    venue.priceDown = true;
+
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("account-history")).toBeVisible({ timeout: 45_000 });
+    await page.getByTestId("how-settled-toggle").click();
+    // The rule still stands -- it was written down, not fetched.
+    await expect(page.getByTestId("how-settled-rule")).toContainText("had to be above");
+    // But no number is invented for a minute nobody served.
+    await expect(page.getByTestId("how-settled-unknown")).toBeVisible();
+    await expect(page.getByTestId("how-settled-measured")).toHaveCount(0);
+    await expect(page.getByTestId("resolution-chart")).toHaveCount(0);
+    await expect(page.getByTestId("how-settled-source")).toBeVisible();
+  });
+
+  test("a market that is not about a price claims no measurement", async ({ page }) => {
+    // Football. There is no number to look up, so there is no proof to
+    // offer and none is pretended.
+    const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("position-7-0")).toBeVisible({ timeout: 45_000 });
+
+    venue.held = [];
+    venue.gone = [7];
+    venue.settled = [[7, 0, 20, true, 11]];
+
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("account-history")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("account-history")).toContainText("Arsenal");
+    await expect(page.getByTestId("how-settled-toggle")).toHaveCount(0);
   });
 
   test("cashing out is two taps away and says what you get", async ({ page }) => {

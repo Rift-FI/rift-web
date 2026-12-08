@@ -219,6 +219,13 @@ export interface Choice {
   no: Side;
   /** Price of Yes, i.e. the implied chance. */
   chance?: number;
+  /**
+   * This answer's OWN fields, which on a ladder differ per rung: the
+   * card asks one question and each rung carries its own threshold. The
+   * resolution rule is read from here, so it has to be the rung's and
+   * not the card's.
+   */
+  fields: Record<string, string>;
 }
 
 /**
@@ -501,6 +508,7 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
         yes,
         no: sideOf(id, NO, "Not " + label, mids),
         chance: yes.px,
+        fields: childFields,
       });
     }
     if (q.fallbackOutcome) claimed.add(q.fallbackOutcome);
@@ -580,6 +588,7 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
         yes,
         no: sideOf(raw.outcome, NO, other, mids),
         chance: yes.px,
+        fields: f,
       });
     }
     if (choices.length < 2) {
@@ -621,7 +630,7 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
       closesAt: parseVenueTime(fields.time ?? fields.expiry),
       venue: o.venue ?? "out",
       feeScale: Number(o.deployerFeeScale ?? meta.feeScale ?? 1),
-      choices: [{ outcome: o.outcome, label: la, yes, no, chance: yes.px }],
+      choices: [{ outcome: o.outcome, label: la, yes, no, chance: yes.px, fields }],
       // A one-question market's two sides ARE its two answers: the venue
       // names them itself ("Yes"/"No" on a price question, "Arsenal"/
       // "Chelsea" on a two-way fixture) and neither is a negation of the
@@ -716,6 +725,144 @@ export async function holdings(net: HyperliquidNet, address: string): Promise<Ho
     out.push({ outcome: id.outcome, side: id.side, size, cost: Number(b.entryNtl || 0) });
   }
   return out;
+}
+
+/* ── how a market resolves ────────────────────────────────────────── */
+
+/**
+ * The rule a price market settles by, in machine-checkable form.
+ *
+ * WHY IT IS COPIED OUT. A resolved market is deleted at the venue along
+ * with its description and its own candles, so by the time there is a
+ * result to explain there is nowhere left to read the rule from. The
+ * price it points AT survives indefinitely, because that is the
+ * underlying instrument's history and not the market's. So the rule is
+ * written down when the position is taken and the measurement is read
+ * back afterwards -- which together are the whole proof.
+ *
+ * Only price markets get one. A football result is not a number anybody
+ * can look up, and pretending otherwise would be worse than saying
+ * nothing.
+ */
+export interface Rule {
+  /** The instrument whose price decides it, e.g. "BTC" or "xyz:CL". */
+  coin: string;
+  /**
+   * How it settles true for the FIRST side (side 0). Taken from which
+   * fields the market carries, because the venue's templates each
+   * describe a different shape:
+   *
+   *   above  binaryPrice, `threshold` -- over the level at the time.
+   *   touch  priceTouch,  `target`    -- reaches the level at any point.
+   *   band   scalarPrice, `low`+`high`-- finishes inside the range.
+   */
+  test: "above" | "touch" | "band";
+  /** The level, or the bottom of the range on a band. */
+  level: number;
+  /** The top of the range, on a band only. */
+  upper?: number;
+  /** When it is measured, epoch ms. */
+  at: number;
+  /** The averaging window the venue uses, in seconds, when it says one. */
+  seconds?: number;
+  /** The venue's own words for which price feed decides it. */
+  source?: string;
+}
+
+/**
+ * The rule for one answer, or null when it cannot be stated exactly.
+ *
+ * Reads the ANSWER's fields, because a ladder's rungs each carry their
+ * own level. Returns null rather than guessing for:
+ *
+ *  - anything that is not a price question at all (a football result is
+ *    not a number anybody can look up, and dressing one up as a
+ *    measurement would be worse than saying nothing);
+ *  - `binaryPriceExternal`, which names a `feed` and an `instrument`
+ *    instead of a `perp`, so the venue holds no price history to show.
+ */
+export function ruleFor(market: Market, choice: Choice): Rule | null {
+  const f = { ...market.fields, ...choice.fields };
+  const coin = f.perp;
+  if (!coin) return null;
+  const at = parseVenueTime(f.time ?? f.expiry);
+  if (at === undefined) return null;
+
+  const seconds = Number(f.seconds);
+  const extra = {
+    ...(Number.isFinite(seconds) && seconds > 0 ? { seconds } : {}),
+    ...(f.priceDescription ? { source: f.priceDescription } : {}),
+  };
+
+  const low = Number(f.low);
+  const high = Number(f.high);
+  if (f.low !== undefined && f.high !== undefined && Number.isFinite(low) && Number.isFinite(high)) {
+    return { coin, test: "band", level: low, upper: high, at, ...extra };
+  }
+  const threshold = Number(f.threshold);
+  if (f.threshold !== undefined && Number.isFinite(threshold)) {
+    return { coin, test: "above", level: threshold, at, ...extra };
+  }
+  const target = Number(f.target);
+  if (f.target !== undefined && Number.isFinite(target)) {
+    return { coin, test: "touch", level: target, at, ...extra };
+  }
+  return null;
+}
+
+/**
+ * What the underlying actually did around the moment of truth.
+ *
+ * One-minute candles on the underlying instrument, which outlive the
+ * market by design. `at` is the close of the minute the rule names --
+ * the venue settles on an average over `seconds`, so this is the
+ * measurement a person can check rather than a claim to be the venue's
+ * own arithmetic, and the screen says so.
+ */
+export interface Measured {
+  /** Close of the minute the rule names. Undefined when nothing is served. */
+  at?: number;
+  /** The minutes around it, oldest first, for drawing. */
+  path: { t: number; c: number }[];
+  /** Highest and lowest the price went over the window drawn. */
+  high?: number;
+  low?: number;
+}
+
+export async function measure(
+  net: HyperliquidNet,
+  rule: Rule,
+  spanMs = 30 * 60_000,
+): Promise<Measured> {
+  const raw = await info<{ t: number; c: string; h: string; l: string }[]>(net, {
+    type: "candleSnapshot",
+    req: {
+      coin: rule.coin,
+      interval: "1m",
+      startTime: rule.at - spanMs,
+      endTime: rule.at + 5 * 60_000,
+    },
+  }).catch(() => []);
+  const rows = (Array.isArray(raw) ? raw : []).filter((k) => k && Number.isFinite(Number(k.c)));
+  const path = rows.map((k) => ({ t: k.t, c: Number(k.c) }));
+  // The candle whose minute the rule names, not merely the nearest one:
+  // a gap in the feed should read as "not served" rather than quietly
+  // answering with a different minute.
+  // Both sides as a minute INDEX. Comparing an index against a
+  // timestamp never matches, so every result read as "the venue did not
+  // serve that minute" while the chart beside it drew the data fine.
+  const minute = Math.floor(rule.at / 60_000);
+  const hit = rows.find((k) => Math.floor(k.t / 60_000) === minute);
+  return {
+    ...(hit ? { at: Number(hit.c) } : {}),
+    path,
+    ...(rows.length
+      ? {
+          high: Math.max(...rows.map((k) => Number(k.h))),
+          low: Math.min(...rows.map((k) => Number(k.l))),
+        }
+      : {}),
+  };
 }
 
 /* ── history ──────────────────────────────────────────────────────── */

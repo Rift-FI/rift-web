@@ -474,6 +474,77 @@ export function EventChart({
   );
 }
 
+/* ── how a market resolved ────────────────────────────────────────── */
+
+/**
+ * The price the result turned on, with the level it had to beat.
+ *
+ * This is the whole proof in one picture: the underlying's own minutes
+ * either side of the moment, the threshold as a flat line, and the
+ * reader can see which side of it the price was. It draws the
+ * UNDERLYING, not the market -- the market's own history is deleted
+ * with it, and the instrument's is not.
+ */
+export function ResolutionChart({
+  coin,
+  level,
+  at,
+  path,
+  className,
+}: {
+  /** The instrument, for the axis label only. */
+  coin: string;
+  /** The level to draw as a flat line. Omitted when the rule is a range. */
+  level?: number;
+  /** When it was measured, so the moment can be found on the axis. */
+  at: number;
+  path: { t: number; c: number }[];
+  className?: string;
+}) {
+  const series = useMemo<Series>(() => {
+    const pts = [...path].sort((a, z) => a.t - z.t).map((k) => ({ t: k.t, v: k.c }));
+    // The band must reach the threshold, or the line the whole picture
+    // is measured against sits off the card and proves nothing.
+    const vals = level === undefined ? pts.map((p) => p.v) : [...pts.map((p) => p.v), level];
+    const lo = Math.min(...vals);
+    const hi = Math.max(...vals);
+    // A threshold far from where the price went would squash the price
+    // into a flat smear, so the pad is a share of the whole span rather
+    // than of the price.
+    const pad = Math.max((hi - lo) * 0.12, Math.abs(hi) * 0.0005, 0.01);
+    const dp = hi < 10 ? 3 : hi < 1000 ? 2 : 0;
+    return {
+      points: pts,
+      band: { lo: lo - pad, hi: hi + pad },
+      // Deliberately not green or rose: the colour must not editorialise
+      // about whose side won.
+      colorVar: "--color-hue-blue",
+      format: (v) => "$" + v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp }),
+      step: hi < 10 ? 0.001 : hi < 1000 ? 0.01 : 1,
+      ...(level === undefined ? {} : { reference: { price: level, title: "had to beat" } }),
+    };
+  }, [path, level]);
+
+  if (path.length < 2) return null;
+  return (
+    <div className={cn("rounded-lg border border-hairline bg-card pt-2", className)} data-testid="resolution-chart">
+      <div className="relative h-[150px] w-full">
+        <Plot series={series} intraday />
+      </div>
+      <p className="px-4 pb-2.5 pt-1 text-[11.5px] text-ink-3">
+        {coin} around{" "}
+        {new Date(at).toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })}
+        .
+      </p>
+    </div>
+  );
+}
+
 /* ── the account's own curve ──────────────────────────────────────── */
 
 /**

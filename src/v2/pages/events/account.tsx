@@ -22,6 +22,8 @@ import {
   ArrowUpFromLine,
   Check,
   Copy,
+  ChevronDown,
+  ExternalLink,
   Hash,
   Minus,
   Plus,
@@ -39,6 +41,7 @@ import {
   usePositions,
   useHistory,
   useDeviceAccounts,
+  useMeasured,
   useAccountCurve,
   ACCOUNT_RANGES,
   type AccountRange,
@@ -59,7 +62,7 @@ import { RestoreCard } from "./restore";
 import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
 import { AccountsOnDevice, ReconnectAccount } from "./accounts-on-device";
 import { OtherDeviceNote, useAccountsElsewhere } from "./other-device";
-import { AccountChart, Segmented } from "./chart";
+import { AccountChart, ResolutionChart, Segmented } from "./chart";
 
 /* ── the balance ──────────────────────────────────────────────────── */
 
@@ -205,6 +208,152 @@ function says(e: Entry): string {
   }
 }
 
+/**
+ * Where to go and check the price yourself.
+ *
+ * The one place in Markets that points off Rift. It earns that: a
+ * result somebody can only take our word for is not a result, and the
+ * price feed a market settles on is public. The link text names no
+ * venue -- the address does, which is unavoidable and is the point.
+ */
+function sourceUrl(coin: string): string | null {
+  // Only a plain instrument has a page at a predictable address. The
+  // venue's own prefixed symbols do not, and a link that 404s is worse
+  // than no link.
+  if (!/^[A-Z0-9]{2,12}$/.test(coin)) return null;
+  return `https://app.hyperliquid.xyz/trade/${coin}`;
+}
+
+/** $47,419 / $59.572 -- the precision the instrument actually trades in. */
+function price(v: number): string {
+  const dp = v < 10 ? 3 : v < 1000 ? 2 : 0;
+  return "$" + v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+
+/**
+ * How a result was reached, shown rather than asserted.
+ *
+ * A price market settles on a named instrument at a named time against
+ * a named level -- nothing about it is a judgement call, which means it
+ * can be proved. The rule was copied out of the market when the
+ * position was taken, because the venue deletes the rule along with the
+ * market; the price it points at is the instrument's own history, which
+ * outlives both and is read back here.
+ *
+ * Folded by default. Somebody who accepts the result should not have to
+ * scroll past the arithmetic, and somebody who does not should not have
+ * to ask anyone for it.
+ */
+function HowItSettled({ entry }: { entry: Entry }) {
+  const [open, setOpen] = useState(false);
+  const rule = entry.rule;
+  const { data: measured, isLoading } = useMeasured(open ? rule : undefined);
+  if (!rule) return null;
+
+  const url = sourceUrl(rule.coin);
+  const got = measured?.at;
+  // What the rule required of the side that was HELD. Side 1 is the
+  // negation of side 0, so the requirement flips with it.
+  const yes = entry.side === 0;
+
+  return (
+    <div className="mt-2.5 border-t border-hairline pt-2.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        data-testid="how-settled-toggle"
+        className="flex cursor-pointer items-center gap-1 text-[12.5px] font-semibold text-accent-primary hover:underline"
+      >
+        {open ? "Hide the detail" : "How this settled"}
+        <ChevronDown
+          className={cn("h-3.5 w-3.5 transition-transform duration-150", open && "rotate-180")}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div className="mt-2.5" data-testid="how-settled">
+          <p className="text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-rule">
+            <span className="font-semibold text-ink">{rule.coin}</span> had to{" "}
+            {rule.test === "band" ? (
+              <>
+                {yes ? "finish between " : "finish outside "}
+                <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
+                {" and "}
+                <span className="font-semibold text-ink tabular-numeric">
+                  {price(rule.upper ?? rule.level)}
+                </span>
+              </>
+            ) : rule.test === "touch" ? (
+              <>
+                {yes ? "reach " : "never reach "}
+                <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
+              </>
+            ) : (
+              <>
+                {yes ? "be above " : "be at or below "}
+                <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
+              </>
+            )}
+            {rule.test === "touch" ? " at any point before " : " at "}
+            {new Date(rule.at).toLocaleString(undefined, {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+            .
+          </p>
+          {isLoading && !measured ? (
+            <Skeleton className="mt-2 h-4 w-40 rounded" />
+          ) : got === undefined ? (
+            /* The feed did not serve that minute. Saying nothing beats
+               quoting a neighbouring minute as though it were the one
+               the rule names. */
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-3" data-testid="how-settled-unknown">
+              The price for that exact minute is not being served right now. The link below is the
+              same history the result was taken from.
+            </p>
+          ) : (
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-measured">
+              It was <span className="font-semibold text-ink tabular-numeric">{price(got)}</span>.
+            </p>
+          )}
+          {!!measured?.path.length && (
+            <ResolutionChart
+              coin={rule.coin}
+              /* A range has two bounds and the plot draws one line, so
+                 it gets none: the sentence above carries both numbers
+                 and a single bound drawn alone would read as the rule. */
+              level={rule.test === "band" ? undefined : rule.level}
+              at={rule.at}
+              path={measured.path}
+              className="mt-2.5"
+            />
+          )}
+          <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">
+            {rule.seconds
+              ? `Settled on the ${rule.seconds}-second average around that moment, so it can sit slightly off the single minute drawn here.`
+              : "Settled on the price at that moment."}{" "}
+            Nothing about it is anyone's opinion.
+          </p>
+          {url && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-testid="how-settled-source"
+              className="mt-2 inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-primary hover:underline"
+            >
+              Check the price yourself
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HistoryRow({ entry }: { entry: Entry }) {
   const { Icon, fg, bg } = look(entry);
   // A buy realises nothing, so it gets no figure rather than a zero that
@@ -228,6 +377,7 @@ function HistoryRow({ entry }: { entry: Entry }) {
           )}
           <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{says(entry)}</p>
           <p className="mt-1 text-[11.5px] text-ink-3">{when(entry.time)}</p>
+          {entry.kind === "settle" && <HowItSettled entry={entry} />}
         </div>
         {shows && (
           <p
