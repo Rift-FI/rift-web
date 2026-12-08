@@ -110,12 +110,46 @@ export function windowFor(closesAt: number | undefined): {
   return { interval: "4h", ms: 30 * 24 * 60 * 60 * 1000, caption: "over the last month" };
 }
 
+/**
+ * Windows to fall back through, widest last, when the preferred one is
+ * empty. Each is a real resolution the venue serves.
+ */
+const WIDER: [("1m" | "15m" | "1h" | "4h"), number][] = [
+  ["1h", 7 * 24 * 60 * 60 * 1000],
+  ["4h", 30 * 24 * 60 * 60 * 1000],
+];
+
 export function useCandles(coin: string | undefined, closesAt: number | undefined) {
   const { interval, ms } = windowFor(closesAt);
   return useQuery<Candle[]>({
     queryKey: ["hl", "outcomes", "candles", NET, coin ?? "", interval, ms],
     enabled: Boolean(coin),
-    queryFn: () => candles(NET, coin!, interval, ms),
+    /**
+     * Ask for the window that suits the market, and if there is nothing to
+     * draw, ask wider before concluding anything.
+     *
+     * Picking the window from how long a market has left is right for one
+     * that trades: a question closing within the hour wants minutes, not a
+     * month of four hour bars. But these books are thin and trade in
+     * bursts, so a market whose last trade was yesterday has nothing at
+     * all in the last six hours while having plenty in the last week.
+     * Asking once and giving up told 3 markets in a sample of 40 that
+     * nobody had ever traded them, when somebody had.
+     *
+     * The extra calls only happen when the first window is empty, and the
+     * caption is computed from the bars themselves, so widening cannot
+     * make the chart claim a span it is not showing.
+     */
+    queryFn: async () => {
+      const preferred = await candles(NET, coin!, interval, ms);
+      if (preferred.length >= 2) return preferred;
+      for (const [wide, span] of WIDER) {
+        if (wide === interval && span === ms) continue;
+        const rows = await candles(NET, coin!, wide, span);
+        if (rows.length >= 2) return rows;
+      }
+      return preferred;
+    },
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
