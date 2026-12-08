@@ -112,6 +112,9 @@ export async function signUserAction(opts: {
   nonce: number;
 }): Promise<SignedAction> {
   const fields = USER_SIGNED_TYPES[opts.primaryType];
+  // An invariant, not copy: it fires only if a caller invents a primary type
+  // this module has no schema for. It still avoids naming the venue, because
+  // the sheets print error.message and "anywhere at all" means this too.
   if (!fields) throw new Error("unknown signing type: " + opts.primaryType);
 
   const message: Record<string, unknown> = { hyperliquidChain: opts.net, ...opts.payload };

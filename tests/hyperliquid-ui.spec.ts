@@ -118,14 +118,21 @@ test.describe("the Hyperliquid screen", () => {
     await expect(page.getByTestId("advanced-hyperliquid")).toHaveCount(0);
   });
 
-  test("the unlock link opens it, and shows up under Advanced afterwards", async ({ page }) => {
+  test("the unlock link opens it, and it is still never advertised anywhere", async ({ page }) => {
     await open(page);
     await expect(page.getByTestId("hl-risk")).toBeVisible({ timeout: 30_000 });
-    // Persisted, so the next visit needs no link.
+
+    // Unlocked or not, nothing in the app offers this screen by name. Markets
+    // is the tab people get; this one is reachable only by typing the path,
+    // which is what keeps the word off every screen.
     await page.goto("/app/advanced");
-    await expect(page.getByTestId("advanced-hyperliquid")).toBeVisible({ timeout: 30_000 });
-    await page.getByTestId("advanced-hyperliquid").click();
-    await expect(page.getByTestId("hl-risk")).toBeVisible();
+    await expect(page.getByTestId("advanced-list")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("advanced-hyperliquid")).toHaveCount(0);
+    await expect(page.getByTestId("advanced-list")).not.toContainText("Hyperliquid");
+
+    // Persisted, so the next visit needs no link.
+    await page.goto("/app/hyperliquid");
+    await expect(page.getByTestId("hl-risk")).toBeVisible({ timeout: 30_000 });
 
     // ?hl=0 closes it again.
     await page.goto("/app/hyperliquid?hl=0");

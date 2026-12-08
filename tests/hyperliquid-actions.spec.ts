@@ -195,7 +195,7 @@ test.describe("signing actions", () => {
         payload: {},
         nonce: 1,
       }),
-    ).rejects.toThrow(/unknown Hyperliquid primary type/);
+    ).rejects.toThrow(/unknown signing type/);
   });
 });
 
