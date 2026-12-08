@@ -718,6 +718,128 @@ export async function holdings(net: HyperliquidNet, address: string): Promise<Ho
   return out;
 }
 
+/* ── history ──────────────────────────────────────────────────────── */
+
+/**
+ * What one line of history is.
+ *
+ * WHY THIS HAS TO EXIST. When a market gets its result the venue deletes
+ * it: the outcome leaves `outcomeMeta`, leaves the spot universe and
+ * leaves `allMids`, the position leaves the holder's balance, and a
+ * winner is credited in USDC. Every one of those is correct, and
+ * together they mean a settled position vanishes with nothing left
+ * behind -- the balance quietly goes up and the market is simply no
+ * longer there.
+ *
+ * To the person who was holding it, that is indistinguishable from the
+ * money disappearing. Fills are the only record of any of it: the buy,
+ * the sale, and the resolution. Nothing else at the venue remembers.
+ */
+export type TradeKind = "buy" | "sell" | "settle" | "merge";
+
+export interface Trade {
+  outcome: number;
+  side: number;
+  /** The info coin, so a name can be recalled for it after deletion. */
+  coin: string;
+  kind: TradeKind;
+  /** Shares bought, sold or settled. */
+  size: number;
+  /** Price per share, 0 to 1. Exactly 1 or 0 on a resolution. */
+  px: number;
+  /** USDC that moved: what went in on a buy, what came back otherwise. */
+  amount: number;
+  /**
+   * Realised profit or loss, as the venue reports it, net of its fee.
+   * Zero on a buy, which realises nothing.
+   */
+  pnl: number;
+  fee: number;
+  /** On a resolution only: whether this side is what happened. */
+  won?: boolean;
+  time: number;
+  hash?: string;
+}
+
+interface RawFill {
+  coin: string;
+  px: string;
+  sz: string;
+  time: number;
+  dir: string;
+  closedPnl?: string;
+  fee?: string;
+  hash?: string;
+}
+
+/** How far back history is read. A month of a person's own trades. */
+export const HISTORY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+function kindOf(dir: string, px: number): TradeKind | null {
+  // The venue's own words. "Settlement" is a resolution, priced at
+  // exactly 1 or 0; "Merge Outcome" is both sides of one answer
+  // cancelling back into cash.
+  if (dir === "Settlement") return "settle";
+  if (dir === "Merge Outcome") return "merge";
+  if (dir === "Buy" || dir === "Open Long") return "buy";
+  if (dir === "Sell" || dir === "Close Long") return "sell";
+  // An unrecognised direction is still money moving, and guessing which
+  // way would put a wrong sign on somebody's history. Priced at the ends
+  // it can only be a resolution; otherwise it is left out rather than
+  // reported wrong.
+  if (px === 1 || px === 0) return "settle";
+  return null;
+}
+
+/**
+ * Every trade this address made on event markets, newest first.
+ *
+ * `closedPnl` is the venue's own figure for what a position realised, so
+ * it is reported rather than re-derived -- our own cost basis is read
+ * from a balance that no longer exists by the time a result arrives.
+ */
+export async function outcomeFills(
+  net: HyperliquidNet,
+  address: string,
+  since = Date.now() - HISTORY_WINDOW_MS,
+): Promise<Trade[]> {
+  const fills = await info<RawFill[]>(net, {
+    type: "userFillsByTime",
+    user: address,
+    startTime: since,
+    // Aggregated fills merge same-price trades, which would merge two
+    // resolutions of the same market on the same tick into one line.
+    aggregateByTime: false,
+  });
+  const out: Trade[] = [];
+  for (const f of Array.isArray(fills) ? fills : []) {
+    const id = outcomeFromCoin(f?.coin ?? "");
+    if (!id) continue;
+    const size = Number(f.sz || 0);
+    if (!(size > 0)) continue;
+    const px = Number(f.px);
+    if (!Number.isFinite(px)) continue;
+    const kind = kindOf(f.dir ?? "", px);
+    if (!kind) continue;
+    const fee = Number(f.fee || 0);
+    out.push({
+      outcome: id.outcome,
+      side: id.side,
+      coin: f.coin,
+      kind,
+      size,
+      px,
+      amount: size * px,
+      pnl: kind === "buy" ? 0 : Number(f.closedPnl || 0) - fee,
+      fee,
+      ...(kind === "settle" ? { won: px > 0.5 } : {}),
+      time: f.time,
+      hash: f.hash,
+    });
+  }
+  return out.sort((a, b) => b.time - a.time);
+}
+
 /* ── trading ──────────────────────────────────────────────────────── */
 
 export class OrderRejected extends Error {}

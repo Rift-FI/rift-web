@@ -105,6 +105,30 @@ interface Opts {
   untraded?: string[];
   /** The venue refuses to say what traded today. */
   volumeDown?: boolean;
+  /**
+   * Markets that have had their result, as the venue reports them: a
+   * fill with dir "Settlement" at exactly 1 or 0. Given as
+   * [outcome, side, size, won, pnl].
+   *
+   * A settled market is DELETED at the venue, so a fixture that settles
+   * one should also take it out of META -- which is the situation this
+   * exists to reproduce: shares gone, market gone, money in cash, and
+   * until now nothing anywhere saying so.
+   */
+  settled?: [number, number, number, boolean, number][];
+  /**
+   * Trades the venue has on record for this address, as
+   * [outcome, side, dir, size, price, pnl]. `settled` is sugar over
+   * this for the common case.
+   */
+  fills?: [number, number, "Buy" | "Sell" | "Merge Outcome", number, number, number][];
+  /**
+   * Outcomes the venue has deleted, which is what it does the moment a
+   * market resolves: gone from the meta, gone from the spot universe,
+   * gone from the mids. Nothing is left to read a title from, which is
+   * why a position writes its own name down while it still can.
+   */
+  gone?: number[];
 }
 
 const BOOKS = {
@@ -133,13 +157,24 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
     const body = JSON.parse(route.request().postData() || "{}");
     const json = (v: unknown) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify(v) });
+    const dead = (outcome: number) => (opts.gone ?? []).includes(outcome);
+    const mids = Object.fromEntries(
+      Object.entries(MIDS).filter(([coin]) => !dead(Math.floor(Number(coin.slice(1)) / 10))),
+    );
     switch (body.type) {
       case "outcomeMeta":
-        return json(META);
+        return json({
+          ...META,
+          outcomes: META.outcomes.filter((o) => !dead(o.outcome)),
+          questions: META.questions.map((q) => ({
+            ...q,
+            namedOutcomes: q.namedOutcomes.filter((id) => !dead(id)),
+          })),
+        });
       case "outcomeTemplates":
         return json(TEMPLATES);
       case "allMids":
-        return json(MIDS);
+        return json(mids);
       /**
        * Every market's day in one answer, which is how the list decides
        * what to show. The venue returns [meta, contexts] and only the
@@ -149,7 +184,7 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
         if (opts.volumeDown) return route.fulfill({ status: 500, body: "nope" });
         return json([
           { universe: [] },
-          Object.keys(MIDS).map((coin) => ({
+          Object.keys(mids).map((coin) => ({
             coin,
             dayNtlVlm: opts.untraded?.includes(coin) ? "0" : "4821.5",
             markPx: MIDS[coin],
@@ -217,6 +252,34 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
             })),
           ],
         });
+      case "userFillsByTime":
+        if (!knownUser(body.user)) return json([]);
+        return json([
+          ...(opts.settled ?? []).map(([o, side, size, won, pnl], i) => ({
+            coin: "#" + (o * 10 + side),
+            px: won ? "1.0" : "0.0",
+            sz: String(size),
+            side: "A",
+            time: Date.now() - (i + 1) * 3_600_000,
+            startPosition: String(size),
+            dir: "Settlement",
+            closedPnl: String(pnl),
+            fee: "0.0",
+            feeToken: "USDC",
+          })),
+          ...(opts.fills ?? []).map(([o, side, dir, size, px, pnl], i) => ({
+            coin: "#" + (o * 10 + side),
+            px: String(px),
+            sz: String(size),
+            side: dir === "Buy" ? "B" : "A",
+            time: Date.now() - (i + 20) * 3_600_000,
+            startPosition: "0.0",
+            dir,
+            closedPnl: String(pnl),
+            fee: "0.0",
+            feeToken: "USDC",
+          })),
+        ]);
       case "clearinghouseState":
         if (!knownUser(body.user))
           return json({ marginSummary: { accountValue: "0" }, withdrawable: "0", assetPositions: [] });
@@ -527,6 +590,186 @@ test.describe("Markets", () => {
       "You put $10.00 on markets, worth $12.40 now.",
     );
     await expect(page.getByTestId("events-money-note")).toContainText("up $2.40");
+  });
+
+  /**
+   * The bug this pair exists for.
+   *
+   * A market that gets its result is DELETED at the venue: the outcome
+   * leaves the meta, the shares leave the balance, and a winner is paid
+   * in cash. All correct, and the effect on screen was that a position
+   * vanished, the total quietly changed, and nothing anywhere said a
+   * result had come in -- which reads, to the person who was holding it,
+   * exactly like the money going missing.
+   */
+  test("a market that got its result says so, and says what it paid", async ({ page }) => {
+    // 20 on Arsenal at 45c, so it cost $9 and pays $20 if they win.
+    const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("position-7-0")).toBeVisible({ timeout: 45_000 });
+
+    // Arsenal win. The venue pays 20 into cash, takes the shares, and
+    // deletes the market.
+    venue.held = [];
+    venue.cash = 25;
+    venue.gone = [7];
+    venue.settled = [[7, 0, 20, true, 11]];
+
+    await page.goto("/app/events/account?hl=1");
+    const results = page.getByTestId("account-history");
+    await expect(results).toBeVisible({ timeout: 45_000 });
+    await expect(results).toContainText("Arsenal");
+    await expect(results).toContainText("It happened. You were paid $20.00");
+    await expect(results).toContainText("$11.00");
+    // The money is where the result says it is.
+    await expect(page.getByTestId("account-balance")).toContainText("$25.00");
+    // And the position it replaced is gone, not duplicated.
+    await expect(page.getByTestId("position-7-0")).toHaveCount(0);
+  });
+
+  test("a market that did not happen says that, instead of nothing", async ({ page }) => {
+    const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("position-7-0")).toBeVisible({ timeout: 45_000 });
+
+    venue.held = [];
+    venue.gone = [7];
+    venue.settled = [[7, 0, 20, false, -9]];
+
+    await page.goto("/app/events/account?hl=1");
+    const results = page.getByTestId("account-history");
+    await expect(results).toBeVisible({ timeout: 45_000 });
+    await expect(results).toContainText("It did not happen, so this one paid nothing.");
+    await expect(results).toContainText("$9.00");
+    await expect(page.getByTestId("history-note")).toContainText("Nothing to claim");
+  });
+
+  test("the list says a result came in rather than Nothing running yet", async ({ page }) => {
+    const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events?hl=1");
+    await expect(page.getByTestId("events-open-trades")).toBeVisible({ timeout: 45_000 });
+
+    venue.held = [];
+    venue.cash = 25;
+    venue.gone = [7];
+    venue.settled = [[7, 0, 20, true, 11]];
+
+    await page.goto("/app/events?hl=1");
+    const strip = page.getByTestId("events-money-strip");
+    await expect(strip).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("events-latest-result")).toContainText("You were paid $20.00");
+    await expect(page.getByTestId("events-see-results")).toBeVisible();
+    await expect(strip).not.toContainText("Nothing running yet");
+  });
+
+  test("a result the venue will not report leaves the screen as it was", async ({ page }) => {
+    // No settlements: the section does not exist, and the strip says its
+    // ordinary thing rather than an empty promise about a result.
+    await open(page, "/app/events/account", { cash: 25 });
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("account-balance")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("account-history")).toHaveCount(0);
+    await page.goto("/app/events?hl=1");
+    await expect(page.getByTestId("events-money-strip")).toContainText("Nothing running yet");
+    await expect(page.getByTestId("events-latest-result")).toHaveCount(0);
+  });
+
+  test("the history shows what went in, what came out and the running total", async ({ page }) => {
+    // Put $9 in at 45c, sold half back at 60c for a $1.35 profit, and the
+    // rest resolved as a winner. Nothing is held now.
+    const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
+    await open(page, "/app/events", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("position-7-0")).toBeVisible({ timeout: 45_000 });
+
+    venue.held = [];
+    venue.cash = 22;
+    venue.gone = [7];
+    venue.settled = [[7, 0, 10, true, 5.5]];
+    venue.fills = [
+      [7, 0, "Sell", 10, 0.6, 1.35],
+      [7, 0, "Buy", 20, 0.45, 0],
+    ];
+
+    await page.goto("/app/events/account?hl=1");
+    const history = page.getByTestId("account-history");
+    await expect(history).toBeVisible({ timeout: 45_000 });
+    await expect(history).toContainText("You put in $9.00 when it was a 45% chance.");
+    await expect(history).toContainText("You took out $6.00 before the result.");
+    await expect(history).toContainText("It happened. You were paid $10.00");
+    // A buy realises nothing, so it carries no figure -- not a zero.
+    await expect(page.getByTestId("history-buy-70")).not.toContainText("$0.00");
+    // 5.50 from the result plus 1.35 from the sale.
+    await expect(page.getByTestId("history-realised")).toContainText("up $6.85");
+  });
+
+  /**
+   * The failure that looks like theft.
+   *
+   * A record is filed under the Safe address, and the user record spells
+   * that address differently depending on which endpoint answered. The
+   * owner map normally absorbs that, but when it cannot -- cleared
+   * storage, or an account filed before the map existed -- `loadSealed`
+   * returns null, and null used to mean "this person has no markets
+   * account": the balance strip rendered nothing at all and this screen
+   * offered to open a second account on top of the funded one.
+   */
+  test("an account the sign-in cannot see is offered back, never replaced", async ({ page }) => {
+    const venue: Opts = { cash: 25, held: [[7, 0, 20, 9]] };
+    await open(page, "/app/events/account", venue);
+    await restore(page);
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("account-balance")).toBeVisible({ timeout: 45_000 });
+
+    // Same person, different spelling, and nothing left that remembers
+    // they are the same.
+    const OTHER = "0x0101010101010101010101010101010101010101";
+    await page.route("**/v1/**", async (route) => {
+      if (/\/v1\/me$|\/user$/.test(new URL(route.request().url()).pathname)) {
+        return route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({ user: { ...RICH.user, evmAddress: OTHER, address: OTHER } }),
+        });
+      }
+      return route.fallback();
+    });
+    await page.addInitScript(
+      ([a, key]) => {
+        localStorage.setItem("address", a as string);
+        localStorage.removeItem(key as string);
+      },
+      [OTHER, "rift.markets.owner"],
+    );
+
+    await page.goto("/app/events/account?hl=1");
+    // The way back comes first, with the money on it so it can be
+    // recognised.
+    const card = page.getByTestId("reconnect-account");
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    await expect(card).toContainText("Nothing has moved and nothing is lost");
+    await expect(card).toContainText("$25.00");
+    // Opening another one is possible, but it has to be asked for.
+    await expect(page.getByTestId("account-open")).toHaveCount(0);
+    await expect(page.getByTestId("open-another-anyway")).toBeVisible();
+
+    // The list says so too, instead of showing no balance at all.
+    await page.goto("/app/events?hl=1");
+    await expect(page.getByTestId("events-reconnect")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("events-money-strip")).toHaveCount(0);
+
+    // And taking it back restores the balance.
+    await page.goto("/app/events/account?hl=1");
+    await page.getByTestId("device-account-use").first().click();
+    await expect(page.getByTestId("account-balance")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("account-balance")).toContainText("$25.00");
   });
 
   test("cashing out is two taps away and says what you get", async ({ page }) => {

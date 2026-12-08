@@ -17,17 +17,33 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import { ArrowDownToLine, ArrowUpFromLine, Check, Copy, Hash, Sparkles } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Check,
+  Copy,
+  Hash,
+  Minus,
+  Plus,
+  Sparkles,
+  Trophy,
+  Undo2,
+  XCircle,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import {
   useMarketsCash,
   usePositions,
+  useHistory,
+  useDeviceAccounts,
   useAccountCurve,
   ACCOUNT_RANGES,
   type AccountRange,
   type Position,
+  type Entry,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { usd } from "./format";
 import { MoneyNote, CashOutSheet, PositionRow } from "./money";
@@ -41,7 +57,7 @@ import {
 import { BackupFirst, RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
 import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
-import { AccountsOnDevice } from "./accounts-on-device";
+import { AccountsOnDevice, ReconnectAccount } from "./accounts-on-device";
 import { OtherDeviceNote, useAccountsElsewhere } from "./other-device";
 import { AccountChart, Segmented } from "./chart";
 
@@ -138,6 +154,151 @@ function Holdings({
           />
         ))}
       </div>
+    </section>
+  );
+}
+
+/* ── history ──────────────────────────────────────────────────────── */
+
+/** Dec 8 · 14:32, in the reader's own timezone. */
+function when(t: number): string {
+  return new Date(t).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** The icon and tint for each kind of line, so the list reads at a glance. */
+function look(e: Entry) {
+  if (e.kind === "settle") {
+    return e.won
+      ? { Icon: Trophy, fg: "text-success", bg: "bg-tint-success" }
+      : { Icon: XCircle, fg: "text-ink-3", bg: "bg-surface-subtle" };
+  }
+  if (e.kind === "buy") return { Icon: Plus, fg: "text-hue-blue", bg: "bg-hue-blue-tint" };
+  if (e.kind === "merge") return { Icon: Undo2, fg: "text-ink-2", bg: "bg-surface-subtle" };
+  return { Icon: Minus, fg: "text-hue-violet", bg: "bg-hue-violet-tint" };
+}
+
+/**
+ * What happened, in money, in the words the rest of the product uses.
+ *
+ * Never "shares", never a price in cents: the line says what left the
+ * account or came back, and the chance is given as a percentage because
+ * that is the number the ticket showed when the money went in.
+ */
+function says(e: Entry): string {
+  const chance = Math.round(e.px * 100);
+  switch (e.kind) {
+    case "buy":
+      return `You put in ${usd(e.amount)} when it was a ${chance}% chance.`;
+    case "sell":
+      return `You took out ${usd(e.amount)} before the result.`;
+    case "merge":
+      return `Both sides cancelled out and ${usd(e.amount)} came back as cash.`;
+    case "settle":
+      return e.won
+        ? `It happened. You were paid ${usd(e.amount)}, which is in your money here.`
+        : "It did not happen, so this one paid nothing.";
+  }
+}
+
+function HistoryRow({ entry }: { entry: Entry }) {
+  const { Icon, fg, bg } = look(entry);
+  // A buy realises nothing, so it gets no figure rather than a zero that
+  // reads as breaking even.
+  const shows = entry.kind !== "buy" && Math.abs(entry.pnl) >= 0.005;
+  return (
+    <li
+      className="rounded-lg border border-hairline bg-card px-3.5 py-3"
+      data-testid={`history-${entry.kind}-${entry.coin.replace(/^#/, "")}`}
+    >
+      <div className="flex items-start gap-3">
+        <span className={cn("flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg", bg)}>
+          <Icon className={cn("h-4 w-4", fg)} strokeWidth={1.9} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-medium leading-snug text-ink">
+            {entry.label ?? entry.title ?? "A market you were on"}
+          </p>
+          {!!entry.title && !!entry.label && entry.title !== entry.label && (
+            <p className="mt-0.5 truncate text-[12px] text-ink-3">{entry.title}</p>
+          )}
+          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{says(entry)}</p>
+          <p className="mt-1 text-[11.5px] text-ink-3">{when(entry.time)}</p>
+        </div>
+        {shows && (
+          <p
+            className={cn(
+              "flex-shrink-0 text-[13.5px] font-semibold tabular-numeric",
+              entry.pnl > 0 ? "text-success" : "text-danger",
+            )}
+          >
+            {entry.pnl > 0 ? "+" : "−"}
+            {usd(Math.abs(entry.pnl))}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** How many lines before the list folds. A month of trading is long. */
+const FIRST_PAGE = 8;
+
+/**
+ * Everything this account has done.
+ *
+ * This section exists because of a real question: "the market closed and
+ * I cannot see my money". Nothing was wrong with the money -- a resolved
+ * market is deleted at the venue, the position leaves the balance and
+ * the payout arrives as cash, so the position silently disappeared and
+ * the headline silently went up. Correct, and unreadable. Fills are the
+ * only place any of it is written down, and nothing used to read them.
+ */
+function HistorySection({ owner }: { owner: string }) {
+  const { entries, realised, isLoading } = useHistory(owner);
+  const [all, setAll] = useState(false);
+  if (isLoading && !entries.length) {
+    return <Skeleton className="h-[120px] w-full rounded-xl" data-testid="history-loading" />;
+  }
+  if (!entries.length) return null;
+  const shown = all ? entries : entries.slice(0, FIRST_PAGE);
+  const up = realised > 0;
+  return (
+    <section data-testid="account-history">
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+        <h2 className="text-[13px] font-semibold text-ink-2">Your trades</h2>
+        {Math.abs(realised) >= 0.005 && (
+          <p className="text-[12.5px] text-ink-3" data-testid="history-realised">
+            Finished markets:{" "}
+            <span className={cn("font-semibold tabular-numeric", up ? "text-success" : "text-danger")}>
+              {up ? "up" : "down"} {usd(Math.abs(realised))}
+            </span>
+          </p>
+        )}
+      </div>
+      <ul className="space-y-2.5">
+        {shown.map((e) => (
+          <HistoryRow key={`${e.coin}-${e.time}-${e.kind}`} entry={e} />
+        ))}
+      </ul>
+      {!all && entries.length > FIRST_PAGE && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          data-testid="history-more"
+          className="mt-2.5 cursor-pointer text-[13px] font-semibold text-accent-primary hover:underline"
+        >
+          Show all {entries.length}
+        </button>
+      )}
+      <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3" data-testid="history-note">
+        Money for the right answer is added here as soon as a market gets its result. Nothing to
+        claim. Anything still running is above.
+      </p>
     </section>
   );
 }
@@ -413,7 +574,12 @@ function AccountScreen() {
   const [adding, setAdding] = useState(false);
   const [takingOut, setTakingOut] = useState(false);
   const [leaving, setLeaving] = useState<Position | null>(null);
+  const [opening, setOpening] = useState(false);
   const qc = useQueryClient();
+  // Asked of the device, not of the venue and not of the user record:
+  // this is the one answer that cannot flip with the owner string.
+  const { data: onDevice } = useDeviceAccounts();
+  const stranded = !key && (onDevice?.length ?? 0) > 0;
 
   // Arriving from a market with ?next=: once the account exists, go back to
   // the thing they were trying to do rather than leaving them here. Unless
@@ -460,13 +626,47 @@ function AccountScreen() {
             }}
           />
         ) : !key ? (
-          <OpenAccount
-            owner={owner}
-            onOpened={() => {
-              void refetch();
-              if (next) navigate(next);
-            }}
-          />
+          /* The device holds an account this sign-in cannot see. Offering
+             to open a second one here is how money gets stranded, so the
+             way back comes first and opening a new one is the thing you
+             have to ask for. */
+          stranded ? (
+            <>
+              <ReconnectAccount
+                owner={owner}
+                onPinned={() => {
+                  void qc.invalidateQueries({ queryKey: ["hl"] });
+                  void refetch();
+                }}
+              />
+              {opening ? (
+                <OpenAccount
+                  owner={owner}
+                  onOpened={() => {
+                    void refetch();
+                    if (next) navigate(next);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setOpening(true)}
+                  data-testid="open-another-anyway"
+                  className="cursor-pointer text-[13px] font-semibold text-ink-3 hover:text-ink-2"
+                >
+                  None of these are mine. Open a new account.
+                </button>
+              )}
+            </>
+          ) : (
+            <OpenAccount
+              owner={owner}
+              onOpened={() => {
+                void refetch();
+                if (next) navigate(next);
+              }}
+            />
+          )
         ) : (
           <>
             <Balance
@@ -476,6 +676,7 @@ function AccountScreen() {
             />
             <AccountCurve owner={owner} />
             <Holdings positions={positions} onCashOut={setLeaving} />
+            <HistorySection owner={owner} />
             <HowItWorks />
             <AccountAddress record={key} />
             <AccountsOnDevice

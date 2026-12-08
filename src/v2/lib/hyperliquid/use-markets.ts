@@ -18,27 +18,30 @@
  * the same single passkey prompt.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exchange, perpState, portfolio, spotContexts, spotState } from "./client";
 import { NET, useTradingKey } from "./use-hyperliquid";
 import { rpId } from "./submit";
-import { withTradingKey } from "./trading-key";
+import { listSealed, withTradingKey, type SealedTradingKey } from "./trading-key";
 import { nonceNow, signUserAction, usdClassTransfer, withdraw3 } from "./actions";
 import {
   book,
   candles,
+  coinFor,
   holdings,
   loadMarkets,
   placeOrder,
   quoteSell,
   roundPx,
+  outcomeFills,
   roundSz,
   type BookLevel,
   type Candle,
   type Holding,
   type Market,
   type Side,
+  type Trade,
 } from "./outcomes";
 
 /**
@@ -393,6 +396,19 @@ export function usePositions(owner: string | undefined) {
     return { value, cost, pnl: marked ? value - cost : undefined, marked };
   }, [positions]);
 
+  // Write down what each held market is called, while it still exists to
+  // read a name from. This is the only chance: a resolved market is
+  // deleted at the venue, and the result that arrives afterwards carries
+  // nothing but the coin.
+  useEffect(() => {
+    const next: Record<string, { title: string; label: string }> = {};
+    for (const p of positions) {
+      if (!p.market) continue;
+      next[coinFor(p.outcome, p.side)] = { title: p.market.title, label: p.label };
+    }
+    rememberLabels(next);
+  }, [positions]);
+
   return {
     positions,
     total,
@@ -400,6 +416,151 @@ export function usePositions(owner: string | undefined) {
     isError: holdingsQ.isError,
     refetch: holdingsQ.refetch,
   };
+}
+
+/**
+ * Every markets account stored in this browser.
+ *
+ * Owner-independent and local, which is the whole point: it is the one
+ * answer that cannot flip with how the user record spells the Safe
+ * address, needs no network, and is therefore what the screens ask
+ * before concluding that somebody has no account.
+ */
+export function useDeviceAccounts() {
+  return useQuery<SealedTradingKey[]>({
+    queryKey: ["hl", "device-accounts"],
+    queryFn: () => listSealed(),
+    staleTime: 10_000,
+  });
+}
+
+/* ── results ──────────────────────────────────────────────────────── */
+
+/**
+ * What a market was called, kept for after it is gone.
+ *
+ * A resolved market is deleted at the venue, so by the time there is a
+ * result to show there is no longer anywhere to read its title from.
+ * Every position that renders writes its own name down here, which
+ * means the result of a market somebody actually held can be named,
+ * and a market they never held cannot -- which is the right trade,
+ * because those are exactly the ones they do not need named.
+ */
+const LABELS = "rift.hl.labels";
+
+interface Remembered {
+  /** The market's question. */
+  title: string;
+  /** The side held, in the words the ticket used. */
+  label: string;
+  at: number;
+}
+
+/** Nothing here is load bearing, so every failure is silent. */
+function readLabels(): Record<string, Remembered> {
+  try {
+    const raw = localStorage.getItem(LABELS);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as Record<string, Remembered>;
+  } catch {
+    return {};
+  }
+}
+
+/** Keep the store from growing without bound on a heavy account. */
+const MAX_LABELS = 300;
+
+function rememberLabels(next: Record<string, { title: string; label: string }>): void {
+  const keys = Object.keys(next);
+  if (!keys.length) return;
+  try {
+    const all = readLabels();
+    let changed = false;
+    for (const k of keys) {
+      const have = all[k];
+      if (have && have.title === next[k].title && have.label === next[k].label) continue;
+      all[k] = { ...next[k], at: Date.now() };
+      changed = true;
+    }
+    if (!changed) return;
+    const entries = Object.entries(all);
+    if (entries.length > MAX_LABELS) {
+      entries.sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0));
+      localStorage.setItem(LABELS, JSON.stringify(Object.fromEntries(entries.slice(0, MAX_LABELS))));
+      return;
+    }
+    localStorage.setItem(LABELS, JSON.stringify(all));
+  } catch {
+    /* Private mode, a full quota -- the result still shows, unnamed. */
+  }
+}
+
+export interface Entry extends Trade {
+  /** The market's question, if this device ever rendered the position. */
+  title?: string;
+  /** The side traded, in the words it was bought under. */
+  label?: string;
+}
+
+export interface History {
+  /** Everything, newest first. */
+  entries: Entry[];
+  /** Resolutions only: the answer to "the market closed, where is it". */
+  results: Entry[];
+  /** Money actually made or lost on closed positions, over the window. */
+  realised: number;
+  /** What was put in over the window, and what came back out. */
+  spent: number;
+  returned: number;
+}
+
+const EMPTY: History = { entries: [], results: [], realised: 0, spent: 0, returned: 0 };
+
+/**
+ * This account's own trades.
+ *
+ * ONE read for the whole screen. Results, realised profit and the list
+ * of trades are three views of the same fills, and splitting them into
+ * three queries would let them disagree -- which is the exact failure
+ * this is here to fix, where holdings said one thing and nothing else
+ * said anything.
+ *
+ * It refetches on the same cadence as the holdings read because the two
+ * have to agree: the moment a position leaves `usePositions` it should
+ * appear here, and a gap between the two is a gap where the money looks
+ * missing.
+ */
+export function useHistory(owner: string | undefined) {
+  const address = useVenueAddress(owner);
+  const q = useQuery<Trade[]>({
+    queryKey: ["hl", "outcomes", "history", NET, address ?? ""],
+    enabled: Boolean(address),
+    queryFn: () => outcomeFills(NET, address!),
+    staleTime: 20_000,
+    refetchInterval: 20_000,
+  });
+
+  const data = useMemo<History>(() => {
+    const trades = q.data;
+    if (!trades) return EMPTY;
+    const known = readLabels();
+    const entries: Entry[] = trades.map((t) => {
+      const hit = known[t.coin];
+      return { ...t, title: hit?.title, label: hit?.label };
+    });
+    let realised = 0;
+    let spent = 0;
+    let returned = 0;
+    for (const e of entries) {
+      realised += e.pnl;
+      if (e.kind === "buy") spent += e.amount;
+      else returned += e.amount;
+    }
+    return { entries, results: entries.filter((e) => e.kind === "settle"), realised, spent, returned };
+  }, [q.data]);
+
+  return { ...data, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
 }
 
 /** Shares of one outcome side held by this address. */

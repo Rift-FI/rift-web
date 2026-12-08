@@ -33,6 +33,8 @@ import {
   useMarkets,
   useMarketsCash,
   usePositions,
+  useHistory,
+  useDeviceAccounts,
   useTraded,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
@@ -347,6 +349,14 @@ function MoneyHeader({ owner }: { owner: string }) {
   const { data: key, isLoading: keyLoading } = useTradingKey(owner);
   const { positions, total, isLoading } = usePositions(owner);
   const { data: cash } = useMarketsCash(owner);
+  // Only once nothing is running: with a position on screen the strip
+  // already has a subject, and a result from last week under a live
+  // market reads as a figure about that market.
+  const { results } = useHistory(owner);
+  const latest = positions.length === 0 ? results[0] : undefined;
+  // Local, owner-independent: what this browser actually holds.
+  const { data: onDevice } = useDeviceAccounts();
+  const stranded = (onDevice?.length ?? 0) > 0;
   const [adding, setAdding] = useState(false);
   const [takingOut, setTakingOut] = useState(false);
 
@@ -356,8 +366,40 @@ function MoneyHeader({ owner }: { owner: string }) {
   if (keyLoading && key === undefined) {
     return <Skeleton className="mb-5 h-[112px] w-full rounded-xl" />;
   }
-  // No account yet: no header. An empty $0.00 above a list someone is
-  // still deciding whether to care about is the fastest way to look
+  /**
+   * The device holds an account this sign-in cannot see.
+   *
+   * `loadSealed` returning null means one of two very different things:
+   * nobody here has a markets account, or this browser cannot tell which
+   * of the Safe's spellings the account was filed under. Both used to
+   * take this branch, so somebody with money on a market opened Markets
+   * and found the balance simply absent -- no figure, no row, no link to
+   * their own account. Absent is the one thing it must never be.
+   */
+  if (!key && stranded) {
+    return (
+      <Link
+        to="/app/events/account"
+        data-testid="events-reconnect"
+        className="mb-5 flex items-center gap-3.5 rounded-xl border border-hairline bg-card px-4 py-4"
+      >
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-hue-amber-tint">
+          <Wallet className="h-[19px] w-[19px] text-hue-amber" strokeWidth={1.9} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13.5px] font-semibold text-ink">
+            Your account is on this device
+          </span>
+          <span className="mt-0.5 block text-[12.5px] leading-relaxed text-ink-2">
+            Rift lost track of which one is yours. Nothing has moved. Tap to bring it back.
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+      </Link>
+    );
+  }
+  // No account anywhere: no header. An empty $0.00 above a list someone
+  // is still deciding whether to care about is the fastest way to look
   // broken, and the invitation to open one belongs on the answer they
   // tap, not above a list they have not read.
   if (!key) return null;
@@ -467,11 +509,52 @@ function MoneyHeader({ owner }: { owner: string }) {
           </Link>
         </div>
       ) : (
-        <p className="mt-3.5 border-t border-hairline pt-3 text-[13px] text-ink-2">
-          {spare >= 0.01
-            ? "Nothing running yet. Pick something below."
-            : "Add money and pick something below."}
-        </p>
+        <div className="mt-3.5 border-t border-hairline pt-3">
+          {/* The case this used to read wrong. A market that resolves is
+              deleted at the venue: the position leaves the list, the
+              payout turns up as cash, and this strip went from "1 market
+              running" to "Nothing running yet" with a different number
+              above it and no word about why. */}
+          {latest ? (
+            <>
+              <p className="text-[13px] leading-relaxed text-ink-2" data-testid="events-latest-result">
+                {latest.won ? (
+                  <>
+                    <span className="font-semibold text-ink">
+                      {latest.label ?? latest.title ?? "A market you were on"}
+                    </span>{" "}
+                    happened. You were paid{" "}
+                    <span className="font-semibold text-ink tabular-numeric">
+                      {usd(latest.amount)}
+                    </span>
+                    , and it is in the total above.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold text-ink">
+                      {latest.label ?? latest.title ?? "A market you were on"}
+                    </span>{" "}
+                    got its result and did not happen, so it paid nothing.
+                  </>
+                )}
+              </p>
+              <Link
+                to="/app/events/account"
+                data-testid="events-see-results"
+                className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-accent-primary hover:underline"
+              >
+                See results
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </>
+          ) : (
+            <p className="text-[13px] text-ink-2">
+              {spare >= 0.01
+                ? "Nothing running yet. Pick something below."
+                : "Add money and pick something below."}
+            </p>
+          )}
+        </div>
       )}
 
       <AddMoneySheet owner={owner} open={adding} onClose={() => setAdding(false)} />
@@ -484,7 +567,6 @@ function MoneyHeader({ owner }: { owner: string }) {
 
 function EventsScreen() {
   const owner = useSafeAddress();
-  const { data: key } = useTradingKey(owner);
   const { data, isLoading, isError, refetch } = useMarkets();
   const [cat, setCat] = useState<Category | "All">("All");
   const [q, setQ] = useState("");
@@ -544,7 +626,12 @@ function EventsScreen() {
     <Page>
       <PageHeader title="Markets" />
 
-      {key && <MoneyHeader owner={owner} />}
+      {/* Always mounted. This used to be gated on the key, which meant
+          a browser that could not resolve which account was its own
+          rendered no balance at all -- the one state it must never be
+          in. The header decides for itself what to show, including
+          nothing, and including the way back. */}
+      <MoneyHeader owner={owner} />
 
       {/* Search first on a phone: it is the only control that reaches the
           whole list, and the category row scrolls away under the thumb. */}
