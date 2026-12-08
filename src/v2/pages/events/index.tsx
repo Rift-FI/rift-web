@@ -16,9 +16,17 @@
  */
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { ChevronRight, Clock, Search, Wallet, X } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ChevronRight,
+  Clock,
+  Search,
+  Wallet,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Page, PageHeader, Skeleton } from "@/v2/ui";
+import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
 import { useMarkets, useMarketsCash, usePositions } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
@@ -26,6 +34,7 @@ import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
 import { ExitBadge, useExitRead, useSeen } from "./exit-badge";
 import { MoneyNote } from "./money";
+import { AddMoneySheet, TakeOutSheet } from "./transfer";
 import { CATEGORY_LOOK, hueFor, logoFor, monogramOf, symbolOf, type Hue } from "./icons";
 
 /* ── categories ───────────────────────────────────────────────────── */
@@ -309,50 +318,85 @@ function NamedCard({ market }: { market: Market }) {
 /* ── your money ───────────────────────────────────────────────────── */
 
 /**
- * The strip above the list.
+ * Everything about your own money, above the fold.
  *
- * Requirement one of this screen: a person should be able to answer "am I
- * up or down, and by how much" without thinking. So the strip leads with
- * what they have, in money, and says the rest in a sentence rather than
- * as a signed number next to a coloured arrow.
+ * This used to be a one line strip: a total, and a sentence under it if
+ * you held anything. Adding money, taking it out, and seeing what you
+ * had open all lived on a second screen you had to scroll to find, which
+ * is exactly backwards -- those are the things a person opens the app to
+ * do, and the market list is what they browse once they are done.
  *
- * Shown only once there is money or a holding, because an empty "$0.00"
- * header is the single fastest way to make a product look broken.
+ * So the five answers are here, in the order they get asked: what have I
+ * got, am I up or down, what is still running, and the two buttons. The
+ * sheets open over the list rather than navigating, because leaving the
+ * markets to put money in and then having to find your way back is the
+ * same scroll in a different direction.
+ *
+ * The total still leads in money and the up or down is still a sentence
+ * rather than a signed number against a coloured arrow. The amount is
+ * coloured, which is as far as that goes: the word "up" or "down" is
+ * always next to it, so the colour is never the only thing saying which.
  */
-function MoneyStrip({ owner }: { owner: string }) {
+function MoneyHeader({ owner }: { owner: string }) {
+  const { data: key, isLoading: keyLoading } = useTradingKey(owner);
   const { positions, total, isLoading } = usePositions(owner);
   const { data: cash } = useMarketsCash(owner);
+  const [adding, setAdding] = useState(false);
+  const [takingOut, setTakingOut] = useState(false);
+
   const spare = cash?.cash ?? 0;
   const worth = total.value + spare;
 
-  if (isLoading && !positions.length) {
-    return <Skeleton className="mb-5 h-[88px] w-full rounded-xl" />;
+  if (keyLoading && key === undefined) {
+    return <Skeleton className="mb-5 h-[112px] w-full rounded-xl" />;
   }
-  if (!positions.length && spare < 0.01) return null;
+  // No account yet: no header. An empty $0.00 above a list someone is
+  // still deciding whether to care about is the fastest way to look
+  // broken, and the invitation to open one belongs on the answer they
+  // tap, not above a list they have not read.
+  if (!key) return null;
+  if (isLoading && !positions.length && cash === undefined) {
+    return <Skeleton className="mb-5 h-[112px] w-full rounded-xl" />;
+  }
 
   return (
-    <Link
-      to="/app/events/account"
+    <section
       data-testid="events-money-strip"
-      className="group mb-5 block rounded-xl border border-hairline bg-card px-4 py-3.5 transition-colors duration-150 hover:border-hairline-strong"
+      className="mb-5 rounded-xl border border-hairline bg-card px-4 py-4"
     >
-      <span className="flex items-center gap-4">
+      <div className="flex items-start gap-4">
         <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-teal-tint">
           <Wallet className="h-[18px] w-[18px] text-hue-teal" strokeWidth={1.9} aria-hidden="true" />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[12px] font-medium text-ink-3">Your money here</span>
-          <span className="mt-0.5 block text-[22px] font-semibold leading-none tracking-[-0.01em] text-ink tabular-numeric">
+        <div className="min-w-0 flex-1">
+          <p className="text-[12px] font-medium text-ink-3">Your money here</p>
+          <p
+            data-testid="events-money-total"
+            className="mt-0.5 text-[26px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-numeric"
+          >
             {usd(worth)}
-          </span>
-        </span>
-        <ChevronRight
-          className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
-      </span>
-      {positions.length > 0 && (
-        <span className="mt-2.5 block border-t border-hairline pt-2.5">
+          </p>
+        </div>
+        <div className="flex flex-shrink-0 gap-2">
+          <Button size="sm" onClick={() => setAdding(true)} data-testid="events-add-money">
+            <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
+            Add
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setTakingOut(true)}
+            data-testid="events-take-out"
+            disabled={worth < 0.01}
+          >
+            <ArrowUpFromLine className="h-4 w-4" aria-hidden="true" />
+            Take out
+          </Button>
+        </div>
+      </div>
+
+      {positions.length > 0 ? (
+        <div className="mt-3.5 border-t border-hairline pt-3">
           {/* `value` names the subject, because the headline above also
               counts money that is not on a market. */}
           <MoneyNote
@@ -361,9 +405,26 @@ function MoneyStrip({ owner }: { owner: string }) {
             value={total.value}
             testId="events-money-note"
           />
-        </span>
+          <Link
+            to="/app/events/account"
+            data-testid="events-open-trades"
+            className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-accent-primary hover:underline"
+          >
+            {positions.length === 1 ? "1 market running" : `${positions.length} markets running`}
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : (
+        <p className="mt-3.5 border-t border-hairline pt-3 text-[13px] text-ink-2">
+          {spare >= 0.01
+            ? "Nothing running yet. Pick something below."
+            : "Add money and pick something below."}
+        </p>
       )}
-    </Link>
+
+      <AddMoneySheet owner={owner} open={adding} onClose={() => setAdding(false)} />
+      <TakeOutSheet owner={owner} open={takingOut} onClose={() => setTakingOut(false)} />
+    </section>
   );
 }
 
@@ -424,7 +485,7 @@ function EventsScreen() {
     <Page>
       <PageHeader title="Markets" />
 
-      {key && <MoneyStrip owner={owner} />}
+      {key && <MoneyHeader owner={owner} />}
 
       {/* Search first on a phone: it is the only control that reaches the
           whole list, and the category row scrolls away under the thumb. */}

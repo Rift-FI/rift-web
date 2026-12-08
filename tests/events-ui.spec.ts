@@ -713,6 +713,43 @@ test.describe("Markets", () => {
     });
   });
 
+  test("your money, your trades and both actions are on Markets without scrolling", async ({
+    page,
+  }) => {
+    await open(page, "/app/events/account", { parked: 10, held: [[7, 0, 12, 4.2]] });
+    await restore(page);
+    await page.goto("/app/events");
+
+    const strip = page.getByTestId("events-money-strip");
+    await expect(strip).toBeVisible({ timeout: 45_000 });
+
+    // All five answers, in the header, before the first market card.
+    await expect(page.getByTestId("events-money-total")).toContainText("$15.40");
+    await expect(page.getByTestId("events-money-note")).toContainText("up $1.20");
+    await expect(page.getByTestId("events-open-trades")).toContainText("1 market running");
+    await expect(page.getByTestId("events-add-money")).toBeEnabled();
+    await expect(page.getByTestId("events-take-out")).toBeEnabled();
+
+    // Above the first card, not merely present further down the page.
+    const stripBox = await strip.boundingBox();
+    const firstCard = await page.locator('[data-testid^="market-"]').first().boundingBox();
+    expect(stripBox!.y + stripBox!.height).toBeLessThanOrEqual(firstCard!.y);
+
+    // Both sheets open over the list. Leaving Markets to add money and
+    // then finding your way back is the scroll this replaced.
+    await page.getByTestId("events-add-money").click();
+    await expect(page.getByTestId("add-money-sheet")).toBeVisible({ timeout: 45_000 });
+    await expect(page).toHaveURL(/\/app\/events$/);
+  });
+
+  test("the header stays away until there is an account", async ({ page }) => {
+    // Browsing with no account: an empty $0.00 over a list someone has
+    // not read yet is the fastest way to look broken.
+    await open(page);
+    await expect(page.getByTestId("events-list")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("events-money-strip")).toHaveCount(0);
+  });
+
   test("the tab is there for everyone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
