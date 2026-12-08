@@ -22,6 +22,7 @@ import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exchange, perpState, portfolio, spotState } from "./client";
 import { NET, useTradingKey } from "./use-hyperliquid";
+import { readExit } from "./liquidity";
 import { rpId } from "./submit";
 import { withTradingKey } from "./trading-key";
 import { nonceNow, signUserAction, usdClassTransfer, withdraw3 } from "./actions";
@@ -714,4 +715,72 @@ export function useAccountCurve(owner: string | undefined) {
       return out;
     },
   });
+}
+
+/* ── markets you can get out of ───────────────────────────────────── */
+
+/**
+ * Which markets a person could leave again, measured rather than guessed.
+ *
+ * The venue quotes far more than it trades. On 2026-12-08 it quoted 662
+ * sides across 331 outcomes; 158 of those sides sat at exactly 0.5 with
+ * nobody on either end (already dropped by unpriced), and of 400 of the
+ * rest, 72 cost more than a fifth of their value to sell back the moment
+ * you bought them. Those are not investments, they are one-way doors,
+ * and a list that shows them next to real markets is selling a door as
+ * a market.
+ *
+ * A market is listed only if EVERY answer on it can be left. Hiding the
+ * market rather than the answer is the point: a person reads the
+ * question, picks the side they believe, and the trap is whichever side
+ * that happens to be.
+ *
+ * THE COST. There is no bulk endpoint for this -- no outcomeAssetCtxs,
+ * no volume field -- so it is one book per side, batched. Roughly seven
+ * seconds for the whole venue, which is why it is cached for five
+ * minutes and why the list waits for it rather than showing markets and
+ * then taking them away. A list that rearranges itself under a thumb is
+ * worse than a list that takes a moment to arrive.
+ */
+const EXIT_BATCH = 50;
+
+export function useExitable(markets: Market[] | undefined) {
+  const coins = useMemo(() => {
+    const seen = new Set<string>();
+    for (const m of markets ?? []) for (const a of m.answers) seen.add(a.side.coin);
+    return [...seen].sort();
+  }, [markets]);
+
+  return useQuery<Set<string>>({
+    queryKey: ["hl", "exitable", NET, coins.join(",")],
+    enabled: coins.length > 0,
+    // Liquidity moves far slower than price, and the market page and the
+    // ticket both re-read the live book before anybody commits, so a
+    // five minute old answer to "is this listable" costs nothing.
+    staleTime: 5 * 60_000,
+    gcTime: 10 * 60_000,
+    queryFn: async () => {
+      const ok = new Set<string>();
+      for (let i = 0; i < coins.length; i += EXIT_BATCH) {
+        const batch = coins.slice(i, i + EXIT_BATCH);
+        const books = await Promise.all(
+          // One side the venue will not answer for must not decide the
+          // whole list. An unreadable book counts as not listable, which
+          // is the safe way round: it hides a market rather than
+          // offering one nobody can leave.
+          batch.map((c) => book(NET, c).catch(() => null)),
+        );
+        books.forEach((bk, j) => {
+          if (bk && readExit(bk)?.how === "easy") ok.add(batch[j]);
+        });
+      }
+      return ok;
+    },
+  });
+}
+
+/** True when every answer on this market has somebody buying it back. */
+export function canLeave(m: Market, ok: Set<string> | undefined): boolean {
+  if (!ok) return false;
+  return m.answers.length > 0 && m.answers.every((a) => ok.has(a.side.coin));
 }

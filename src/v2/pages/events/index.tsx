@@ -28,7 +28,13 @@ import {
 import { cn } from "@/lib/utils";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
-import { useMarkets, useMarketsCash, usePositions } from "@/v2/lib/hyperliquid/use-markets";
+import {
+  canLeave,
+  useExitable,
+  useMarkets,
+  useMarketsCash,
+  usePositions,
+} from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
@@ -484,8 +490,15 @@ function EventsScreen() {
   const [q, setQ] = useState("");
   const navigate = useNavigate();
 
+  // Measured on the live books, not inferred from the listing. See
+  // useExitable: the venue quotes about five markets for every four it
+  // trades, and the difference is one-way doors.
+  const { data: leavable, isLoading: checking } = useExitable(data);
+
   const markets = useMemo(() => {
-    const all = (data ?? []).filter((m) => SHOWN.includes(m.category) && !isClosed(m));
+    const all = (data ?? []).filter(
+      (m) => SHOWN.includes(m.category) && !isClosed(m) && canLeave(m, leavable),
+    );
     const needle = q.trim().toLowerCase();
     const matched = needle
       ? all.filter(
@@ -514,7 +527,7 @@ function EventsScreen() {
       if (when(a) !== when(b)) return when(a) - when(b);
       return a.title.localeCompare(b.title);
     });
-  }, [data, cat, q]);
+  }, [data, cat, q, leavable]);
 
   const counts = useMemo(() => {
     const m = new Map<Category, number>();
@@ -612,8 +625,12 @@ function EventsScreen() {
             Try again
           </button>
         </div>
-      ) : isLoading && !data ? (
-        <div className="space-y-2.5">
+      ) : (isLoading && !data) || (checking && !leavable) ? (
+        // Waiting on the liquidity read too. Showing the full list and
+        // then removing a fifth of it as the books come back would
+        // rearrange the page under somebody's thumb, which is worse than
+        // arriving a moment later.
+        <div className="space-y-2.5" data-testid="events-loading">
           {Array.from({ length: 8 }).map((_, i) => (
             <Skeleton key={i} className="h-[74px] w-full rounded-xl" />
           ))}
@@ -647,8 +664,19 @@ function EventsScreen() {
       {/* The only words on the screen explaining the mechanic, and the one
           sentence someone needs: the chance is the price, and a win pays a
           fixed amount back. */}
+      {/* Said once, at the bottom, because a shorter list than the venue
+          has is a decision somebody should know was made for them. */}
       {!!markets.length && (
-        <p className="mt-6 text-center text-[12.5px] leading-relaxed text-ink-3">
+        <p
+          className="mt-5 text-center text-[12px] leading-relaxed text-ink-3"
+          data-testid="events-only-leavable"
+        >
+          Only markets you could sell out of again are listed.
+        </p>
+      )}
+
+      {!!markets.length && (
+        <p className="mt-4 text-center text-[12.5px] leading-relaxed text-ink-3">
           The less likely something is, the more you get back if it happens.{" "}
           <button
             type="button"

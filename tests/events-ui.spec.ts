@@ -97,6 +97,12 @@ interface Opts {
    * this browser, which is the whole situation being tested.
    */
   elsewhere?: { address: string; usdc: number };
+  /**
+   * Coins whose book is a trap, whatever `book` says for the rest.
+   * Lets one answer on one market be unleavable while its neighbours
+   * are fine, which is the case the list filter exists for.
+   */
+  trapped?: string[];
 }
 
 const BOOKS = {
@@ -133,6 +139,7 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
       case "allMids":
         return json(MIDS);
       case "l2Book":
+        if (opts.trapped?.includes(String(body.coin))) return json({ levels: BOOKS.wide });
         // A thin book on purpose: a deep flat one would never exercise the
         // walk, which is the part that can overstate what someone gets.
         return json({ levels: BOOKS[opts.book ?? "normal"] });
@@ -1055,8 +1062,8 @@ test.describe("Markets", () => {
     await restore(page);
     await page.getByTestId("cash-out-1-0").click();
     const calm = page.getByTestId("cash-out-spread");
-    await expect(calm).toContainText("$0.40 less", { timeout: 45_000 });
-    await expect(calm).toContainText("middle of the market");
+    await expect(calm).toContainText("Leaving now costs $0.40", { timeout: 45_000 });
+    await expect(calm).toContainText("That is normal");
     await expect(page.getByTestId("cash-out-thin")).toHaveCount(0);
   });
 
@@ -1068,8 +1075,8 @@ test.describe("Markets", () => {
     await restore(page);
     await page.getByTestId("cash-out-1-0").click();
     const loud = page.getByTestId("cash-out-thin");
-    await expect(loud).toContainText("$12.20 less", { timeout: 45_000 });
-    await expect(loud).toContainText("Not many people are buying");
+    await expect(loud).toContainText("Leaving now costs $12.20", { timeout: 45_000 });
+    await expect(loud).toContainText("Almost nobody is buying");
     await expect(page.getByTestId("cash-out-headline")).toContainText("Down $9.80");
   });
 
@@ -1168,6 +1175,31 @@ test.describe("Markets", () => {
     // Hiding the words takes the copy back with them.
     await page.getByRole("button", { name: "Hide" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("");
+  });
+
+  test("a market nobody would buy back is not listed at all", async ({ page }) => {
+    // The venue quotes about five markets for every four it trades, and
+    // the difference is one-way doors: on the live venue, 72 of 400
+    // priced sides cost more than a fifth of their value to sell back
+    // the moment you bought them.
+    //
+    // Here one side of the BTC market is that. The whole market goes,
+    // not the answer: a person reads the question, picks the side they
+    // believe, and the trap is whichever side that happens to be.
+    await open(page, "/app/events", { trapped: ["#10"] });
+    await expect(page.getByTestId("events-list")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("market-q3")).toBeVisible();
+    await expect(page.getByTestId("market-o1")).toHaveCount(0);
+    // And the shorter list is a decision somebody should know was made.
+    await expect(page.getByTestId("events-only-leavable")).toBeVisible();
+  });
+
+  test("a market you can leave stays listed", async ({ page }) => {
+    // The same screen with nothing trapped, so the test above is
+    // measuring the filter rather than a broken list.
+    await open(page, "/app/events");
+    await expect(page.getByTestId("market-o1")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("market-q3")).toBeVisible();
   });
 
   test("the tab is there for everyone", async ({ page }) => {

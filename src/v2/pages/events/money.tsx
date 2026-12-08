@@ -472,10 +472,14 @@ export function CashOutSheet({
             </p>
           </div>
 
-          {/* The gap between the mark and the money, named in money.
-              Every screen in this product says "worth about" for exactly
-              this reason, and this is the moment that phrase has to cash
-              out into a number. It was a grey sentence under the fold. */}
+          {/* The gap between the mark and the money, as one number and
+              one reason.
+              Every screen says "worth about" for exactly this reason,
+              and this is where that phrase has to cash out into a figure
+              -- but it was doing it in three clauses: how much less,
+              than what, and a definition of the mark. Somebody deciding
+              whether to sell needs the cost of selling, not a lesson in
+              where a price comes from. */}
           {narrow && (
             <div
               className={cn(
@@ -492,11 +496,11 @@ export function CashOutSheet({
                 aria-hidden="true"
               />
               <p className="text-[12.5px] leading-relaxed text-ink-2">
-                <span className="font-semibold text-ink tabular-numeric">{usd(gap)} less</span>{" "}
-                than the {usd(position?.value)} it is marked at.{" "}
+                Leaving now costs{" "}
+                <span className="font-semibold text-ink tabular-numeric">{usd(gap)}</span>.{" "}
                 {thin
-                  ? "Not many people are buying this one right now, so the best offer is well under what it is worth. You can wait and try again later."
-                  : "The marked amount is the middle of the market, and a sale takes the best offer going, which is always a little under it."}
+                  ? "Almost nobody is buying this one right now, so the offers are well under what it is worth. You can wait and try again later, or hold on for the result."
+                  : "That is normal: buyers always offer a little under what something is worth."}
               </p>
             </div>
           )}
