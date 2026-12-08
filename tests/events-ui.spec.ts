@@ -91,6 +91,12 @@ interface Opts {
    *  - "nobid":  asks only. Nobody is buying, so there is no way out.
    */
   book?: "normal" | "wide" | "nobid";
+  /**
+   * Another address the venue knows and this device does not: a markets
+   * account opened on somebody's other phone. The key for it is not in
+   * this browser, which is the whole situation being tested.
+   */
+  elsewhere?: { address: string; usdc: number };
 }
 
 const BOOKS = {
@@ -105,7 +111,16 @@ const BOOKS = {
   nobid: [[], [{ px: "0.62", sz: "40" }, { px: "0.66", sz: "200" }]],
 } as const;
 
-async function installVenue(page: Page, opts: Opts = {}) {
+/**
+ * Every candle window the page asked for, newest last.
+ *
+ * The mock answers any window with the same 24 bars, so a chart that
+ * ignored the range button would look identical on screen. What it asked
+ * the venue for is the only place the difference shows.
+ */
+type Asked = { interval: string; ms: number };
+
+async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
   await page.route("https://api.hyperliquid.xyz/info", async (route) => {
     const body = JSON.parse(route.request().postData() || "{}");
     const json = (v: unknown) =>
@@ -121,13 +136,23 @@ async function installVenue(page: Page, opts: Opts = {}) {
         // A thin book on purpose: a deep flat one would never exercise the
         // walk, which is the part that can overstate what someone gets.
         return json({ levels: BOOKS[opts.book ?? "normal"] });
-      case "candleSnapshot":
+      case "candleSnapshot": {
+        const req = body.req ?? {};
+        asked?.push({ interval: req.interval, ms: Number(req.endTime) - Number(req.startTime) });
         return json(Array.from({ length: 24 }, (_, i) => candle(i, 0.5 + i * 0.005)));
+      }
       // The venue answers for the address it was asked about and knows
       // nothing of any other, which is the whole point: it has never
       // heard of the Safe. Answering every address would let a screen
       // query the wrong one and still look right.
       case "spotClearinghouseState":
+        if (
+          opts.elsewhere &&
+          typeof body.user === "string" &&
+          body.user.toLowerCase() === opts.elsewhere.address.toLowerCase()
+        ) {
+          return json({ balances: [{ coin: "USDC", total: String(opts.elsewhere.usdc), hold: "0" }] });
+        }
         if (!knownUser(body.user)) return json({ balances: [] });
         return json({
           balances: [
@@ -186,10 +211,10 @@ async function installFakePasskey(page: Page) {
   });
 }
 
-async function open(page: Page, path = "/app/events", opts: Opts = {}) {
+async function open(page: Page, path = "/app/events", opts: Opts = {}, asked?: Asked[]) {
   await installFakePasskey(page);
   await installConsoleMocks(page, { rich: true, balances: { "USDC:ARBITRUM": 250 } });
-  await installVenue(page, opts);
+  await installVenue(page, opts, asked);
   const sep = path.includes("?") ? "&" : "?";
   await page.goto(path + sep + "hl=1");
   const on = await page.evaluate(
@@ -801,6 +826,132 @@ test.describe("Markets", () => {
     await page.goto("/app/events?hl=1");
     await expect(page.getByTestId("events-money-strip")).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId("events-money-total")).toContainText("$10.00");
+  });
+
+  test("a market you are in leads with your money, not with the question", async ({ page }) => {
+    // 20 shares of outcome 1's first side, bought for $10, marked at 62c.
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+    await page.goto("/app/events/o1?hl=1");
+
+    const head = page.getByTestId("position-headline-1-0");
+    await expect(head).toBeVisible({ timeout: 45_000 });
+    await expect(head).toContainText("$12.40");
+    await expect(head).toContainText("Up $2.40");
+    // The percentage is the thing a list row cannot carry, and the one
+    // people compare. Next to the amount, never instead of it.
+    await expect(head).toContainText("24%");
+    await expect(head).toContainText("You put in");
+    await expect(head).toContainText("$10.00");
+    await expect(head).toContainText("62%");
+  });
+
+  test("the chart grows controls only for somebody holding", async ({ page }) => {
+    // Browsing: one line, no chrome. The controls exist to answer
+    // questions a holder asks, and a first-time visitor asks none of
+    // them.
+    await open(page, "/app/events", { cash: 50 });
+    await restore(page);
+    await page.goto("/app/events/o1?hl=1");
+    await expect(page.getByTestId("event-chart")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("chart-modes")).toHaveCount(0);
+    await expect(page.getByTestId("chart-ranges")).toHaveCount(0);
+  });
+
+  test("a holder can read the same line as the market or as their own money", async ({ page }) => {
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+    await page.goto("/app/events/o1?hl=1");
+
+    await expect(page.getByTestId("chart-modes")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("event-chart-caption")).toContainText("The chance of Above");
+
+    await page.getByTestId("chart-mode-money").click();
+    await expect(page.getByTestId("event-chart-caption")).toContainText("Your money on Above");
+    // A second line appears on the chart with no label of its own, so
+    // the page has to say what it is.
+    await expect(page.getByTestId("market-chart-note")).toContainText(
+      "dashed line is the $10.00 you put in",
+    );
+  });
+
+  test("the range buttons ask the venue for the window they name", async ({ page }) => {
+    const asked: Asked[] = [];
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] }, asked);
+    await restore(page);
+    await page.goto("/app/events/o1?hl=1");
+    await expect(page.getByTestId("chart-ranges")).toBeVisible({ timeout: 45_000 });
+
+    // This market settles in 2027, so the window picked for it is a
+    // month of four hour bars -- in which a day is a few pixels. The
+    // whole point of the button is to ask a different question.
+    asked.length = 0;
+    await page.getByTestId("chart-range-day").click();
+    await expect.poll(() => asked.at(-1)?.interval, { timeout: 15_000 }).toBe("15m");
+    expect(asked.at(-1)!.ms).toBe(24 * 60 * 60 * 1000);
+
+    asked.length = 0;
+    await page.getByTestId("chart-range-week").click();
+    await expect.poll(() => asked.at(-1)?.interval, { timeout: 15_000 }).toBe("1h");
+    expect(asked.at(-1)!.ms).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
+  test("a device with no account warns before it offers to make one", async ({ page }) => {
+    // An account does not travel. Signing in on a second phone brings
+    // the wallet and leaves the markets account behind, and the screen
+    // that meets you there used to offer, in good faith, to make
+    // another -- after which the money is in the first one and every
+    // screen on this one reads zero.
+    await open(page, "/app/events/account");
+    const note = page.getByTestId("other-device");
+    await expect(note).toBeVisible({ timeout: 45_000 });
+    await expect(note).toContainText("stays on the device you opened it on");
+    await expect(note).toContainText("Opening a second account leaves your money in the first");
+    await expect(page.getByTestId("other-device-restore")).toBeVisible();
+
+    // And it is read before the offer, not after it.
+    const warn = await note.boundingBox();
+    const offer = await page.getByTestId("account-open").boundingBox();
+    expect(warn!.y).toBeLessThan(offer!.y);
+  });
+
+  test("an account funded from this wallet is named, not guessed at", async ({ page }) => {
+    const ELSEWHERE = "0xff100bfd62baa7881fbcbcbd508dc14098120ad3";
+    await open(page, "/app/events/account", {
+      elsewhere: { address: ELSEWHERE, usdc: 10 },
+    });
+    // The wallet's own history is the one thing every device can see,
+    // and opening an account pays into it, so the money leads back to
+    // an account this browser cannot read.
+    await page.route(/\/v1\/transactions(\?|$)/, (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          transactions: [
+            {
+              id: "tx_hl",
+              transactionHash: "0x" + "ab".repeat(32),
+              amount: 11,
+              token: "USDC",
+              chain: "ARBITRUM",
+              recipientAddress: ELSEWHERE,
+              createdAt: new Date().toISOString(),
+              userId: "usr_test",
+            },
+          ],
+        }),
+      }),
+    );
+    await page.goto("/app/events/account?hl=1");
+
+    const note = page.getByTestId("other-device");
+    await expect(note).toContainText("You already have an account", { timeout: 45_000 });
+    await expect(note).toContainText("$10.00");
+    // The address, in full, so it can be checked against the other
+    // device rather than taken on trust.
+    await expect(page.getByTestId("other-device-address")).toContainText(ELSEWHERE, {
+      ignoreCase: true,
+    });
   });
 
   test("the tab is there for everyone", async ({ page }) => {

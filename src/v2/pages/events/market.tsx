@@ -23,11 +23,13 @@ import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
 import type { Answer } from "@/v2/lib/hyperliquid/outcomes";
 import {
   positionsIn,
+  RANGES,
   useCandles,
   useMarket,
   usePositions,
   windowFor,
   type Position,
+  type RangeId,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { needsBackup, needsTerms } from "@/v2/lib/hyperliquid/trading-key";
@@ -35,7 +37,7 @@ import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { EventChart } from "./chart";
 import { CATEGORY_LOOK, hueFor, hueForLabel, logoFor, symbolOf, type Hue } from "./icons";
 import { ExitBadge, useExitRead } from "./exit-badge";
-import { CashOutSheet, PositionRow } from "./money";
+import { CashOutSheet, PositionHeadline } from "./money";
 import { BuySheet } from "./ticket";
 import {
   chancePct,
@@ -45,6 +47,7 @@ import {
   leadAnswer,
   splitTitle,
   until,
+  usd,
 } from "./format";
 
 /* ── one answer ───────────────────────────────────────────────────── */
@@ -131,6 +134,10 @@ function MarketScreen() {
   const { positions } = usePositions(owner);
   const [picked, setPicked] = useState<Answer | null>(null);
   const [leaving, setLeaving] = useState<Position | null>(null);
+  // Both controls only ever appear once there is a position, so their
+  // defaults are also what somebody browsing silently gets.
+  const [range, setRange] = useState<RangeId | undefined>(undefined);
+  const [money, setMoney] = useState(false);
   const navigate = useNavigate();
 
   const mine = positionsIn(positions, market);
@@ -146,7 +153,18 @@ function MarketScreen() {
   const shownSide = mine.mine[0]?.sideInfo ?? lead?.side;
   const shownLabel = mine.mine[0]?.label ?? lead?.label ?? "";
   const win = windowFor(when);
-  const { data: bars, isLoading: barsLoading } = useCandles(shownSide?.coin, when);
+  // The position the chart is actually about. shownSide prefers what is
+  // held, so this is normally mine.mine[0] -- but it is matched rather
+  // than assumed, because charting one answer while measuring another
+  // would be the worst kind of wrong: quietly plausible.
+  const held = mine.mine.find(
+    (p) => p.outcome === shownSide?.outcome && p.side === shownSide?.side,
+  );
+  // Which tab to light up before anybody has pressed one. The automatic
+  // window is still what is drawn; this only names it.
+  const autoRange: RangeId =
+    win.ms <= 24 * 60 * 60 * 1000 ? "day" : win.ms <= 7 * 24 * 60 * 60 * 1000 ? "week" : "month";
+  const { data: bars, isLoading: barsLoading } = useCandles(shownSide?.coin, when, range);
   // The line takes the colour of the answer it is the chance of, so the
   // chart and the row below it are visibly about the same thing.
   const shownIndex =
@@ -260,10 +278,9 @@ function MarketScreen() {
 
       {/* Where you stand, first, and the way out printed on it. */}
       {mine.mine.length > 0 && (
-        <div className="mb-5 space-y-2.5" data-testid="market-position">
-          <h2 className="text-[13px] font-semibold text-ink-2">Your money on this</h2>
+        <div className="mb-4 space-y-2.5" data-testid="market-position">
           {mine.mine.map((p) => (
-            <PositionRow
+            <PositionHeadline
               key={`${p.outcome}-${p.side}`}
               position={p}
               onCashOut={() => setLeaving(p)}
@@ -289,13 +306,63 @@ function MarketScreen() {
               </p>
             </div>
           )}
+          {/* Two readings of one line, offered only to somebody with
+              money on it. "The market" is the chance; "My money" is the
+              same bars times the shares held, against what was paid. */}
+          {held && (
+            <div className="mb-2.5 flex gap-0.5 rounded-lg bg-surface-subtle p-0.5" data-testid="chart-modes">
+              {[
+                { id: "market", label: "The market" },
+                { id: "money", label: "My money" },
+              ].map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setMoney(o.id === "money")}
+                  aria-pressed={money === (o.id === "money")}
+                  data-testid={`chart-mode-${o.id}`}
+                  className={cn(
+                    "flex-1 rounded-[6px] px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                    money === (o.id === "money")
+                      ? "bg-card text-ink shadow-sm"
+                      : "text-ink-3 hover:text-ink-2",
+                  )}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
           <EventChart
             rows={bars}
             loading={barsLoading}
-            intraday={win.interval === "1m" || win.interval === "15m"}
-            subject={`The chance of ${shownLabel}`}
+            intraday={
+              range ? range === "day" : win.interval === "1m" || win.interval === "15m"
+            }
+            subject={
+              held && money ? `Your money on ${shownLabel}` : `The chance of ${shownLabel}`
+            }
             hueVar={shownHue.cssVar}
+            mode={
+              held && money
+                ? { kind: "money", size: held.size, cost: held.cost }
+                : { kind: "chance" }
+            }
+            ranges={held ? RANGES : undefined}
+            range={held ? (range ?? autoRange) : undefined}
+            onRange={held ? (id) => setRange(id as RangeId) : undefined}
           />
+          {held && money && (
+            <p
+              className="mt-2 px-1 text-[12px] leading-relaxed text-ink-3"
+              data-testid="market-chart-note"
+            >
+              The solid line is what your money on {shownLabel} is worth as the chance moves. The
+              dashed line is the {usd(held.cost)} you put in, so the gap between them is where you
+              stand. Further back than the day you bought, it is what the same holding would have
+              been worth.
+            </p>
+          )}
         </>
       )}
 

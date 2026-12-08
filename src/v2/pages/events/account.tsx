@@ -14,7 +14,7 @@
  * still gets a whole card: a self-custody account without a readable
  * backup story is a trap, however plain the rest of the screen is.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ArrowDownToLine, ArrowUpFromLine, Check, Copy, Hash, Sparkles } from "lucide-react";
@@ -39,6 +39,7 @@ import { BackupFirst, RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
 import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
 import { AccountsOnDevice } from "./accounts-on-device";
+import { OtherDeviceNote, useAccountsElsewhere } from "./other-device";
 
 /* ── the balance ──────────────────────────────────────────────────── */
 
@@ -191,8 +192,27 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
   const [adding, setAdding] = useState(false);
   const [risks, setRisks] = useState<boolean[]>(RISKS.map(() => false));
   const ready = allTicked(risks);
+  // Looked up only on the screen that offers to make a new account,
+  // which is the only place the answer changes what somebody should do.
+  const { data: elsewhere } = useAccountsElsewhere(true);
+  const risksRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Restoring is behind the same three ticks as opening, because it is
+   * the same commitment, so this cannot jump straight to the words. It
+   * takes you to whichever is actually in the way.
+   */
+  function toRestore() {
+    const target = ready ? restoreRef.current : risksRef.current;
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   return (
     <>
+      {/* First, before the pitch. Somebody who already has an account
+          needs to know that before they read an offer to make one. */}
+      <OtherDeviceNote found={elsewhere ?? []} onRestore={toRestore} />
       <section className="rounded-xl border border-hairline bg-card px-5 py-6" data-testid="account-open">
         <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
           Put money on what you think will happen
@@ -209,7 +229,7 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
         {/* The ticks sit between the pitch and the button on purpose. On
             their own screen they are a hurdle to clear before the real
             thing; here they are part of reading what this is. */}
-        <div className="mt-5 border-t border-hairline pt-4">
+        <div className="mt-5 border-t border-hairline pt-4" ref={risksRef}>
           <p className="text-[13px] font-semibold text-ink">
             Three things that can happen to your money
           </p>
@@ -236,11 +256,13 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
           deposit path. Leaving it out stranded someone who had just typed
           twelve correct words on the signup screen. */}
       {ready && (
-        <RestoreCard
-          owner={owner}
-          existing={null}
-          onRestored={() => void markTermsAccepted(owner).then(onOpened)}
-        />
+        <div ref={restoreRef}>
+          <RestoreCard
+            owner={owner}
+            existing={null}
+            onRestored={() => void markTermsAccepted(owner).then(onOpened)}
+          />
+        </div>
       )}
       <AddMoneySheet
         owner={owner}

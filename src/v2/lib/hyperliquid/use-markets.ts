@@ -143,8 +143,47 @@ const WIDER: [("1m" | "15m" | "1h" | "4h"), number][] = [
   ["4h", 30 * 24 * 60 * 60 * 1000],
 ];
 
-export function useCandles(coin: string | undefined, closesAt: number | undefined) {
-  const { interval, ms } = windowFor(closesAt);
+/**
+ * The ranges someone can ask for by hand.
+ *
+ * The automatic window above is still the default and still right for
+ * browsing: it picks the resolution from how long the market has left,
+ * so nobody has to know what a four hour bar is. But a person with money
+ * on a market asks a question browsing never does -- "what has it done
+ * today" -- and on a question that settles in May, the automatic answer
+ * is a month of four hour bars where a day is four pixels wide.
+ *
+ * So the control appears once you are holding, and not before. Three
+ * ranges, named in days and weeks rather than in intervals.
+ */
+export type RangeId = "day" | "week" | "month";
+
+export const RANGES: readonly {
+  id: RangeId;
+  label: string;
+  interval: "1m" | "15m" | "1h" | "4h";
+  ms: number;
+}[] = [
+  { id: "day", label: "Today", interval: "15m", ms: 24 * 60 * 60 * 1000 },
+  { id: "week", label: "Week", interval: "1h", ms: 7 * 24 * 60 * 60 * 1000 },
+  { id: "month", label: "Month", interval: "4h", ms: 30 * 24 * 60 * 60 * 1000 },
+];
+
+export function useCandles(
+  coin: string | undefined,
+  closesAt: number | undefined,
+  /**
+   * An explicit range, when the person picked one. It is NOT widened on
+   * an empty answer: they asked what happened today, and quietly
+   * answering with the month would be a different question wearing the
+   * same label.
+   */
+  range?: RangeId,
+) {
+  const chosen = range ? RANGES.find((r) => r.id === range) : undefined;
+  const auto = windowFor(closesAt);
+  const interval = chosen?.interval ?? auto.interval;
+  const ms = chosen?.ms ?? auto.ms;
   return useQuery<Candle[]>({
     queryKey: ["hl", "outcomes", "candles", NET, coin ?? "", interval, ms],
     enabled: Boolean(coin),
@@ -166,7 +205,7 @@ export function useCandles(coin: string | undefined, closesAt: number | undefine
      */
     queryFn: async () => {
       const preferred = await candles(NET, coin!, interval, ms);
-      if (preferred.length >= 2) return preferred;
+      if (chosen || preferred.length >= 2) return preferred;
       for (const [wide, span] of WIDER) {
         if (wide === interval && span === ms) continue;
         const rows = await candles(NET, coin!, wide, span);
