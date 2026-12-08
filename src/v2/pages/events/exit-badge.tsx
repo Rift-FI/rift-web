@@ -11,7 +11,7 @@
  * worth saying out loud too.
  */
 import { useEffect, useRef, useState } from "react";
-import { Clock, LockKeyhole, TrendingDown } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { readExit, exitWords, type ExitRead } from "@/v2/lib/hyperliquid/liquidity";
 import { useExit } from "@/v2/lib/hyperliquid/use-markets";
@@ -50,10 +50,17 @@ export function useExitRead(coin: string | undefined, enabled = true): ExitRead 
   return readExit(data);
 }
 
-const LOOK: Record<string, { fg: string; bg: string; Icon: typeof Clock }> = {
-  none: { fg: "text-hue-rose", bg: "bg-hue-rose-tint", Icon: LockKeyhole },
-  hard: { fg: "text-hue-amber", bg: "bg-hue-amber-tint", Icon: TrendingDown },
-  easy: { fg: "text-hue-green", bg: "bg-hue-green-tint", Icon: Clock },
+/**
+ * The glyphs follow the words. A padlock and a falling line said "this
+ * is broken" and "this is losing", neither of which is the fact: the
+ * fact is that two of these three states are about waiting. So both are
+ * timekeeping glyphs, and the colour carries how long -- amber for a
+ * market that wants patience, rose for one with no way out at all.
+ */
+const LOOK: Record<string, { fg: string; bg: string; Icon: typeof Hourglass }> = {
+  none: { fg: "text-hue-rose", bg: "bg-hue-rose-tint", Icon: CalendarClock },
+  hard: { fg: "text-hue-amber", bg: "bg-hue-amber-tint", Icon: Hourglass },
+  easy: { fg: "text-hue-green", bg: "bg-hue-green-tint", Icon: ArrowRightLeft },
 };
 
 /**

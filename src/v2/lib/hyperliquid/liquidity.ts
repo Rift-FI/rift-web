@@ -53,20 +53,34 @@ export function readExit(depth: { bids: BookLevel[]; asks: BookLevel[] } | undef
  * What to tell someone, in the words the rest of these screens use.
  *
  * "Cash out" and not "sell", because that is the verb on the button they
- * would press. The long line is the reason, so the short one never has
- * to carry the whole meaning on its own.
+ * would press.
+ *
+ * The short lines name what the market is FOR rather than what is wrong
+ * with it. "Hard to cash out" was the first draft and it reads as a
+ * verdict on the reader's judgement -- you have picked a bad one -- when
+ * the fact underneath is only that this market wants patience. A label
+ * that feels like an accusation gets dismissed, and a dismissed warning
+ * warns nobody.
+ *
+ * The softening is in the tone and not in the substance. "Best left to
+ * the result" says the same operational thing as the first draft, which
+ * is that the money is not coming back before the market settles, and
+ * the long line still spells out that leaving early costs most of the
+ * stake. Anything vaguer than that would be the kind of label consumer
+ * finance writes to avoid alarming people, which is how people end up
+ * surprised.
  */
 export function exitWords(read: ExitRead): { short: string; long: string } {
   switch (read.how) {
     case "none":
       return {
-        short: "Cannot cash out yet",
-        long: "Nobody is buying this right now, so you could not take your money out early. You would have to wait for the result.",
+        short: "No early exit yet",
+        long: "Nobody is buying this one yet, so there is no way to take your money out before the result. If you turn out to be right, you still get paid when it settles.",
       };
     case "hard":
       return {
-        short: "Hard to cash out",
-        long: "Very few buyers right now. If you changed your mind today you would get back a small part of what you put in, so treat this as money you leave until the result.",
+        short: "Best left to the result",
+        long: "Only a few buyers right now. You can still take your money out early, but today you would get back much less than you put in, so plan on waiting for the result.",
       };
     default:
       return {

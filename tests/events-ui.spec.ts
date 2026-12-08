@@ -616,19 +616,19 @@ test.describe("Markets", () => {
     const badge = page.getByTestId("exit-badge").first();
     await expect(badge).toBeVisible({ timeout: 45_000 });
     await expect(badge).toHaveAttribute("data-exit", "none");
-    await expect(badge).toContainText("Cannot cash out yet");
+    await expect(badge).toContainText("No early exit yet");
 
     // The old blanket line said you could leave any time, on every market.
     const text = (await page.locator("body").innerText()).toLowerCase();
     expect(text).not.toContain("cash out any time before the result");
   });
 
-  test("a market with a wide spread is called hard, not impossible", async ({ page }) => {
+  test("a thin market is called patient, not broken, and still says what it costs", async ({ page }) => {
     await open(page, "/app/events/q3", { book: "wide" });
     const badge = page.getByTestId("exit-badge").first();
     await expect(badge).toBeVisible({ timeout: 45_000 });
     await expect(badge).toHaveAttribute("data-exit", "hard");
-    await expect(badge).toContainText("Hard to cash out");
+    await expect(badge).toContainText("Best left to the result");
   });
 
   test("a market with buyers carries no warning at all", async ({ page }) => {
@@ -639,17 +639,29 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("exit-badge")).toHaveCount(0);
   });
 
-  test("the buy sheet tells you how you would get out, including the good case", async ({ page }) => {
-    await open(page, "/app/events/q3", { cash: 60, book: "nobid" });
-    await restore(page);
-    await writeDownPhrase(page);
-    await page.goto("/app/events/q3");
-    await page.getByTestId("answer-7-0").click();
-    const note = page.getByTestId("exit-note").first();
-    await expect(note).toBeVisible({ timeout: 45_000 });
-    await expect(note).toHaveAttribute("data-exit", "none");
-    await expect(note).toContainText("wait for the result");
-  });
+  /**
+   * The badges are worded gently on purpose -- "Best left to the result"
+   * rather than "Hard to cash out" -- so this is the test that stops the
+   * softening from eating the warning. The sheet is where the money
+   * moves, and there the cost has to be in words.
+   */
+  for (const [book, exit, must] of [
+    ["nobid", "none", "no way to take your money out before the result"],
+    ["wide", "hard", "much less than you put in"],
+    ["normal", "easy", "without losing much"],
+  ] as const) {
+    test(`the buy sheet spells out the way out of a ${book} book`, async ({ page }) => {
+      await open(page, "/app/events/q3", { cash: 60, book });
+      await restore(page);
+      await writeDownPhrase(page);
+      await page.goto("/app/events/q3");
+      await page.getByTestId("answer-7-0").click();
+      const note = page.getByTestId("exit-note").first();
+      await expect(note).toBeVisible({ timeout: 45_000 });
+      await expect(note).toHaveAttribute("data-exit", exit);
+      await expect(note).toContainText(must);
+    });
+  }
 
   test("the tab is there for everyone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
