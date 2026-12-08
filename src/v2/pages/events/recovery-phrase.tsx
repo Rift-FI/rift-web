@@ -23,6 +23,7 @@ import { Button } from "@/v2/ui";
 import { rpId } from "@/v2/lib/hyperliquid/submit";
 import {
   hasMnemonic,
+  markBackedUp,
   revealMnemonic,
   type SealedTradingKey,
 } from "@/v2/lib/hyperliquid/trading-key";
@@ -114,9 +115,12 @@ function WordGrid({ words, shown }: { words: string[]; shown: boolean }) {
 export function RecoveryPhraseCard({
   owner,
   record,
+  onSaved,
 }: {
   owner: string;
   record: SealedTradingKey | null | undefined;
+  /** Called once they confirm, so a caller gating on it can move on. */
+  onSaved?: () => void;
 }) {
   const [agreed, setAgreed] = useState<boolean[]>(() => CONSENTS.map(() => false));
   const [phrase, setPhrase] = useState<string | null>(null);
@@ -150,6 +154,8 @@ export function RecoveryPhraseCard({
     setPhrase(null);
     setSaved(true);
     setAgreed(CONSENTS.map(() => false));
+    // Persisted on the record, so this is the last time we ask.
+    void markBackedUp(owner).then(() => onSaved?.());
   }
 
   if (!hasMnemonic(record)) {
@@ -288,5 +294,45 @@ export function RecoveryPhraseCard({
         </>
       )}
     </section>
+  );
+}
+
+/* ── the gate ─────────────────────────────────────────────────────── */
+
+/**
+ * Shown instead of the market when somebody tries their first buy without
+ * having written the twelve words down.
+ *
+ * This interrupts a person who is trying to spend money, which is the most
+ * expensive moment to interrupt anyone, and it earns that: without the
+ * words, losing the phone loses the balance, and nobody can give it back.
+ * Asking afterwards does not work, because the card that asks has been
+ * sitting on the money screen the whole time and gets scrolled past.
+ *
+ * It is asked once per device and never again, because the answer is
+ * recorded on the key record rather than in localStorage.
+ */
+export function BackupFirst({
+  owner,
+  record,
+  onSaved,
+}: {
+  owner: string;
+  record: SealedTradingKey | null | undefined;
+  onSaved: () => void;
+}) {
+  return (
+    <div className="space-y-4" data-testid="backup-first">
+      <section className="rounded-xl border border-hairline bg-card px-5 py-6">
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
+          Write these twelve words down first
+        </h2>
+        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
+          They are the only way back to your money if you lose this phone. Nobody can send them
+          to you later, so this is the one time we stop and ask.
+        </p>
+      </section>
+      <RecoveryPhraseCard owner={owner} record={record} onSaved={onSaved} />
+    </div>
   );
 }

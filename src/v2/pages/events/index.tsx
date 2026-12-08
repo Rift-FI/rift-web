@@ -22,7 +22,7 @@ import { Page, PageHeader, Skeleton } from "@/v2/ui";
 import { CATEGORIES, type Category, type Market } from "@/v2/lib/hyperliquid/outcomes";
 import { useMarkets, useMarketsCash, usePositions } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
-import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
+import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
 import { MoneyNote } from "./money";
 import { CATEGORY_ICON } from "./icons";
@@ -442,6 +442,6 @@ function EventsScreen() {
 }
 
 export default function EventsPage() {
-  if (!hyperliquidUnlocked()) return <Navigate to="/app" replace />;
+  if (!marketsOpen()) return <Navigate to="/app" replace />;
   return <EventsScreen />;
 }

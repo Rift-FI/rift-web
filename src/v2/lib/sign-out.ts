@@ -10,13 +10,10 @@
  *
  *   rift_theme    Appearance belongs to the device. Signing out should not
  *                 flip someone back to the system theme.
- *   rift_hl_beta  The markets unlock is deliberately device local and NOT
- *                 account bound (see lib/hyperliquid/flag.ts: "nothing
- *                 about it needs to follow a person to a second device").
- *                 Signing out therefore has nothing to say about it, yet
- *                 it silently revoked access, and the only way back was an
- *                 ?hl=1 link no ordinary person would ever know to visit.
- *                 Markets simply disappeared from the nav.
+ *
+ * Markets used to need the same protection, through a per-device unlock key
+ * that sign out wiped. Markets is open to everyone now, so there is no such
+ * key and nothing to preserve for it.
  *
  * Everything else still goes. Nothing sensitive is kept: neither key is a
  * credential, and the trading key itself is not in localStorage at all. It
@@ -25,10 +22,9 @@
  * here.
  */
 import { clearHandlePromptDismissal } from "../shell/handle-prompt-state";
-import { HL_UNLOCK_KEY } from "./hyperliquid/flag";
 import { THEME_KEY } from "./theme";
 
-const KEEP: readonly string[] = [THEME_KEY, HL_UNLOCK_KEY];
+const KEEP: readonly string[] = [THEME_KEY];
 
 /**
  * Clear storage for sign out, preserving device preferences.

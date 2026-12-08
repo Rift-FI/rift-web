@@ -68,6 +68,20 @@ export interface SealedTradingKey {
   /** AES-GCM ciphertext: a 32 byte scalar when v is 1, a UTF-8 BIP-39 phrase when v is 2. */
   ct: Uint8Array;
   createdAt: number;
+  /**
+   * When the owner confirmed they had written the twelve words down.
+   *
+   * Unset means they never have, and the first buy is refused until they
+   * do: losing the device without the words loses the balance outright and
+   * there is no server copy to fall back on.
+   *
+   * It lives on the record, in IndexedDB, rather than in localStorage,
+   * because sign out clears localStorage and nobody should be asked to
+   * write down their phrase a second time for having signed out. It is
+   * device local for the same reason the key is: a second device restores
+   * from the words, and restoring proves they have them.
+   */
+  backedUpAt?: number;
 }
 
 /* ── storage (IndexedDB, mirrors src/lib/device.ts) ───────────────── */
@@ -562,6 +576,25 @@ export function importSealed(json: string): SealedTradingKey {
 }
 
 /** Store a record fetched from backup. Does not unlock it. */
+/**
+ * Record that the owner has written their phrase down. Needs no passkey:
+ * it unseals nothing and reveals nothing, it only stops us asking again.
+ */
+export async function markBackedUp(owner: string): Promise<void> {
+  const record = await loadSealed(owner);
+  if (!record || record.backedUpAt) return;
+  await putSealed({ ...record, backedUpAt: Date.now() });
+}
+
+/**
+ * True when this account has a phrase the owner has never confirmed.
+ * A v1 record has no phrase to write down, so it can never be "pending":
+ * refusing to let those people trade would strand them with no way out.
+ */
+export function needsBackup(record: SealedTradingKey | null | undefined): boolean {
+  return !!record && hasMnemonic(record) && !record.backedUpAt;
+}
+
 export async function putSealed(record: SealedTradingKey): Promise<void> {
   await idb("readwrite", (s) => s.put(record, recordKey(record.owner)));
 }

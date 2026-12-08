@@ -17,7 +17,7 @@ import { DeviceGate } from "@/v2/pages/devices/approve-panel";
 import { consumePostLoginRedirect } from "@/v2/pages/approvals/redirect";
 import { useTheme, type ThemePreference } from "@/v2/lib/theme";
 import { isActive, mobileTabsFor, navItemsFor } from "./nav";
-import { FEATURE_HYPERLIQUID, hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
+import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { clearStorageForSignOut } from "@/v2/lib/sign-out";
 
 function initials(name?: string) {
@@ -145,7 +145,7 @@ function Brand() {
  * sidebar and the tab bar can never disagree about it.
  */
 function eventsVisible(): boolean {
-  return FEATURE_HYPERLIQUID && hyperliquidUnlocked();
+  return marketsOpen();
 }
 
 function Sidebar({ approvals }: { approvals: number }) {

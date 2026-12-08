@@ -200,16 +200,40 @@ async function restore(page: Page) {
   await expect(page.getByTestId("phrase-card")).toBeVisible({ timeout: 45_000 });
 }
 
+/**
+ * Clear the first-buy backup gate the way a person does, through the real
+ * consents and the real confirm. Restoring an account does not clear it:
+ * the record carries no backedUpAt until somebody says they wrote the
+ * words down.
+ */
+async function writeDownPhrase(page: Page) {
+  await page.goto("/app/events/account");
+  await expect(page.getByTestId("phrase-card")).toBeVisible({ timeout: 45_000 });
+  for (const i of [0, 1, 2]) await page.getByTestId(`phrase-consent-${i}`).check();
+  await page.getByTestId("phrase-reveal").click();
+  await expect(page.getByTestId("phrase-written-down")).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId("phrase-written-down").click();
+}
+
 test.describe("Markets", () => {
-  test("is unreachable on a device that has not been unlocked", async ({ page }) => {
+  test("is open to everyone, with no unlock link and no account needed", async ({ page }) => {
+    // Deliberately no ?hl=1 and no restored key: this is what a person who
+    // has never heard of Markets sees on their first visit.
     await installFakePasskey(page);
     await installConsoleMocks(page, { rich: true });
     await installVenue(page);
     await page.goto("/app/events");
-    await expect(page).toHaveURL(/\/app$/, { timeout: 45_000 });
-    await expect(page.getByTestId("events-list")).toHaveCount(0);
-    // And no tab advertising it.
-    await expect(page.getByTestId("tab-events")).toHaveCount(0);
+    await expect(page.getByTestId("events-list")).toBeVisible({ timeout: 45_000 });
+    await expect(page).toHaveURL(/\/app\/events$/);
+  });
+
+  test("the old unlock link lands on Markets instead of a trading screen", async ({ page }) => {
+    await installFakePasskey(page);
+    await installConsoleMocks(page, { rich: true });
+    await installVenue(page);
+    await page.goto("/app/hyperliquid");
+    await expect(page).toHaveURL(/\/app\/events$/, { timeout: 45_000 });
+    await expect(page.getByTestId("events-list")).toBeVisible();
   });
 
   test("lists markets with a chance on each, and never names the venue", async ({ page }) => {
@@ -287,9 +311,36 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
   });
 
+  test("the first buy is refused until the twelve words are written down", async ({ page }) => {
+    await open(page, "/app/events", { cash: 100 });
+    await restore(page);
+
+    await page.goto("/app/events/o1");
+    await page.getByTestId("answer-1-0").click();
+
+    // The ticket never opens. They are sent to write the phrase down, and
+    // the screen says why rather than just refusing.
+    await expect(page.getByTestId("backup-first")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("buy-sheet")).toHaveCount(0);
+    await expect(page.getByTestId("backup-first")).toContainText("lose this phone");
+
+    // Doing it returns them to the market they wanted.
+    for (const i of [0, 1, 2]) await page.getByTestId(`phrase-consent-${i}`).check();
+    await page.getByTestId("phrase-reveal").click();
+    await page.getByTestId("phrase-written-down").click();
+    await expect(page).toHaveURL(/\/app\/events\/o1$/, { timeout: 45_000 });
+
+    // And it is never asked again: the answer is on the key record, so it
+    // survives a reload, which localStorage would not have done.
+    await page.reload();
+    await page.getByTestId("answer-1-0").click();
+    await expect(page.getByTestId("buy-sheet")).toBeVisible({ timeout: 45_000 });
+  });
+
   test("the ticket speaks money, not shares, and refuses a trivial amount", async ({ page }) => {
     await open(page, "/app/events", { cash: 100 });
     await restore(page);
+    await writeDownPhrase(page);
     await page.goto("/app/events/o1?hl=1");
     await page.getByTestId("answer-1-0").click();
 
@@ -465,7 +516,7 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("restore-submit")).toBeEnabled();
   });
 
-  test("the tab appears once unlocked", async ({ page }) => {
+  test("the tab is there for everyone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
     await expect(page.getByTestId("tab-events")).toBeVisible({ timeout: 45_000 });

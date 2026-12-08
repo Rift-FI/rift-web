@@ -1,58 +1,38 @@
 /**
- * Hyperliquid access: a build flag plus a per-device unlock.
+ * Markets: open to everyone, with one build switch left.
  *
- * Two gates, because they answer different questions.
+ * This used to carry a second gate on top of the build flag: a per-device
+ * `rift_hl_beta` key, set by visiting an ?hl=1 link, defaulting CLOSED. It
+ * existed because the screens were unproven and a deposit moves real money
+ * to an address only the device-held key can withdraw from. Markets is
+ * public now, so that gate is gone and the tab follows the build flag
+ * alone. Nothing device local decides who sees this any more.
  *
- * `FEATURE_HYPERLIQUID` is the BUILD switch and defaults ON, so the code
- * ships. It has to: passkeys are bound to a domain, so this flow can only
- * be exercised on wallet.riftfi.com, and a preview deployment on another
- * host cannot assert the credential at all. Set
- * VITE_FEATURE_HYPERLIQUID="false" to strip the route and the page out of
- * the bundle entirely.
+ * `FEATURE_HYPERLIQUID` defaults ON so the code ships. Setting
+ * VITE_FEATURE_HYPERLIQUID="false" strips the routes and the tab out of the
+ * bundle entirely, which is the one way to turn this off without a revert.
  *
- * `hyperliquidUnlocked()` is the RUNTIME gate and defaults CLOSED, which
- * is what actually protects people. Shipping the code is not the same as
- * offering it, and this must not be offered yet:
+ * WHAT OPENING IT DID NOT CHANGE, and what the screens therefore still owe
+ * the person using them:
  *
  *  - A deposit moves real USDC to an address only the device-held trading
- *    key can withdraw from. Lose the device and the passkey, lose the
- *    balance. There is no server-side copy.
- *  - The L1 (order) signing path has never been answered by a live
- *    Hyperliquid node. Local tests pin our bytes; they cannot prove our
- *    msgpack matches Hyperliquid's encoder.
+ *    key can withdraw from. Lose the device and the passkey without having
+ *    written down the twelve words and the balance is gone. There is no
+ *    server-side copy and support cannot help. That is why the backup is
+ *    forced before the first buy rather than offered on a card.
  *  - The bridge destroys deposits under 5 USDC instead of refunding them,
- *    and reports a failed deposit without reversing the transfer.
- *
- * So without the unlock there is no nav entry and the route redirects. To
- * open it on a device, visit /app/hyperliquid?hl=1 once; ?hl=0 closes it
- * again. It is deliberately a device-local flag and not an account one:
- * nothing about it needs to follow a person to a second device, and the
- * trading key does not follow them either.
+ *    which is why the deposit path refuses anything smaller.
  */
 
 const raw = import.meta.env.VITE_FEATURE_HYPERLIQUID as string | undefined;
 
 export const FEATURE_HYPERLIQUID: boolean = raw !== "false" && raw !== "0";
 
-export const HL_UNLOCK_KEY = "rift_hl_beta";
-export const HL_UNLOCK_PARAM = "hl";
-
 /**
- * Whether this device may reach the Hyperliquid screen.
- *
- * Reads the URL first so one link both unlocks and lands, then persists
- * it, so a reload and the nav entry agree without the link.
+ * Whether Markets exists for this user. Public, so this is the build flag
+ * and nothing else; it stays a function because every caller already calls
+ * it at render and a future gate would go back in here.
  */
-export function hyperliquidUnlocked(): boolean {
-  if (!FEATURE_HYPERLIQUID || typeof window === "undefined") return false;
-  try {
-    const param = new URLSearchParams(window.location.search).get(HL_UNLOCK_PARAM);
-    if (param === "1") localStorage.setItem(HL_UNLOCK_KEY, "1");
-    else if (param === "0") localStorage.removeItem(HL_UNLOCK_KEY);
-    return localStorage.getItem(HL_UNLOCK_KEY) === "1";
-  } catch {
-    // Storage can be denied outright (Safari private mode, embedded
-    // webviews). Denied means closed, never open.
-    return false;
-  }
+export function marketsOpen(): boolean {
+  return FEATURE_HYPERLIQUID;
 }

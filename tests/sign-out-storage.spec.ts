@@ -5,17 +5,18 @@ import { installConsoleMocks } from "./helpers/console-mocks";
  * Sign out erases the account, not the device.
  *
  * Both sign out buttons used to call `localStorage.clear()` inline, which
- * took the markets beta unlock with it. That unlock is deliberately device
- * local and not account bound, so signing out had no business touching it,
- * yet Markets vanished from the nav and the only way back was an ?hl=1
- * link nobody would know to visit. The theme went the same way.
+ * took every device preference with it, including the theme. Markets used
+ * to be in the same boat through a per-device unlock key; it is open to
+ * everyone now, so there is no such key and the theme is what is left to
+ * protect. The boundary is still worth pinning: the drift that caused the
+ * original bug was two call sites clearing storage their own way.
  *
  * These tests pin the boundary: device preferences survive, everything that
  * belongs to the account or the session does not.
  */
 
 /** Keys that must outlive a sign out. */
-const KEEP = { rift_theme: "dark", rift_hl_beta: "1" };
+const KEEP = { rift_theme: "dark" };
 
 /** Keys that must not. One credential, one session, one cache. */
 const WIPE = {
@@ -50,7 +51,7 @@ test.describe("sign out", () => {
     await installConsoleMocks(page);
   });
 
-  test("from Settings: the device keeps its theme and its markets unlock", async ({ page }) => {
+  test("from Settings: the device keeps its theme", async ({ page }) => {
     await page.goto("/app/settings");
     await seed(page);
 
@@ -80,13 +81,13 @@ test.describe("sign out", () => {
     for (const k of Object.keys(WIPE)) expect(local[k], `${k} must be gone`).toBeFalsy();
   });
 
-  test("a signed out device still shows Markets when it comes back", async ({ page }) => {
+  test("Markets is there before signing in and after signing out", async ({ page }) => {
     await page.goto("/app/settings");
     await seed(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/auth$/, { timeout: 15_000 });
 
-    // The whole point: no ?hl=1 needed to find it again.
+    // Open to everyone, so nothing about signing out can take it away.
     await page.goto("/app");
     // The sidebar link is in the DOM on mobile too, just CSS hidden, so
     // match on what is actually on screen rather than what exists.

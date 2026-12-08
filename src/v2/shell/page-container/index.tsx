@@ -28,7 +28,6 @@ import LpPage from "@/v2/pages/lp";
 import { LP_ORIGIN, isLpHost, isProdWalletHost } from "@/v2/lib/lpHost";
 import LpTermsPage from "@/v2/pages/lp/terms";
 import { FEATURE_HYPERLIQUID } from "@/v2/lib/hyperliquid/flag";
-import Hyperliquid from "@/v2/pages/hyperliquid";
 import Events from "@/v2/pages/events";
 import EventMarket from "@/v2/pages/events/market";
 import EventsAccount from "@/v2/pages/events/account";
@@ -119,7 +118,13 @@ export default function PageContainer() {
       {/* Hyperliquid — flagged off by default. The account is a trading key held
           on the device, not the Safe, so the route stays dark until the flow has
           been exercised on testnet. */}
-      {FEATURE_HYPERLIQUID && <Route path="/app/hyperliquid" element={<Hyperliquid />} />}
+      {/* The old trading screen is gone. It named the venue on seven lines
+          and talked about gas, and Markets does everything it did, so the
+          path that used to open it now just lands on Markets. People have
+          this URL: it was the beta unlock link. */}
+      {FEATURE_HYPERLIQUID && (
+        <Route path="/app/hyperliquid" element={<Navigate to="/app/events" replace />} />
+      )}
 
       {/* Markets — event trading on the same device key. Same build flag as
           the account screen above, and each page also refuses itself at

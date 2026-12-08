@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ArrowDownToLine, ArrowUpFromLine, Sparkles } from "lucide-react";
 import { Button, Page, PageHeader, Skeleton } from "@/v2/ui";
-import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
+import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import {
   useMarketsCash,
@@ -28,7 +28,8 @@ import {
 import { usd } from "./format";
 import { MoneyNote, CashOutSheet, PositionRow } from "./money";
 import { AddMoneySheet, TakeOutSheet } from "./transfer";
-import { RecoveryPhraseCard } from "./recovery-phrase";
+import { needsBackup } from "@/v2/lib/hyperliquid/trading-key";
+import { BackupFirst, RecoveryPhraseCard } from "./recovery-phrase";
 import { RestoreCard } from "./restore";
 
 /* ── the balance ──────────────────────────────────────────────────── */
@@ -236,11 +237,14 @@ function AccountScreen() {
   const [leaving, setLeaving] = useState<Position | null>(null);
 
   // Arriving from a market with ?next=: once the account exists, go back to
-  // the thing they were trying to do rather than leaving them here.
+  // the thing they were trying to do rather than leaving them here. Unless
+  // the phrase has never been written down, in which case that is the one
+  // thing standing between them and a loss nobody can reverse, and it goes
+  // first. Depends on backedUpAt too, so confirming it releases them.
   useEffect(() => {
-    if (key && next) navigate(next, { replace: true });
+    if (key && next && !needsBackup(key)) navigate(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key?.address]);
+  }, [key?.address, key?.backedUpAt]);
 
   if (isLoading && key === undefined) {
     return (
@@ -251,11 +255,24 @@ function AccountScreen() {
     );
   }
 
+  // The gate replaces the whole screen, so the title has to follow it:
+  // "Your money" over "write these words down" reads like two screens.
+  const gating = !!key && !!next && needsBackup(key);
+
   return (
     <Page width="narrow">
-      <PageHeader title="Your money" back="/app/events" />
+      <PageHeader title={gating ? "One thing first" : "Your money"} back="/app/events" />
       <div className="space-y-4">
-        {!key ? (
+        {gating ? (
+          <BackupFirst
+            owner={owner}
+            record={key}
+            onSaved={() => {
+              void refetch();
+              navigate(next);
+            }}
+          />
+        ) : !key ? (
           <OpenAccount
             owner={owner}
             onOpened={() => {
@@ -286,6 +303,6 @@ function AccountScreen() {
 }
 
 export default function AccountRoute() {
-  if (!hyperliquidUnlocked()) return <Navigate to="/app" replace />;
+  if (!marketsOpen()) return <Navigate to="/app" replace />;
   return <AccountScreen />;
 }

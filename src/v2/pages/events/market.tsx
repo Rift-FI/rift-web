@@ -29,7 +29,8 @@ import {
   type Position,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
-import { hyperliquidUnlocked } from "@/v2/lib/hyperliquid/flag";
+import { needsBackup } from "@/v2/lib/hyperliquid/trading-key";
+import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { EventChart } from "./chart";
 import { CATEGORY_ICON } from "./icons";
 import { CashOutSheet, PositionRow } from "./money";
@@ -175,7 +176,11 @@ function MarketScreen() {
     // the same answer, and treating the first as the second would bounce
     // someone who already has an account to the signup screen.
     if (keyLoading) return;
-    if (!tradingKey) {
+    // No account yet, or an account whose phrase has never been written
+    // down: both go to the same screen, which works out which one it is.
+    // The second case is the one that matters, because the money is already
+    // there and losing this device would end it.
+    if (!tradingKey || needsBackup(tradingKey)) {
       navigate("/app/events/account?next=" + encodeURIComponent(`/app/events/${market!.key}`));
       return;
     }
@@ -273,6 +278,6 @@ function MarketScreen() {
 }
 
 export default function MarketRoute() {
-  if (!hyperliquidUnlocked()) return <Navigate to="/app" replace />;
+  if (!marketsOpen()) return <Navigate to="/app" replace />;
   return <MarketScreen />;
 }
