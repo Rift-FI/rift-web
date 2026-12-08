@@ -71,10 +71,6 @@ function chrome() {
   };
 }
 
-function lineColor(hueVar: string): string {
-  return token(hueVar, isDark() ? SERIES.dark : SERIES.light);
-}
-
 function useDark() {
   const [dark, setDark] = useState(
     () => typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
@@ -107,17 +103,35 @@ export type ChartMode =
   | { kind: "chance" }
   | { kind: "money"; size: number; cost: number };
 
+/**
+ * What to draw, worked out by whoever knows what the line means.
+ *
+ * Plot does not derive a series any more. It used to read Candle[] and
+ * a mode, which was fine while a chart could only ever be about one
+ * market; the account's own curve is not bars and has no mode, and
+ * teaching this one component about both would have given it two
+ * reasons to change and a branch in every effect.
+ */
+export interface Series {
+  points: { t: number; v: number }[];
+  /** The band to pin the scale to, already padded by the caller. */
+  band: { lo: number; hi: number };
+  /** The CSS variable naming the line colour, resolved after mount. */
+  colorVar: string;
+  format: (v: number) => string;
+  /** The smallest move the axis should distinguish. */
+  step: number;
+  /** A flat line to measure against, where there is one. */
+  reference?: { price: number; title: string };
+}
+
 /** True when the window is short enough that the axis wants clocks. */
 function Plot({
-  rows,
+  series: spec,
   intraday,
-  hueVar,
-  mode,
 }: {
-  rows: Candle[];
+  series: Series;
   intraday: boolean;
-  hueVar: string;
-  mode: ChartMode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -130,7 +144,7 @@ function Plot({
   // Same trick for the axis format: switching to money must not tear the
   // chart down and rebuild it, which would flash an empty card.
   const formatRef = useRef<(v: number) => string>(pct);
-  formatRef.current = mode.kind === "money" ? money : pct;
+  formatRef.current = spec.format;
 
   useEffect(() => {
     const el = host.current;
@@ -206,62 +220,37 @@ function Plot({
       c.removeSeries(series.current);
       series.current = null;
     }
-    if (!rows.length) return;
-
-    const bars = [...rows].sort((a, z) => a.t - z.t);
-    const cash = mode.kind === "money";
-    // One multiplier does both modes: a chance is the money line for a
-    // single share, so the scaling, the band and the axis all follow from
-    // it and there is no second code path to drift.
-    const per = cash ? mode.size : 1;
-    const points = bars.map((b) => ({ time: (b.t / 1000) as Time, value: b.c * per }));
-
-    // Pad the visited band so a flat market is a line in the middle of the
-    // card, not a line welded to the top edge. In money the band has to
-    // reach what was paid as well, or the one line the whole picture is
-    // measured against sits off the card.
-    const vals = bars.flatMap((b) => [b.h * per, b.l * per]);
-    if (cash) vals.push(mode.cost);
-    const pad = cash ? Math.max(0.02 * per, 0.25) : 0.02;
-    const lo = Math.max(0, Math.min(...vals) - pad);
-    const hi = cash ? Math.max(...vals) + pad : Math.min(1, Math.max(...vals) + pad);
-
-    // Up or down decides the colour, because on the money line that is
-    // the thing being read. The chance line keeps the answer's own hue,
-    // where green and rose would be a tip rather than a fact.
-    const last = points[points.length - 1]?.value ?? 0;
-    const color = cash
-      ? token(last >= mode.cost ? "--color-hue-green" : "--color-hue-rose", lineColor(hueVar))
-      : lineColor(hueVar);
+    if (spec.points.length < 2) return;
 
     const s = c.addLineSeries({
-      color,
+      color: token(spec.colorVar, isDark() ? SERIES.dark : SERIES.light),
       lineWidth: 2,
       lineType: LineType.Curved,
       priceLineVisible: false,
       lastValueVisible: false,
       crosshairMarkerRadius: 3,
-      autoscaleInfoProvider: () => ({ priceRange: { minValue: lo, maxValue: hi } }),
-      priceFormat: cash
-        ? { type: "custom", formatter: money, minMove: 0.01 }
-        : { type: "custom", formatter: pct, minMove: 0.001 },
+      autoscaleInfoProvider: () => ({
+        priceRange: { minValue: spec.band.lo, maxValue: spec.band.hi },
+      }),
+      priceFormat: { type: "custom", formatter: spec.format, minMove: spec.step },
     });
-    s.setData(points);
-    // What it cost, drawn. The distance between the two lines is the
-    // profit or the loss, which is the whole reason for this mode.
-    if (cash) {
+    s.setData(spec.points.map((q) => ({ time: (q.t / 1000) as Time, value: q.v })));
+    // A flat line to measure against, where the series has one. The
+    // distance between the two IS the number being read, which is the
+    // whole reason for drawing it rather than stating it.
+    if (spec.reference) {
       s.createPriceLine({
-        price: mode.cost,
+        price: spec.reference.price,
         color: chrome().text,
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
-        title: "you paid",
+        title: spec.reference.title,
       });
     }
     series.current = s;
     c.timeScale().fitContent();
-  }, [rows, dark, hueVar, mode]);
+  }, [spec, dark]);
 
   useEffect(() => {
     const c = chart.current;
@@ -271,7 +260,7 @@ function Plot({
       layout: { textColor: p.text },
       grid: { horzLines: { color: p.grid, style: LineStyle.Solid } },
     });
-  }, [dark, hueVar]);
+  }, [dark]);
 
   return <div ref={host} className="absolute inset-0" data-testid="event-chart-plot" />;
 }
@@ -298,20 +287,35 @@ function spanOf(rows: Candle[]): string {
   return `over the last ${Math.round(days / 30)} months`;
 }
 
-/** One range button. Small, quiet, and only ever three of them. */
-function RangeTabs({
+/**
+ * The one segmented control these screens use.
+ *
+ * Ranges, chance-or-money, worth-or-profit: three places, one thing, so
+ * a person learns the control once. `block` is the difference between a
+ * quiet range picker in a corner and a primary switch across the card.
+ */
+export function Segmented({
   options,
   value,
   onChange,
+  block = false,
+  testId,
+  idPrefix,
 }: {
   options: readonly { id: string; label: string }[];
   value: string;
   onChange: (id: string) => void;
+  block?: boolean;
+  testId?: string;
+  idPrefix?: string;
 }) {
   return (
     <div
-      className="flex items-center gap-0.5 rounded-lg bg-surface-subtle p-0.5"
-      data-testid="chart-ranges"
+      className={cn(
+        "flex items-center gap-0.5 rounded-lg bg-surface-subtle p-0.5",
+        block && "w-full",
+      )}
+      data-testid={testId}
     >
       {options.map((o) => (
         <button
@@ -319,12 +323,11 @@ function RangeTabs({
           type="button"
           onClick={() => onChange(o.id)}
           aria-pressed={o.id === value}
-          data-testid={`chart-range-${o.id}`}
+          data-testid={idPrefix ? `${idPrefix}-${o.id}` : undefined}
           className={cn(
-            "rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors",
-            o.id === value
-              ? "bg-card text-ink shadow-sm"
-              : "text-ink-3 hover:text-ink-2",
+            "rounded-[6px] font-medium transition-colors",
+            block ? "flex-1 px-3 py-1.5 text-[12.5px]" : "px-2.5 py-1 text-[12px]",
+            o.id === value ? "bg-card text-ink shadow-sm" : "text-ink-3 hover:text-ink-2",
           )}
         >
           {o.label}
@@ -366,6 +369,45 @@ export function EventChart({
   const picked = Boolean(ranges && range && onRange);
   const caption = `${subject}, ${spanOf([...data].sort((a, z) => a.t - z.t))}.`;
 
+  /**
+   * One multiplier does both readings: a chance IS the money line for a
+   * single unit, so the points, the band and the axis all follow from
+   * it and there is no second code path to drift out of step.
+   */
+  const series = useMemo<Series>(() => {
+    const bars = [...data].sort((a, z) => a.t - z.t);
+    const cash = mode.kind === "money";
+    const per = cash ? mode.size : 1;
+    const pts = bars.map((b) => ({ t: b.t, v: b.c * per }));
+
+    // Pad the visited band so a flat market is a line in the middle of
+    // the card, not one welded to the top edge. In money the band has to
+    // reach what was paid too, or the line the whole picture is measured
+    // against sits off the card.
+    const vals = bars.flatMap((b) => [b.h * per, b.l * per]);
+    if (cash) vals.push(mode.cost);
+    const pad = cash ? Math.max(0.02 * per, 0.25) : 0.02;
+    const lo = vals.length ? Math.max(0, Math.min(...vals) - pad) : 0;
+    const hi = vals.length ? (cash ? Math.max(...vals) + pad : Math.min(1, Math.max(...vals) + pad)) : 1;
+
+    // Up or down decides the colour, because on the money line that is
+    // the thing being read. The chance line keeps the answer's own hue,
+    // where green and rose would be a tip rather than a fact.
+    const last = pts[pts.length - 1]?.v ?? 0;
+    return {
+      points: pts,
+      band: { lo, hi },
+      colorVar: cash
+        ? last >= mode.cost
+          ? "--color-hue-green"
+          : "--color-hue-rose"
+        : hueVar,
+      format: cash ? money : pct,
+      step: cash ? 0.01 : 0.001,
+      reference: cash ? { price: mode.cost, title: "you paid" } : undefined,
+    };
+  }, [data, mode, hueVar]);
+
   // A third of priced markets have a live book and no trades at all, so
   // "nothing to draw" is a normal state rather than an error. The reply
   // is the one thing the person needs to know: the chances on screen are
@@ -389,7 +431,13 @@ export function EventChart({
         </p>
         {picked && (
           <div className="mt-3.5">
-            <RangeTabs options={ranges!} value={range!} onChange={onRange!} />
+            <Segmented
+              options={ranges!}
+              value={range!}
+              onChange={onRange!}
+              testId="chart-ranges"
+              idPrefix="chart-range"
+            />
           </div>
         )}
       </div>
@@ -403,19 +451,135 @@ export function EventChart({
     >
       {picked && (
         <div className="flex justify-end px-3 pb-1">
-          <RangeTabs options={ranges!} value={range!} onChange={onRange!} />
+          <Segmented
+            options={ranges!}
+            value={range!}
+            onChange={onRange!}
+            testId="chart-ranges"
+            idPrefix="chart-range"
+          />
         </div>
       )}
       <div className="relative h-[200px] w-full sm:h-[240px]">
         {loading && !data.length ? (
           <div className="absolute inset-3 animate-pulse rounded-lg bg-surface-subtle" />
         ) : (
-          <Plot rows={data} intraday={intraday} hueVar={hueVar} mode={mode} />
+          <Plot series={series} intraday={intraday} />
         )}
       </div>
       <p className="px-5 pb-3.5 pt-1 text-[12px] text-ink-3" data-testid="event-chart-caption">
         {caption}
       </p>
+    </div>
+  );
+}
+
+/* ── the account's own curve ──────────────────────────────────────── */
+
+/**
+ * Everything here, over time.
+ *
+ * The per-market chart answers "how is this one going". This answers
+ * the question somebody actually opens the app to ask, which is how
+ * they are doing -- across whatever they are in, money not on a market
+ * included.
+ *
+ * Two readings of the same history. "Worth" is the balance, and starts
+ * at zero before the account was funded, which is accurate: that is
+ * what they had here. "Profit" is the gain alone, flat across a
+ * deposit, with a dashed nought so being under it is visible rather
+ * than inferred from a minus sign.
+ */
+export function AccountChart({
+  value,
+  profit,
+  showProfit,
+  loading,
+  ranges,
+  range,
+  onRange,
+  intraday,
+  className,
+}: {
+  value: { t: number; v: number }[];
+  profit: { t: number; v: number }[];
+  showProfit: boolean;
+  loading: boolean;
+  ranges: readonly { id: string; label: string }[];
+  range: string;
+  onRange: (id: string) => void;
+  intraday: boolean;
+  className?: string;
+}) {
+  const pts = showProfit ? profit : value;
+  const series = useMemo<Series>(() => {
+    const vals = pts.map((p) => p.v);
+    // Profit lives around zero and has to show both sides of it, so the
+    // band always reaches nought; worth never goes below it.
+    if (showProfit) vals.push(0);
+    const span = vals.length ? Math.max(...vals) - Math.min(...vals) : 1;
+    const pad = Math.max(span * 0.12, 0.25);
+    const last = pts[pts.length - 1]?.v ?? 0;
+    return {
+      points: pts,
+      band: {
+        lo: showProfit ? Math.min(...vals) - pad : Math.max(0, Math.min(...vals) - pad),
+        hi: (vals.length ? Math.max(...vals) : 1) + pad,
+      },
+      colorVar: showProfit
+        ? last >= 0
+          ? "--color-hue-green"
+          : "--color-hue-rose"
+        : "--color-hue-teal",
+      format: money,
+      step: 0.01,
+      reference: showProfit ? { price: 0, title: "even" } : undefined,
+    };
+  }, [pts, showProfit]);
+
+  const empty = !loading && pts.length < 2;
+
+  return (
+    <div
+      className={cn("rounded-xl border border-hairline bg-card pt-3", className)}
+      data-testid="account-chart"
+    >
+      <div className="flex justify-end px-3 pb-1">
+        <Segmented
+          options={ranges}
+          value={range}
+          onChange={onRange}
+          testId="account-ranges"
+          idPrefix="account-range"
+        />
+      </div>
+      {empty ? (
+        <p
+          className="px-5 pb-5 pt-2 text-[13px] leading-relaxed text-ink-2"
+          data-testid="account-chart-empty"
+        >
+          Nothing has moved in this stretch yet. Once your money has been here a while there will
+          be a line to draw.
+        </p>
+      ) : (
+        <>
+          <div className="relative h-[180px] w-full sm:h-[220px]">
+            {loading && pts.length < 2 ? (
+              <div className="absolute inset-3 animate-pulse rounded-lg bg-surface-subtle" />
+            ) : (
+              <Plot series={series} intraday={intraday} />
+            )}
+          </div>
+          <p className="px-5 pb-3.5 pt-1 text-[12px] text-ink-3" data-testid="account-chart-caption">
+            {showProfit
+              ? "What you have made or lost here"
+              : "Everything you have here, on a market or not"}
+            {spanOf(pts.map((p) => ({ t: p.t, o: p.v, h: p.v, l: p.v, c: p.v, v: 0 }))) &&
+              ", " + spanOf(pts.map((p) => ({ t: p.t, o: p.v, h: p.v, l: p.v, c: p.v, v: 0 })))}
+            .
+          </p>
+        </>
+      )}
     </div>
   );
 }

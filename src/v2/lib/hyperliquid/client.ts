@@ -137,3 +137,37 @@ export async function exchange(
 
   return result as ExchangeOk;
 }
+
+/* ── the account's own history ────────────────────────────────────── */
+
+/** One point: when, and the amount as the venue writes it. */
+export type HistoryPoint = [number, string];
+
+export interface PortfolioWindow {
+  /** Everything the account is worth, including money not on a market. */
+  accountValueHistory: HistoryPoint[];
+  /** Profit only. Zero at a deposit, because a deposit is not a gain. */
+  pnlHistory: HistoryPoint[];
+  vlm: string;
+}
+
+/**
+ * What this account has been worth, and what it has made, over time.
+ *
+ * One call returns every window the venue keeps -- day, week, month,
+ * allTime, and perp-only variants of each -- so the range buttons on
+ * the chart switch between windows already in hand rather than asking
+ * again. The perp-only series are ignored: a person's money here is on
+ * both sides and splitting it would be answering a question nobody
+ * asked.
+ *
+ * The series start at zero before the account was funded, which is
+ * accurate and reads correctly: it is what they had here, which was
+ * nothing.
+ */
+export function portfolio(
+  net: HyperliquidNet,
+  user: string,
+): Promise<[string, PortfolioWindow][]> {
+  return info(net, { type: "portfolio", user });
+}

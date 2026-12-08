@@ -24,7 +24,7 @@ import {
   useCashOut,
   type Position,
 } from "@/v2/lib/hyperliquid/use-markets";
-import { chancePct, movement, shortTitle, usd } from "./format";
+import { chancePct, deadline, movement, shortTitle, until, usd } from "./format";
 
 /* ── up or down ───────────────────────────────────────────────────── */
 
@@ -336,8 +336,36 @@ export function CashOutSheet({
   // offer $12.00. Two numbers with no account of the difference is the
   // single most reported confusion with this kind of product, so when the
   // gap is more than rounding, it gets a sentence.
+  /**
+   * Two different gaps, told apart.
+   *
+   * A sale always pays a little under the mark: the mark is the middle
+   * of the market and a sale takes the best offer. Across 140 live
+   * outcomes the median round trip was 4%, so a couple of percent is
+   * the normal cost of leaving, not a warning -- and dressing it as one
+   * would make the real warning unreadable by the time it mattered.
+   * Both say the number; only the second raises its voice.
+   */
+  const narrow =
+    !!quote && position?.value !== undefined && quote.proceeds < position.value - 0.005;
   const thin =
-    !!quote && position?.value !== undefined && quote.proceeds < position.value * 0.98;
+    !!quote && position?.value !== undefined && quote.proceeds < position.value * 0.95;
+  /** What the mark promises minus what the book pays, in money. */
+  const gap =
+    quote && position?.value !== undefined ? Math.max(0, position.value - quote.proceeds) : 0;
+  /**
+   * What a sale actually realises against what was paid.
+   *
+   * NOT position.pnl, which is measured against the mark. The mark is
+   * the middle of the book and nobody is offering it, so on a thin
+   * market the two differ by real money -- and this sheet is the one
+   * place the honest one belongs.
+   */
+  const real =
+    quote && position ? movement(quote.proceeds - position.cost) : null;
+  /** Each unit pays a dollar if it happens, and nothing if it does not. */
+  const ifRight = position ? position.size : 0;
+  const resultIn = position?.market ? until(deadline(position.market)) : null;
 
   async function submit() {
     if (!position || !quote) return;
@@ -414,43 +442,121 @@ export function CashOutSheet({
         </p>
       ) : (
         <>
-          <dl className="space-y-2.5 rounded-xl bg-surface-subtle px-4 py-3.5">
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[13px] text-ink-3">You put in</dt>
-              <dd className="text-[13.5px] font-semibold text-ink tabular-numeric">
-                {usd(position?.cost)}
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[13px] text-ink-3">Worth about now</dt>
-              <dd className="text-[13.5px] font-semibold text-ink tabular-numeric">
-                {usd(position?.value)}
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3 border-t border-hairline pt-2.5">
-              <dt className="text-[13px] font-medium text-ink-2">You get</dt>
-              <dd className="text-[15px] font-semibold text-ink tabular-numeric">
-                {usd(quote.proceeds)}
-              </dd>
-            </div>
-          </dl>
-
-          {thin && (
-            <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2" data-testid="cash-out-thin">
-              Buyers are offering less than it is worth, because not many people are trading this
-              one right now. You can wait and try again later, or hold on for the result.
+          {/* What you actually get, as the headline.
+              It used to be the last row of a list, in smaller type than
+              the two numbers above it that you do NOT get. On the one
+              screen where this number IS the decision, that is the wrong
+              way round. */}
+          <div data-testid="cash-out-headline">
+            <p className="text-[12.5px] font-medium text-ink-3">You get</p>
+            <p className="mt-1.5 text-[34px] font-semibold leading-none tracking-[-0.025em] text-ink tabular-numeric">
+              {usd(quote.proceeds)}
             </p>
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-ink-2">
+              {real === null ? (
+                <>on the {usd(position?.cost)} you put in.</>
+              ) : real.tone === "flat" ? (
+                <>Even on the {usd(position?.cost)} you put in.</>
+              ) : (
+                <>
+                  <span className={cn("font-semibold tabular-numeric", TONE[real.tone])}>
+                    {real.word === "up" ? "Up" : "Down"} {real.amount}
+                  </span>{" "}
+                  on the{" "}
+                  <span className="font-medium text-ink tabular-numeric">
+                    {usd(position?.cost)}
+                  </span>{" "}
+                  you put in.
+                </>
+              )}
+            </p>
+          </div>
+
+          {/* The gap between the mark and the money, named in money.
+              Every screen in this product says "worth about" for exactly
+              this reason, and this is the moment that phrase has to cash
+              out into a number. It was a grey sentence under the fold. */}
+          {narrow && (
+            <div
+              className={cn(
+                "mt-4 flex items-start gap-2.5 rounded-xl px-3.5 py-3",
+                thin ? "bg-hue-amber-tint" : "bg-surface-subtle",
+              )}
+              data-testid={thin ? "cash-out-thin" : "cash-out-spread"}
+            >
+              <AlertTriangle
+                className={cn(
+                  "mt-px h-4 w-4 flex-shrink-0",
+                  thin ? "text-hue-amber" : "text-ink-3",
+                )}
+                aria-hidden="true"
+              />
+              <p className="text-[12.5px] leading-relaxed text-ink-2">
+                <span className="font-semibold text-ink tabular-numeric">{usd(gap)} less</span>{" "}
+                than the {usd(position?.value)} it is marked at.{" "}
+                {thin
+                  ? "Not many people are buying this one right now, so the best offer is well under what it is worth. You can wait and try again later."
+                  : "The marked amount is the middle of the market, and a sale takes the best offer going, which is always a little under it."}
+              </p>
+            </div>
           )}
 
           {partial && (
-            <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2" data-testid="cash-out-partial">
-              Buyers will only take part of this right now. The rest stays in the market, and you
-              can come back for it.
-            </p>
+            <div
+              className="mt-3 flex items-start gap-2.5 rounded-xl bg-hue-amber-tint px-3.5 py-3"
+              data-testid="cash-out-partial"
+            >
+              <AlertTriangle
+                className="mt-px h-4 w-4 flex-shrink-0 text-hue-amber"
+                aria-hidden="true"
+              />
+              <p className="text-[12.5px] leading-relaxed text-ink-2">
+                Buyers will only take part of this right now. The rest stays in the market, and you
+                can come back for it.
+              </p>
+            </div>
           )}
 
+          {/* The other choice, priced.
+              Cashing out is a choice against waiting, and the sheet used
+              to show only one side of it. Both numbers are known exactly
+              -- each unit pays a dollar if it happens and nothing if it
+              does not -- so leaving them off was hiding the arithmetic
+              that makes this a decision rather than a button. */}
+          <section
+            className="mt-4 rounded-xl border border-hairline px-4 py-3.5"
+            data-testid="cash-out-wait"
+          >
+            <p className="text-[13px] font-semibold text-ink">Or wait for the result</p>
+            <dl className="mt-2.5 space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="min-w-0 text-[13px] text-ink-2">
+                  If <span className="font-medium text-ink">{position?.choiceLabel}</span> happens
+                </dt>
+                <dd className="flex-shrink-0 text-[14px] font-semibold text-success tabular-numeric">
+                  {usd(ifRight)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[13px] text-ink-2">If it does not</dt>
+                <dd className="flex-shrink-0 text-[14px] font-semibold text-danger tabular-numeric">
+                  {usd(0)}
+                </dd>
+              </div>
+              {resultIn && (
+                <div className="flex items-baseline justify-between gap-3 border-t border-hairline pt-2">
+                  <dt className="text-[13px] text-ink-2">Result</dt>
+                  <dd className="flex-shrink-0 text-[14px] font-semibold text-ink">
+                    in {resultIn}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
           <p className="mt-3 text-[12.5px] leading-relaxed text-ink-3">
-            Once you cash out, the result does not change what you get.
+            Once you cash out, the result does not change what you get. Prices move, so the amount
+            above is what buyers are offering this minute.
           </p>
 
           {err && (

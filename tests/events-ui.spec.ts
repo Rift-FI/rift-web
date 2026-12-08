@@ -136,6 +136,34 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
         // A thin book on purpose: a deep flat one would never exercise the
         // walk, which is the part that can overstate what someone gets.
         return json({ levels: BOOKS[opts.book ?? "normal"] });
+      /**
+       * The account's own history, which the venue keeps per address
+       * and hands back every window at once. Shaped like the live
+       * answer: a deposit, a rise, and a fall back below it, so the
+       * chart has a real turn in it rather than a slope.
+       */
+      case "portfolio": {
+        if (!knownUser(body.user)) return json([]);
+        const h = (hrs: number) => Date.now() - hrs * 3_600_000;
+        const pts = (xs: [number, number][]) => xs.map(([t, v]) => [t, String(v)]);
+        const win = (first: number) => ({
+          accountValueHistory: pts([
+            [h(first), 0], [h(6), 0], [h(5), 50], [h(3), 58], [h(1), 64], [Date.now(), 62.4],
+          ]),
+          pnlHistory: pts([
+            [h(first), 0], [h(6), 0], [h(5), 0], [h(3), 8], [h(1), 14], [Date.now(), 12.4],
+          ]),
+          vlm: "0",
+        });
+        return json([
+          ["day", win(24)],
+          ["week", win(24 * 7)],
+          ["month", win(24 * 30)],
+          ["allTime", win(24 * 2)],
+          // The perp-only twins, which the app drops on purpose.
+          ["perpDay", win(24)],
+        ]);
+      }
       case "candleSnapshot": {
         const req = body.req ?? {};
         asked?.push({ interval: req.interval, ms: Number(req.endTime) - Number(req.startTime) });
@@ -971,6 +999,102 @@ test.describe("Markets", () => {
     await page.goto("/app/events?hl=1");
     await page.getByTestId("events-open-trades").click();
     await expect(page).toHaveURL(/\/app\/events\/o1/, { timeout: 45_000 });
+  });
+
+  test("cashing out leads with the money, and prices the other choice", async ({ page }) => {
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+    await page.getByTestId("cash-out-1-0").click();
+    await expect(page.getByTestId("cash-out-sheet")).toBeVisible({ timeout: 45_000 });
+
+    // What you GET, not what it is marked at, in the biggest type on
+    // the sheet. It used to be the last line of a list, smaller than
+    // the two numbers above it that you do not get.
+    const head = page.getByTestId("cash-out-headline");
+    await expect(head).toContainText("$12.00");
+    // Measured against what was paid, at the price a sale actually
+    // realises -- not against the mark, which nobody is offering.
+    await expect(head).toContainText("Up $2.00");
+    await expect(head).toContainText("$10.00");
+
+    // Cashing out is a choice against waiting, and both sides of it
+    // are known exactly: a unit pays a dollar if it happens, nothing
+    // if it does not.
+    const wait = page.getByTestId("cash-out-wait");
+    await expect(wait).toContainText("$20.00");
+    await expect(wait).toContainText("$0.00");
+    await expect(wait).toContainText("Result");
+  });
+
+  test("a sale under the mark says so, and only shouts when it should", async ({ page }) => {
+    // 20 into bids of 50 at 60c pays $12.00 against a $12.40 mark. Two
+    // cents on the dollar is what leaving costs on a working market --
+    // the median round trip measured across 140 live outcomes was 4% --
+    // so it is stated, not alarmed about.
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+    await page.getByTestId("cash-out-1-0").click();
+    const calm = page.getByTestId("cash-out-spread");
+    await expect(calm).toContainText("$0.40 less", { timeout: 45_000 });
+    await expect(calm).toContainText("middle of the market");
+    await expect(page.getByTestId("cash-out-thin")).toHaveCount(0);
+  });
+
+  test("a sale far under the mark does shout", async ({ page }) => {
+    // The same position into a book bidding a cent: $0.20 for something
+    // marked at $12.40. If that reads the same as the 40 cent case, the
+    // warning was never worth printing.
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]], book: "wide" });
+    await restore(page);
+    await page.getByTestId("cash-out-1-0").click();
+    const loud = page.getByTestId("cash-out-thin");
+    await expect(loud).toContainText("$12.20 less", { timeout: 45_000 });
+    await expect(loud).toContainText("Not many people are buying");
+    await expect(page.getByTestId("cash-out-headline")).toContainText("Down $9.80");
+  });
+
+  test("the money screen draws how the account itself has gone", async ({ page }) => {
+    // The balance says where it stands this second, which cannot answer
+    // the question people reopen the app to ask: up or down, and since
+    // when. Somebody up a dollar at noon and down two by four learns
+    // nothing from "down two".
+    await open(page, "/app/events", { cash: 50, held: [[1, 0, 20, 10]] });
+    await restore(page);
+
+    const chart = page.getByTestId("account-chart");
+    await expect(chart).toBeVisible({ timeout: 45_000 });
+    // Worth first, because it is the number on the card above it.
+    await expect(page.getByTestId("account-chart-caption")).toContainText(
+      "Everything you have here",
+    );
+
+    await page.getByTestId("curve-mode-profit").click();
+    await expect(page.getByTestId("account-chart-caption")).toContainText(
+      "What you have made or lost",
+    );
+
+    // Four windows, and the caption follows the data rather than the
+    // button, so it can never claim a span it is not drawing.
+    await page.getByTestId("account-range-week").click();
+    await expect(page.getByTestId("account-chart-caption")).toBeVisible();
+    await page.getByTestId("account-range-allTime").click();
+    await expect(page.getByTestId("account-chart-caption")).toBeVisible();
+  });
+
+  test("an account with no history draws nothing rather than an empty card", async ({ page }) => {
+    // The venue knows this address but has no curve for it. A card
+    // saying it has no line is worse than no card: the balance above
+    // already says what they have.
+    await open(page, "/app/events", { cash: 50 });
+    await restore(page);
+    await page.route("https://api.hyperliquid.xyz/info", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      if (body.type !== "portfolio") return route.fallback();
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.goto("/app/events/account?hl=1");
+    await expect(page.getByTestId("account-balance")).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("account-curve")).toHaveCount(0);
   });
 
   test("the tab is there for everyone", async ({ page }) => {

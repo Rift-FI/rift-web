@@ -24,6 +24,9 @@ import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliq
 import {
   useMarketsCash,
   usePositions,
+  useAccountCurve,
+  ACCOUNT_RANGES,
+  type AccountRange,
   type Position,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { usd } from "./format";
@@ -40,6 +43,7 @@ import { RestoreCard } from "./restore";
 import { AcceptRisks, allTicked, RiskChecklist, RISKS, TermsLink } from "./terms";
 import { AccountsOnDevice } from "./accounts-on-device";
 import { OtherDeviceNote, useAccountsElsewhere } from "./other-device";
+import { AccountChart, Segmented } from "./chart";
 
 /* ── the balance ──────────────────────────────────────────────────── */
 
@@ -344,6 +348,59 @@ function AccountAddress({ record }: { record: SealedTradingKey }) {
   );
 }
 
+/**
+ * How this account has gone, drawn.
+ *
+ * The balance above says where it stands this second. That is the only
+ * number the screen had, and it cannot answer the question people
+ * actually come back to check: is this going up or down, and since
+ * when. A person who was up a dollar at noon and is down two by four
+ * learns nothing from "down two".
+ *
+ * The venue keeps the history per account, every window in one answer,
+ * so the range buttons cost nothing. Worth is the default, because it
+ * is the number on the card above it; Profit is the one being asked
+ * about, with a dashed nought so being under water is seen rather than
+ * worked out from a minus sign.
+ */
+function AccountCurve({ owner }: { owner: string }) {
+  const [range, setRange] = useState<AccountRange>("day");
+  const [profit, setProfit] = useState(false);
+  const { data, isLoading } = useAccountCurve(owner);
+  const curve = data?.[range];
+  // Nothing at all, on any window, means an account too new to have a
+  // history. A card explaining that it has no line is worse than no
+  // card: the balance above already says what they have.
+  const anything = Object.values(data ?? {}).some((c) => (c?.value.length ?? 0) >= 2);
+  if (!isLoading && !anything) return null;
+
+  return (
+    <section className="space-y-2.5" data-testid="account-curve">
+      <Segmented
+        block
+        options={[
+          { id: "worth", label: "Worth" },
+          { id: "profit", label: "Profit" },
+        ]}
+        value={profit ? "profit" : "worth"}
+        onChange={(id) => setProfit(id === "profit")}
+        testId="curve-modes"
+        idPrefix="curve-mode"
+      />
+      <AccountChart
+        value={curve?.value ?? []}
+        profit={curve?.profit ?? []}
+        showProfit={profit}
+        loading={isLoading}
+        ranges={ACCOUNT_RANGES}
+        range={range}
+        onRange={(id) => setRange(id as AccountRange)}
+        intraday={range === "day"}
+      />
+    </section>
+  );
+}
+
 /* ── the screen ───────────────────────────────────────────────────── */
 
 function AccountScreen() {
@@ -417,6 +474,7 @@ function AccountScreen() {
               onAdd={() => setAdding(true)}
               onTakeOut={() => setTakingOut(true)}
             />
+            <AccountCurve owner={owner} />
             <Holdings positions={positions} onCashOut={setLeaving} />
             <HowItWorks />
             <AccountAddress record={key} />

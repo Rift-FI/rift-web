@@ -34,7 +34,7 @@ import {
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { needsBackup, needsTerms } from "@/v2/lib/hyperliquid/trading-key";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
-import { EventChart } from "./chart";
+import { EventChart, Segmented } from "./chart";
 import { CATEGORY_LOOK, hueFor, hueForLabel, logoFor, symbolOf, type Hue } from "./icons";
 import { ExitBadge, useExitRead } from "./exit-badge";
 import { CashOutSheet, PositionHeadline } from "./money";
@@ -310,27 +310,18 @@ function MarketScreen() {
               money on it. "The market" is the chance; "My money" is the
               same bars times the shares held, against what was paid. */}
           {held && (
-            <div className="mb-2.5 flex gap-0.5 rounded-lg bg-surface-subtle p-0.5" data-testid="chart-modes">
-              {[
-                { id: "market", label: "The market" },
-                { id: "money", label: "My money" },
-              ].map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => setMoney(o.id === "money")}
-                  aria-pressed={money === (o.id === "money")}
-                  data-testid={`chart-mode-${o.id}`}
-                  className={cn(
-                    "flex-1 rounded-[6px] px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-                    money === (o.id === "money")
-                      ? "bg-card text-ink shadow-sm"
-                      : "text-ink-3 hover:text-ink-2",
-                  )}
-                >
-                  {o.label}
-                </button>
-              ))}
+            <div className="mb-2.5">
+              <Segmented
+                block
+                options={[
+                  { id: "market", label: "The market" },
+                  { id: "money", label: "My money" },
+                ]}
+                value={money ? "money" : "market"}
+                onChange={(id) => setMoney(id === "money")}
+                testId="chart-modes"
+                idPrefix="chart-mode"
+              />
             </div>
           )}
           <EventChart

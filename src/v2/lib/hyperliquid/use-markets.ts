@@ -20,7 +20,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { exchange, perpState, spotState } from "./client";
+import { exchange, perpState, portfolio, spotState } from "./client";
 import { NET, useTradingKey } from "./use-hyperliquid";
 import { rpId } from "./submit";
 import { withTradingKey } from "./trading-key";
@@ -650,5 +650,68 @@ export function useExitAll(owner: string) {
       return { sold, stuck, sent: Number(amount) };
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["hl"] }),
+  });
+}
+
+
+/* ── the account's own curve ──────────────────────────────────────── */
+
+/**
+ * How far back the account chart looks.
+ *
+ * The venue keeps exactly these windows and returns all of them in one
+ * answer, so switching is free and nothing is refetched.
+ */
+export type AccountRange = "day" | "week" | "month" | "allTime";
+
+export const ACCOUNT_RANGES: readonly { id: AccountRange; label: string }[] = [
+  { id: "day", label: "Today" },
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+  { id: "allTime", label: "All" },
+];
+
+export interface Curve {
+  /** Everything this account is worth, money not on a market included. */
+  value: { t: number; v: number }[];
+  /** Profit alone. Flat across a deposit, because a deposit is not a gain. */
+  profit: { t: number; v: number }[];
+}
+
+function points(raw: [number, string][] | undefined): { t: number; v: number }[] {
+  return (raw ?? [])
+    .map(([t, v]) => ({ t: Number(t), v: Number(v) }))
+    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v))
+    .sort((a, z) => a.t - z.t);
+}
+
+/**
+ * Every window of the account's history, keyed by range.
+ *
+ * Read for the venue account, not the Safe -- the same rule as every
+ * other balance on these screens, and the one whose breach made a real
+ * deposit read as zero.
+ */
+export function useAccountCurve(owner: string | undefined) {
+  const address = useVenueAddress(owner);
+  return useQuery<Partial<Record<AccountRange, Curve>>>({
+    queryKey: ["hl", "portfolio", NET, address ?? ""],
+    enabled: Boolean(address),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const raw = await portfolio(NET, address!);
+      const out: Partial<Record<AccountRange, Curve>> = {};
+      for (const [period, w] of raw ?? []) {
+        // The perp-only twins of each window are a split this product
+        // does not make: money here is on both sides at once.
+        if (!ACCOUNT_RANGES.some((r) => r.id === period)) continue;
+        out[period as AccountRange] = {
+          value: points(w?.accountValueHistory),
+          profit: points(w?.pnlHistory),
+        };
+      }
+      return out;
+    },
   });
 }
