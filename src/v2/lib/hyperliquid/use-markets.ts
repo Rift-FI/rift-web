@@ -18,8 +18,8 @@
  * the same single passkey prompt.
  */
 
-import { useCallback, useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exchange, perpState, portfolio, spotContexts, spotState } from "./client";
 import { NET, useTradingKey } from "./use-hyperliquid";
 import { rpId } from "./submit";
@@ -28,7 +28,6 @@ import { nonceNow, signUserAction, usdClassTransfer, withdraw3 } from "./actions
 import {
   book,
   candles,
-  coinFor,
   holdings,
   loadMarkets,
   placeOrder,
@@ -38,12 +37,14 @@ import {
   roundPx,
   roundSz,
   ruleFor,
+  settledOutcome,
   type BookLevel,
   type Candle,
   type Holding,
   type Market,
   type Measured,
   type Rule,
+  type Settled,
   type Side,
   type Trade,
 } from "./outcomes";
@@ -400,27 +401,6 @@ export function usePositions(owner: string | undefined) {
     return { value, cost, pnl: marked ? value - cost : undefined, marked };
   }, [positions]);
 
-  // Write down what each held market is called, while it still exists to
-  // read a name from. This is the only chance: a resolved market is
-  // deleted at the venue, and the result that arrives afterwards carries
-  // nothing but the coin.
-  useEffect(() => {
-    const next: Record<string, Omit<Remembered, "at">> = {};
-    for (const p of positions) {
-      if (!p.market) continue;
-      // The ANSWER's rule, not the card's: a ladder's rungs each carry
-      // their own level, and the card's fields hold only the first.
-      const choice = p.market.choices.find((c) => c.outcome === p.outcome);
-      const rule = choice ? ruleFor(p.market, choice) : null;
-      next[coinFor(p.outcome, p.side)] = {
-        title: p.market.title,
-        label: p.label,
-        ...(rule ? { rule } : {}),
-      };
-    }
-    rememberLabels(next);
-  }, [positions]);
-
   return {
     positions,
     total,
@@ -448,87 +428,20 @@ export function useDeviceAccounts() {
 
 /* ── results ──────────────────────────────────────────────────────── */
 
-/**
- * What a market was called, kept for after it is gone.
- *
- * A resolved market is deleted at the venue, so by the time there is a
- * result to show there is no longer anywhere to read its title from.
- * Every position that renders writes its own name down here, which
- * means the result of a market somebody actually held can be named,
- * and a market they never held cannot -- which is the right trade,
- * because those are exactly the ones they do not need named.
- */
-const LABELS = "rift.hl.labels";
-
-interface Remembered {
-  /** The market's question. */
-  title: string;
-  /** The side held, in the words the ticket used. */
-  label: string;
-  /**
-   * How it settles, for a price market. Copied because the venue
-   * deletes the rule along with the market, while the price it points
-   * at outlives both -- so this is what makes a result checkable
-   * instead of merely asserted.
-   */
-  rule?: Rule;
-  at: number;
-}
-
-/** Nothing here is load bearing, so every failure is silent. */
-function readLabels(): Record<string, Remembered> {
-  try {
-    const raw = localStorage.getItem(LABELS);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return parsed as Record<string, Remembered>;
-  } catch {
-    return {};
-  }
-}
-
-/** Keep the store from growing without bound on a heavy account. */
-const MAX_LABELS = 300;
-
-function rememberLabels(next: Record<string, Omit<Remembered, "at">>): void {
-  const keys = Object.keys(next);
-  if (!keys.length) return;
-  try {
-    const all = readLabels();
-    let changed = false;
-    for (const k of keys) {
-      const have = all[k];
-      if (
-        have &&
-        have.title === next[k].title &&
-        have.label === next[k].label &&
-        JSON.stringify(have.rule ?? null) === JSON.stringify(next[k].rule ?? null)
-      ) {
-        continue;
-      }
-      all[k] = { ...next[k], at: Date.now() };
-      changed = true;
-    }
-    if (!changed) return;
-    const entries = Object.entries(all);
-    if (entries.length > MAX_LABELS) {
-      entries.sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0));
-      localStorage.setItem(LABELS, JSON.stringify(Object.fromEntries(entries.slice(0, MAX_LABELS))));
-      return;
-    }
-    localStorage.setItem(LABELS, JSON.stringify(all));
-  } catch {
-    /* Private mode, a full quota -- the result still shows, unnamed. */
-  }
-}
-
 export interface Entry extends Trade {
-  /** The market's question, if this device ever rendered the position. */
+  /** The market's question, in the words the ticket used. */
   title?: string;
   /** The side traded, in the words it was bought under. */
   label?: string;
-  /** How it settles, for a price market this device saw while it existed. */
+  /** How it settles, on a price market. */
   rule?: Rule;
+  /**
+   * The venue's permanent record, once the market has been deleted:
+   * what it paid, and the price it settled on where the venue states
+   * one. Absent while the market is still trading, because then the
+   * live list is the better source and there is nothing to prove yet.
+   */
+  settled?: Settled;
 }
 
 export interface History {
@@ -544,6 +457,9 @@ export interface History {
 }
 
 const EMPTY: History = { entries: [], results: [], realised: 0, spent: 0, returned: 0 };
+
+/** How many deleted markets one history will look up names for. */
+const MAX_NAMED = 60;
 
 /**
  * This account's own trades.
@@ -569,13 +485,95 @@ export function useHistory(owner: string | undefined) {
     refetchInterval: 20_000,
   });
 
+  // Anything still trading is named by the list the screen already
+  // loaded, for free. Only the markets that have since been deleted
+  // cost a request each, and those are cached for the session.
+  const marketsQ = useMarkets();
+  const live = useMemo(() => {
+    const by = new Map<number, { title: string; label: string; rule: Rule | null }>();
+    for (const m of marketsQ.data ?? []) {
+      for (const c of m.choices) {
+        // The ANSWER's rule, not the card's: a ladder's rungs each carry
+        // their own level, and the card's fields hold only the first.
+        by.set(c.outcome, { title: m.title, label: c.label, rule: ruleFor(m, c) });
+      }
+    }
+    return by;
+  }, [marketsQ.data]);
+
+  const needed = useMemo(() => {
+    const out: number[] = [];
+    const seen = new Set<number>();
+    for (const t of q.data ?? []) {
+      if (seen.has(t.outcome) || live.has(t.outcome)) continue;
+      seen.add(t.outcome);
+      out.push(t.outcome);
+      // A ceiling so one very heavy account cannot open a hundred
+      // requests at once. Thirty days of trading is far short of this.
+      if (out.length >= MAX_NAMED) break;
+    }
+    return out;
+  }, [q.data, live]);
+
+  /**
+   * What each deleted market WAS, read back from the venue.
+   *
+   * A resolved market is deleted: by the time there is a result to
+   * show, `outcomeMeta` no longer carries it and there is nowhere left
+   * to read a title from. `settledOutcome` is the exception -- the
+   * venue keeps every settled specification permanently -- so a result
+   * can be named, and its rule stated, without this device having had
+   * to write anything down beforehand.
+   *
+   * That matters more than it sounds: a remembered label only ever
+   * names the markets THIS device happened to render while they were
+   * live. Reading it back names all of them, on a new device, in a
+   * cleared browser, and for trades made before this screen existed.
+   *
+   * One query per market rather than one for the list, so a new trade
+   * costs exactly one request and every market already looked up is a
+   * cache hit. Cached for the day on purpose: a settled market cannot
+   * change.
+   */
+  const specs = useQueries({
+    queries: needed.map((outcome) => ({
+      queryKey: ["hl", "settled", NET, outcome],
+      queryFn: () => settledOutcome(NET, outcome),
+      staleTime: Infinity,
+      gcTime: 24 * 60 * 60_000,
+      retry: 1,
+    })),
+  });
+
+  // `useQueries` hands back a fresh array every render, so the memo
+  // below is keyed on what actually arrived rather than on its identity.
+  const arrived = specs.map((r) => (r.data ? "1" : r.isPending ? "?" : "0")).join("");
+  const gone = useMemo(() => {
+    const by = new Map<number, Settled>();
+    specs.forEach((r, i) => {
+      if (r.data) by.set(needed[i], r.data);
+    });
+    return by;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needed, arrived]);
+
   const data = useMemo<History>(() => {
     const trades = q.data;
     if (!trades) return EMPTY;
-    const known = readLabels();
     const entries: Entry[] = trades.map((t) => {
-      const hit = known[t.coin];
-      return { ...t, title: hit?.title, label: hit?.label, rule: hit?.rule };
+      const l = live.get(t.outcome);
+      if (l) {
+        return { ...t, title: l.title, label: l.label, ...(l.rule ? { rule: l.rule } : {}) };
+      }
+      const g = gone.get(t.outcome);
+      if (!g) return { ...t };
+      return {
+        ...t,
+        ...(g.title ? { title: g.title } : {}),
+        label: g.sides[t.side] ?? g.sides[0],
+        ...(g.rule ? { rule: g.rule } : {}),
+        settled: g,
+      };
     });
     let realised = 0;
     let spent = 0;
@@ -586,7 +584,7 @@ export function useHistory(owner: string | undefined) {
       else returned += e.amount;
     }
     return { entries, results: entries.filter((e) => e.kind === "settle"), realised, spent, returned };
-  }, [q.data]);
+  }, [q.data, live, gone]);
 
   return { ...data, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
 }

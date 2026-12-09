@@ -34,31 +34,74 @@ const META = {
       deployerFeeScale: "1",
       sideSpecs: [{ name: "Above" }, { name: "Below" }],
     },
-    { outcome: 7, name: "sports_win", description: "sport:football|participant:Arsenal", venue: "out" },
-    { outcome: 8, name: "sports_win", description: "sport:football|participant:Chelsea", venue: "out" },
-    { outcome: 9, name: "sports_win", description: "sport:football|participant:Spurs", venue: "out" },
+    /**
+     * A PROPORTIONAL market, which is the shape the copy used to get
+     * wrong. The venue's `scalarPrice` pays side 0 one dollar times
+     * (price - low) / (high - low), so it settles anywhere between the
+     * two -- 0.188543 and 0.419344 both appear in a day of live BTC
+     * ranges -- and every short reading of "did my side win" calls a
+     * real payout a loss.
+     */
+    {
+      outcome: 2,
+      name: "scalarPrice",
+      description:
+        "perp:BTC|priceDescription:the BTC perp mark|seconds:600|low:120000|high:122000|time:20270101-0000",
+      venue: "out",
+      deployerFeeScale: "1",
+      sideSpecs: [{ name: "Long" }, { name: "Short" }],
+    },
+    { outcome: 7, name: "exec_person", description: "company:Monzo|participant:Ada", venue: "out" },
+    { outcome: 8, name: "exec_person", description: "company:Monzo|participant:Bem", venue: "out" },
+    { outcome: 9, name: "exec_person", description: "company:Monzo|participant:Caro", venue: "out" },
   ],
   questions: [
     {
       question: 3,
-      name: "sports_winner",
-      description: "competition:Premier League|stage:Title|scheduledStart:20270510-1500",
+      name: "exec_next",
+      description: "company:Monzo|scheduledStart:20270510-1500",
       namedOutcomes: [7, 8, 9],
       fallbackOutcome: 0,
     },
   ],
 };
 
+/**
+ * Shaped like the live answer, `role` included: the venue says whether a
+ * template is a market of its own or one answer inside a question, and
+ * the settled-record reader needs that to know whether a row is called
+ * "Yes" or "Ada".
+ */
 const TEMPLATES = [
-  { id: "crypto_above", name: "Will {perp} be above {threshold} on {time}?" },
-  { id: "sports_winner", name: "{competition} {stage} winner" },
-  { id: "sports_win", name: "{participant}" },
+  {
+    id: "crypto_above",
+    name: "Will {perp} be above {threshold} on {time}?",
+    role: { standaloneOutcome: { sideNames: ["Yes", "No"] } },
+  },
+  {
+    id: "scalarPrice",
+    name: "{perp} from {low} to {high} at {time}",
+    role: { standaloneOutcome: { sideNames: ["Long", "Short"] } },
+  },
+  {
+    id: "exec_next",
+    name: "Next chief executive of {company}",
+    role: { question: {} },
+  },
+  { id: "exec_person", name: "{participant}", role: { questionOutcome: { parent: "exec_next" } } },
+  {
+    id: "sportsContestWinner",
+    name: "{participant} to win",
+    role: { standaloneOutcome: { sideNames: ["Yes", "No"] } },
+  },
 ];
 
 /** Yes/No pairs. #10 is outcome 1 side 0, #11 is side 1, and so on. */
 const MIDS: Record<string, string> = {
   "#10": "0.62",
   "#11": "0.38",
+  "#20": "0.44",
+  "#21": "0.56",
   "#70": "0.45",
   "#71": "0.55",
   "#80": "0.30",
@@ -66,6 +109,9 @@ const MIDS: Record<string, string> = {
   "#90": "0.12",
   "#91": "0.88",
 };
+
+/** Outcome 5, the sporting market. Served only when opts.sports is set. */
+const SPORTS_MIDS: Record<string, string> = { "#50": "0.55", "#51": "0.45" };
 
 function candle(i: number, c: number) {
   return {
@@ -107,16 +153,24 @@ interface Opts {
   /** The venue refuses to say what traded today. */
   volumeDown?: boolean;
   /**
+   * A sporting market the venue is listing, as it really does. Rift does
+   * not hold a gaming licence in several of the countries it operates
+   * in, so none of these may reach a screen -- see categoryOpen.
+   */
+  sports?: boolean;
+  /**
    * Markets that have had their result, as the venue reports them: a
-   * fill with dir "Settlement" at exactly 1 or 0. Given as
-   * [outcome, side, size, won, pnl].
+   * fill with dir "Settlement". Given as [outcome, side, size, paid,
+   * pnl], where `paid` is what THAT side was paid per unit -- `true`
+   * and `false` for an ordinary market, or a fraction for a
+   * proportional one, which really does settle in between.
    *
    * A settled market is DELETED at the venue, so a fixture that settles
    * one should also take it out of META -- which is the situation this
    * exists to reproduce: shares gone, market gone, money in cash, and
    * until now nothing anywhere saying so.
    */
-  settled?: [number, number, number, boolean, number][];
+  settled?: [number, number, number, boolean | number, number][];
   /**
    * Trades the venue has on record for this address, as
    * [outcome, side, dir, size, price, pnl]. `settled` is sugar over
@@ -132,6 +186,8 @@ interface Opts {
   gone?: number[];
   /** The underlying's price history is unavailable, so the proof cannot measure. */
   priceDown?: boolean;
+  /** The venue refuses to hand back the settled record. */
+  specDown?: boolean;
 }
 
 const BOOKS = {
@@ -162,13 +218,27 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
       route.fulfill({ contentType: "application/json", body: JSON.stringify(v) });
     const dead = (outcome: number) => (opts.gone ?? []).includes(outcome);
     const mids = Object.fromEntries(
-      Object.entries(MIDS).filter(([coin]) => !dead(Math.floor(Number(coin.slice(1)) / 10))),
+      Object.entries({ ...MIDS, ...(opts.sports ? SPORTS_MIDS : {}) }).filter(
+        ([coin]) => !dead(Math.floor(Number(coin.slice(1)) / 10)),
+      ),
     );
     switch (body.type) {
       case "outcomeMeta":
         return json({
           ...META,
-          outcomes: META.outcomes.filter((o) => !dead(o.outcome)),
+          outcomes: [
+            ...META.outcomes.filter((o) => !dead(o.outcome)),
+            ...(opts.sports
+              ? [
+                  {
+                    outcome: 5,
+                    name: "sportsContestWinner",
+                    description: "sport:football|participant:Arsenal|scheduledStart:20270510-1500",
+                    venue: "out",
+                  },
+                ]
+              : []),
+          ],
           questions: META.questions.map((q) => ({
             ...q,
             namedOutcomes: q.namedOutcomes.filter((id) => !dead(id)),
@@ -176,6 +246,28 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
         });
       case "outcomeTemplates":
         return json(TEMPLATES);
+      /**
+       * The venue's permanent record of a market it has deleted, which
+       * is the whole of the resolution proof: `outcomeMeta` has dropped
+       * the market by now, so this is the only place its rule and its
+       * name still exist. Answers for settled ids only -- a live market
+       * is read from the list instead, exactly as the venue behaves.
+       */
+      case "settledOutcome": {
+        if (opts.specDown) return route.fulfill({ status: 500, body: "nope" });
+        const o = META.outcomes.find((x) => x.outcome === body.outcome);
+        if (!o || !dead(o.outcome)) return json(null);
+        const hit = (opts.settled ?? []).find(([out]) => out === o.outcome);
+        // `settleFraction` is what SIDE 0 was paid, whichever side the
+        // address happened to hold -- so a held side 1 inverts it.
+        const paid = hit ? (typeof hit[3] === "number" ? hit[3] : hit[3] ? 1 : 0) : 0;
+        const zero = hit && hit[1] === 1 ? 1 - paid : paid;
+        return json({
+          spec: { quoteToken: "USDC", sideSpecs: [], ...o },
+          settleFraction: String(zero),
+          details: "template",
+        });
+      }
       case "allMids":
         return json(mids);
       /**
@@ -280,9 +372,9 @@ async function installVenue(page: Page, opts: Opts = {}, asked?: Asked[]) {
       case "userFillsByTime":
         if (!knownUser(body.user)) return json([]);
         return json([
-          ...(opts.settled ?? []).map(([o, side, size, won, pnl], i) => ({
+          ...(opts.settled ?? []).map(([o, side, size, paid, pnl], i) => ({
             coin: "#" + (o * 10 + side),
-            px: won ? "1.0" : "0.0",
+            px: String(typeof paid === "number" ? paid : paid ? 1 : 0),
             sz: String(size),
             side: "A",
             time: Date.now() - (i + 1) * 3_600_000,
@@ -453,8 +545,8 @@ test.describe("Markets", () => {
 
     // The question, with its three answers ranked.
     const title = page.getByTestId("market-q3");
-    await expect(title).toContainText("Premier League Title winner");
-    await expect(title).toContainText("Arsenal");
+    await expect(title).toContainText("Next chief executive of Monzo");
+    await expect(title).toContainText("Ada");
     await expect(title).toContainText("45%");
     // Every number on a card says what it is. A bare "5mo" next to a
     // run of percentages reads as one more quantity to compare.
@@ -473,24 +565,54 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("market-o1")).toBeVisible();
     await expect(page.getByTestId("market-q3")).toHaveCount(0);
 
-    // Still on Crypto, but searching a football team finds it anyway: a
-    // search that silently obeys the tab reads as a broken search.
-    await page.getByTestId("events-search").fill("arsenal");
+    // Still on Crypto, but searching one of the question's own answers
+    // finds it anyway: a search that silently obeys the tab reads as a
+    // broken search.
+    await page.getByTestId("events-search").fill("ada");
     await expect(page.getByTestId("market-q3")).toBeVisible();
+  });
+
+  test("a sporting market the venue lists is not offered at all", async ({ page }) => {
+    // Rift does not hold a gaming licence in several of the countries it
+    // operates in, so this is a licence gate, not a preference. The list
+    // was never the only way in: the category filter hid the tab while
+    // search still reached across every category, and a link naming the
+    // market opened a full ticket with a buy button on it.
+    await open(page, "/app/events", { sports: true });
+    await expect(page.getByTestId("events-list")).toBeVisible({ timeout: 45_000 });
+
+    // Not on the list, and no tab offering a way to it.
+    await expect(page.getByTestId("market-o5")).toHaveCount(0);
+    await expect(page.getByTestId("events-cat-Sports")).toHaveCount(0);
+
+    // Not reachable by searching for it either, which is the half a
+    // category filter on its own always leaves open.
+    await page.getByTestId("events-search").fill("arsenal");
+    await expect(page.getByTestId("market-o5")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("Arsenal");
+  });
+
+  test("a link to a sporting market lands where an unknown one does", async ({ page }) => {
+    await open(page, "/app/events/o5", { sports: true });
+    // The same screen an unknown key gets, saying no more than that.
+    await expect(page.getByText("This market is no longer listed.")).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect(page.locator("body")).not.toContainText("Arsenal");
   });
 
   test("a market page offers its answers, and nothing to bet against", async ({ page }) => {
     await open(page, "/app/events/q3");
-    // Three teams, three taps. This market used to render three cards and
-    // six buttons, two of which said "Not Arsenal".
+    // Three candidates, three taps. This market used to render three cards and
+    // six buttons, two of which said "Not Ada".
     await expect(page.getByTestId("answer-7-0")).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId("answer-7-0")).toContainText("Arsenal");
+    await expect(page.getByTestId("answer-7-0")).toContainText("Ada");
     await expect(page.getByTestId("answer-7-0")).toContainText("45%");
-    await expect(page.getByTestId("answer-8-0")).toContainText("Chelsea");
-    await expect(page.getByTestId("answer-9-0")).toContainText("Spurs");
+    await expect(page.getByTestId("answer-8-0")).toContainText("Bem");
+    await expect(page.getByTestId("answer-9-0")).toContainText("Caro");
     // No No-side rows anywhere, and no negated label on screen.
     await expect(page.getByTestId("answer-7-1")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText("Not Arsenal");
+    await expect(page.locator("body")).not.toContainText("Not Ada");
   });
 
   test("a two-way question keeps both of its own sides", async ({ page }) => {
@@ -628,14 +750,14 @@ test.describe("Markets", () => {
    * exactly like the money going missing.
    */
   test("a market that got its result says so, and says what it paid", async ({ page }) => {
-    // 20 on Arsenal at 45c, so it cost $9 and pays $20 if they win.
+    // 20 on Ada at 45c, so it cost $9 and pays $20 if they win.
     const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
     await open(page, "/app/events", venue);
     await restore(page);
     await page.goto("/app/events/account?hl=1");
     await expect(page.getByTestId("position-7-0")).toBeVisible({ timeout: 45_000 });
 
-    // Arsenal win. The venue pays 20 into cash, takes the shares, and
+    // Ada win. The venue pays 20 into cash, takes the shares, and
     // deletes the market.
     venue.held = [];
     venue.cash = 25;
@@ -645,7 +767,7 @@ test.describe("Markets", () => {
     await page.goto("/app/events/account?hl=1");
     const results = page.getByTestId("account-history");
     await expect(results).toBeVisible({ timeout: 45_000 });
-    await expect(results).toContainText("Arsenal");
+    await expect(results).toContainText("Ada");
     await expect(results).toContainText("It happened. You were paid $20.00");
     await expect(results).toContainText("$11.00");
     // The money is where the result says it is.
@@ -802,25 +924,26 @@ test.describe("Markets", () => {
    *
    * A price market settles on a named instrument at a named time
    * against a named level, so the result is checkable rather than a
-   * thing to be taken on trust. The catch is that the venue deletes the
-   * RULE along with the market while the price it points at outlives
-   * both, so the rule has to be copied out when the position is taken.
+   * thing to be taken on trust. The venue deletes the market but keeps
+   * its specification permanently, and the price it points at is the
+   * underlying instrument's own history -- so both halves of the proof
+   * are read back on demand and neither is Rift's word for it.
+   *
+   * These tests never render the position first. That is deliberate:
+   * nothing is written down while the market is alive, so a result has
+   * to be provable on a device that never saw it.
    */
   test("a settled market can be checked, not just believed", async ({ page }) => {
-    const venue: Opts = { cash: 5, held: [[1, 0, 20, 10]] };
-    await open(page, "/app/events", venue);
+    const venue: Opts = {
+      cash: 25,
+      gone: [1],
+      settled: [[1, 0, 20, true, 10]],
+    };
+    await open(page, "/app/events/account", venue);
     await restore(page);
-    await page.goto("/app/events/account?hl=1");
-    // Rendering the position is what writes the rule down.
-    await expect(page.getByTestId("position-1-0")).toBeVisible({ timeout: 45_000 });
-
-    venue.held = [];
-    venue.cash = 25;
-    venue.gone = [1];
-    venue.settled = [[1, 0, 20, true, 10]];
-
-    await page.goto("/app/events/account?hl=1");
     await expect(page.getByTestId("account-history")).toBeVisible({ timeout: 45_000 });
+    // The question, recovered from a market that no longer exists.
+    await expect(page.getByTestId("account-history")).toContainText("Will BTC be above 120,000");
     // Folded by default: somebody who accepts the result should not have
     // to scroll past the arithmetic.
     await expect(page.getByTestId("how-settled")).toHaveCount(0);
@@ -828,8 +951,7 @@ test.describe("Markets", () => {
 
     const proof = page.getByTestId("how-settled");
     await expect(proof).toBeVisible();
-    // The rule, in the venue's own terms, recovered from a market that
-    // no longer exists.
+    // The rule, in the venue's own terms.
     await expect(page.getByTestId("how-settled-rule")).toContainText("BTC");
     await expect(page.getByTestId("how-settled-rule")).toContainText("had to be above");
     await expect(page.getByTestId("how-settled-rule")).toContainText("$120,000");
@@ -849,21 +971,17 @@ test.describe("Markets", () => {
   });
 
   test("a price the venue will not serve is not guessed at", async ({ page }) => {
-    const venue: Opts = { cash: 5, held: [[1, 0, 20, 10]] };
-    await open(page, "/app/events", venue);
+    await open(page, "/app/events/account", {
+      cash: 5,
+      gone: [1],
+      settled: [[1, 0, 20, false, -10]],
+      priceDown: true,
+    });
     await restore(page);
-    await page.goto("/app/events/account?hl=1");
-    await expect(page.getByTestId("position-1-0")).toBeVisible({ timeout: 45_000 });
-
-    venue.held = [];
-    venue.gone = [1];
-    venue.settled = [[1, 0, 20, false, -10]];
-    venue.priceDown = true;
-
-    await page.goto("/app/events/account?hl=1");
     await expect(page.getByTestId("account-history")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("how-settled-toggle").click();
-    // The rule still stands -- it was written down, not fetched.
+    // The rule still stands: it comes from the specification, which is
+    // a different read from the price history that just failed.
     await expect(page.getByTestId("how-settled-rule")).toContainText("had to be above");
     // But no number is invented for a minute nobody served.
     await expect(page.getByTestId("how-settled-unknown")).toBeVisible();
@@ -873,21 +991,89 @@ test.describe("Markets", () => {
   });
 
   test("a market that is not about a price claims no measurement", async ({ page }) => {
-    // Football. There is no number to look up, so there is no proof to
+    // A question about people. There is no number to look up, so there is no proof to
     // offer and none is pretended.
-    const venue: Opts = { cash: 5, held: [[7, 0, 20, 9]] };
-    await open(page, "/app/events", venue);
+    await open(page, "/app/events/account", {
+      cash: 5,
+      gone: [7],
+      settled: [[7, 0, 20, true, 11]],
+    });
     await restore(page);
-    await page.goto("/app/events/account?hl=1");
-    await expect(page.getByTestId("position-7-0")).toBeVisible({ timeout: 45_000 });
-
-    venue.held = [];
-    venue.gone = [7];
-    venue.settled = [[7, 0, 20, true, 11]];
-
-    await page.goto("/app/events/account?hl=1");
     await expect(page.getByTestId("account-history")).toBeVisible({ timeout: 45_000 });
-    await expect(page.getByTestId("account-history")).toContainText("Arsenal");
+    // Named by its own name rather than "Yes", because the venue says
+    // this template is one answer inside a question.
+    await expect(page.getByTestId("account-history")).toContainText("Ada");
+    await expect(page.getByTestId("how-settled-toggle")).toHaveCount(0);
+  });
+
+  test("a market that paid part of the way says so, and says how much", async ({ page }) => {
+    /**
+     * The case two separate readings got wrong at once.
+     *
+     * A proportional market pays side 0 one dollar times how far the
+     * price travelled between two bounds, so it settles anywhere in
+     * between -- 0.188543 and 0.419344 both appear in a day of live BTC
+     * ranges. Everything that asked "did my side win" by testing
+     * `px > 0.5` called this a loss and told the person their real
+     * payout "paid nothing", and the rule beside it described a bet
+     * they had not made: "had to finish between 120,000 and 122,000".
+     */
+    // 20 units of Long, settling at 41.9c: $8.39 of real money.
+    await open(page, "/app/events/account", {
+      cash: 25,
+      gone: [2],
+      settled: [[2, 0, 20, 0.419344, 3.5]],
+    });
+    await restore(page);
+    const history = page.getByTestId("account-history");
+    await expect(history).toBeVisible({ timeout: 45_000 });
+
+    // Neither "it happened" nor "paid nothing": what actually arrived.
+    await expect(history).toContainText("It landed part of the way, so you were paid $8.39");
+    await expect(history).not.toContainText("paid nothing");
+    // And it reads as money gained, not as a cross through a loss.
+    await expect(history).toContainText("+$3.50");
+
+    await page.getByTestId("how-settled-toggle").click();
+    const rule = page.getByTestId("how-settled-rule");
+    // Paid by degree, not a yes-or-no about a range.
+    await expect(rule).toContainText("paid by degree rather than yes or no");
+    await expect(rule).toContainText("paid more the higher it finished");
+    await expect(rule).toContainText("$120,000");
+    await expect(rule).toContainText("$122,000");
+    await expect(rule).not.toContainText("had to finish between");
+
+    /**
+     * The settling price, recovered exactly rather than measured.
+     *
+     * The venue publishes the fraction, and the fraction INVERTS:
+     * 120,000 + 0.419344 * 2,000 = 120,838.688, which rounds to
+     * $120,839. That is the venue's own arithmetic on its own published
+     * number, so it is a stronger answer than reading a minute of
+     * candles back -- and the screen says whose number it is.
+     */
+    const proof = page.getByTestId("how-settled");
+    await expect(page.getByTestId("how-settled-stated")).toContainText("$120,839");
+    await expect(proof).toContainText("That figure is the venue's own");
+    await expect(proof).toContainText("Nothing about it is anyone's opinion.");
+  });
+
+  test("a result the venue has no record of is still shown, just unnamed", async ({ page }) => {
+    // The specification read is the one thing that can fail without
+    // taking the result with it: the money moved either way, and a row
+    // that says so unnamed beats a row that is not there at all.
+    await open(page, "/app/events/account", {
+      cash: 25,
+      gone: [1],
+      settled: [[1, 0, 20, true, 10]],
+      specDown: true,
+    });
+    await restore(page);
+    const history = page.getByTestId("account-history");
+    await expect(history).toBeVisible({ timeout: 45_000 });
+    await expect(history).toContainText("It happened. You were paid $20.00");
+    await expect(history).toContainText("A market you were on");
+    // Nothing is claimed about how it settled, because nothing is known.
     await expect(page.getByTestId("how-settled-toggle")).toHaveCount(0);
   });
 

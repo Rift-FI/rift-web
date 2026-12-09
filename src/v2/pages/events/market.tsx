@@ -33,7 +33,7 @@ import {
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
 import { needsBackup, needsTerms } from "@/v2/lib/hyperliquid/trading-key";
-import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
+import { categoryOpen, marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { EventChart, Segmented } from "./chart";
 import { CATEGORY_LOOK, hueFor, hueForLabel, logoFor, symbolOf, type Hue } from "./icons";
 import { ExitBadge, useExitRead } from "./exit-badge";
@@ -186,7 +186,10 @@ function MarketScreen() {
     );
   }
 
-  if (!market) {
+  // A withheld category is not listed, so a link naming one lands on
+  // exactly the screen an unknown key does. Nothing here says which of
+  // the two it was, which is the right amount to say.
+  if (!market || !categoryOpen(market.category)) {
     return (
       <Page width="narrow">
         <PageHeader title="Market" back="/app/events" />

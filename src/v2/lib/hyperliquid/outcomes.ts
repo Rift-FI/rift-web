@@ -84,7 +84,64 @@ interface RawQuestion {
 interface RawTemplate {
   id: string;
   name: string;
-  role: unknown;
+  /**
+   * Whether this template is a market in its own right or one answer
+   * inside a bigger question. The venue states it, so a settled record
+   * does not have to be guessed at from its shape.
+   */
+  role?: { questionOutcome?: unknown; standaloneOutcome?: unknown } | null;
+  /**
+   * The venue's own prose for how this template settles. Read for the
+   * field vocabulary, never shown: it names the venue and its
+   * instrument types in the first sentence.
+   */
+  description?: string;
+}
+
+/** `settledOutcome` -- what a market that no longer exists once was. */
+interface RawSettled {
+  spec?: RawOutcome;
+  /** What side 0 paid per $1, as a string: "1.0", "0.0", or between. */
+  settleFraction?: string;
+  /** "template", or "price:78903.2" when the venue states the number. */
+  details?: string;
+}
+
+/* ── templates ────────────────────────────────────────────────────── */
+
+/**
+ * The venue's templates, deduped while a read is in flight.
+ *
+ * WHY THIS EXISTS. Every market's title and every settlement rule is a
+ * template plus a row of fields, and the settled-market reader needs
+ * them too -- one call per deleted market, fired in parallel. Opening a
+ * month of history therefore asked for the same thirty-one templates
+ * thirty times at once. Sharing the in-flight promise collapses that
+ * burst into one request.
+ *
+ * DELIBERATELY NOT CACHED PAST THE REQUEST. A long-lived copy is the
+ * obvious version of this and it is worse in two ways: the list and the
+ * archive would disagree about what a template is called for an hour
+ * after the venue minted a new one, and module-level state outlives a
+ * test, so one fixture's venue answered the next fixture's questions.
+ * That second one is not hypothetical -- it silently dropped a market
+ * from `loadMarkets` and the failure read as a broken fixture.
+ */
+let templatesInFlight: { net: HyperliquidNet; p: Promise<Map<string, RawTemplate>> } | null = null;
+
+function loadTemplates(net: HyperliquidNet): Promise<Map<string, RawTemplate>> {
+  const have = templatesInFlight;
+  if (have && have.net === net) return have.p;
+  // Never rejects: losing the vocabulary costs a title, not the read.
+  const p = info<RawTemplate[]>(net, { type: "outcomeTemplates" })
+    .then((list) => new Map((Array.isArray(list) ? list : []).map((t) => [t.id, t])))
+    .catch(() => new Map<string, RawTemplate>());
+  const entry = { net, p };
+  templatesInFlight = entry;
+  void p.then(() => {
+    if (templatesInFlight === entry) templatesInFlight = null;
+  });
+  return p;
 }
 
 /* ── parsing ──────────────────────────────────────────────────────── */
@@ -449,9 +506,20 @@ function ladderTitle(tid: string, f: Record<string, string>): string {
 
 /** What one rung of a ladder is called, and what its other side is called. */
 function rungLabels(tid: string, f: Record<string, string>): [string, string] {
+  /**
+   * A proportional market, so neither side is a yes-or-no about the
+   * range.
+   *
+   * "Outside" was the obvious reading and it is wrong: this pays side 0
+   * one dollar times how far into the window the price finished, and
+   * side 1 the rest, so BOTH sides are paid on almost every settlement.
+   * Labelling one of them "Outside" told somebody they had bet on the
+   * price leaving a range when they had bet on which direction it
+   * leaned -- and then a partial payout looked like a mistake.
+   */
   if (tid === "scalarPrice") {
     const range = prettyField("low", f.low ?? "") + " to " + prettyField("high", f.high ?? "");
-    return [range, "Outside"];
+    return ["Higher in " + range, "Lower in " + range];
   }
   if (tid === "priceTouch") {
     return ["Touches " + prettyField("target", f.target ?? ""), "Does not touch"];
@@ -476,10 +544,8 @@ export async function loadMarkets(net: HyperliquidNet = "Mainnet"): Promise<Mark
     }),
     info<Record<string, string>>(net, { type: "allMids" }),
   ]);
-  const templates = await info<RawTemplate[]>(net, { type: "outcomeTemplates" }).catch(
-    () => [] as RawTemplate[],
-  );
-  const titleOf = new Map(templates.map((t) => [t.id, t.name]));
+  const tpl = await loadTemplates(net);
+  const titleOf = new Map([...tpl.values()].map((t) => [t.id, t.name]));
 
   const byId = new Map(meta.outcomes.map((o) => [o.outcome, o]));
   const claimed = new Set<number>();
@@ -754,7 +820,14 @@ export interface Rule {
    *
    *   above  binaryPrice, `threshold` -- over the level at the time.
    *   touch  priceTouch,  `target`    -- reaches the level at any point.
-   *   band   scalarPrice, `low`+`high`-- finishes inside the range.
+   *   band   scalarPrice, `low`+`high`-- PROPORTIONAL between the two.
+   *
+   * `band` is not a yes-or-no about finishing inside a range, which is
+   * the obvious misreading and the one the copy used to make. The venue
+   * pays side 0 one dollar times (price - low) / (high - low), capped at
+   * both ends -- so it settles anywhere between the two, and real
+   * markets do: 0.188543 and 0.419344 both appear in the last day of
+   * settled BTC ranges.
    */
   test: "above" | "touch" | "band";
   /** The level, or the bottom of the range on a band. */
@@ -782,7 +855,19 @@ export interface Rule {
  *    instead of a `perp`, so the venue holds no price history to show.
  */
 export function ruleFor(market: Market, choice: Choice): Rule | null {
-  const f = { ...market.fields, ...choice.fields };
+  return ruleFromFields({ ...market.fields, ...choice.fields });
+}
+
+/**
+ * The same rule, from a bare row of fields.
+ *
+ * Split out because a settled market has no `Market` and no `Choice` any
+ * more -- it has only the description the venue kept -- and the rule a
+ * result is checked against must be the identical arithmetic to the one
+ * the ticket was bought under. Two copies of this would be two chances
+ * to disagree about what a market meant.
+ */
+export function ruleFromFields(f: Record<string, string>): Rule | null {
   const coin = f.perp;
   if (!coin) return null;
   const at = parseVenueTime(f.time ?? f.expiry);
@@ -865,6 +950,130 @@ export async function measure(
   };
 }
 
+/* ── what a market WAS ────────────────────────────────────────────── */
+
+/**
+ * A market the venue has deleted, recovered.
+ *
+ * WHY THIS IS THE WHOLE PROOF. When a market settles, the venue removes
+ * it: it leaves `outcomeMeta`, leaves the spot universe, leaves
+ * `allMids`, and its own candles stop being served. What survives is
+ * this one call -- `settledOutcome` keeps the full specification
+ * permanently, for every id, including the ones this device never
+ * loaded -- plus the price history of the UNDERLYING instrument, which
+ * outlives the market by design.
+ *
+ * Those two together are a checkable result rather than an assertion:
+ * the venue states the rule and what the side paid, and the price it
+ * points at can be read back independently. Neither half is Rift's
+ * word for it.
+ */
+export interface Settled {
+  outcome: number;
+  /**
+   * The market's question, composed exactly as the live list composed
+   * it, so a result reads in the same words as the ticket did.
+   * Undefined when the venue's record does not compose to a sentence.
+   */
+  title?: string;
+  /** What the two sides were called, side 0 first. */
+  sides: [string, string];
+  /** How it settled, when it is a price question. */
+  rule: Rule | null;
+  /**
+   * What side 0 paid, per $1: 1 won outright, 0 lost, between the two on
+   * a proportional market. The venue's own number, not inferred from a
+   * fill price.
+   */
+  fraction?: number;
+  /**
+   * The settling price, where the venue's own numbers give it exactly:
+   * stated outright, or recovered from a proportional market's fraction.
+   * Absent when neither applies.
+   */
+  price?: number;
+  /** The raw record, for anything a caller needs that is not above. */
+  fields: Record<string, string>;
+}
+
+export async function settledOutcome(
+  net: HyperliquidNet,
+  outcome: number,
+): Promise<Settled | null> {
+  const [raw, tpl] = await Promise.all([
+    info<RawSettled | null>(net, { type: "settledOutcome", outcome }).catch(() => null),
+    loadTemplates(net),
+  ]);
+  const spec = raw?.spec;
+  if (!spec) return null;
+
+  const fields = parseDescription(spec.description);
+  const tid = templateId(spec.name);
+  // A rung is titled and labelled the way the ladder titled it, because
+  // that is what the person pressed: "How high will BTC be at Dec 8?"
+  // with the answer "Above 47,600". Falling back to the template's own
+  // phrasing here would describe the same market in different words
+  // than the ticket used.
+  const rung = ladderOf(tid, fields);
+  const composed = rung ? ladderTitle(tid, fields) : fillTemplate(tpl.get(tid)?.name ?? "", fields);
+  const named = isNamed(composed, tid) ? composed : undefined;
+
+  /**
+   * One answer inside a bigger question is called by its own name, not
+   * "Yes": the venue gives such a row the generic pair because the
+   * question above it supplies the meaning, and that question is not
+   * part of a child's settled record. The live list does the same thing
+   * ("Arsenal" / "Not Arsenal"), so this keeps a result reading in the
+   * words the ticket used instead of inventing a second vocabulary for
+   * history.
+   */
+  const child = Boolean(tpl.get(tid)?.role?.questionOutcome);
+  const sides: [string, string] =
+    rung ? rungLabels(tid, fields)
+    : child && named ? [named, "Not " + named]
+    : sideLabels(spec, fields);
+
+  const fraction = Number(raw?.settleFraction);
+  const rule = ruleFromFields(fields);
+
+  /**
+   * The settling price, where the venue's own numbers give it exactly.
+   *
+   * Two sources, both better than reading a minute of candles back and
+   * calling it the same thing:
+   *
+   *  - `details: "price:78903.2"`, which some markets state outright;
+   *  - a proportional market's fraction, which INVERTS. The venue pays
+   *    (price - low) / (high - low), so the price is
+   *    low + fraction * (high - low) -- exact arithmetic on the venue's
+   *    own published number, not a measurement.
+   *
+   * The inversion only works strictly inside the range: at 0 or 1 the
+   * payout is capped and the price is somewhere beyond the bound, which
+   * is not a number anybody can recover.
+   */
+  const stated = /^price:/.test(raw?.details ?? "") ? Number((raw?.details ?? "").slice(6)) : NaN;
+  const inverted =
+    rule?.test === "band" &&
+    rule.upper !== undefined &&
+    Number.isFinite(fraction) &&
+    fraction > 0 &&
+    fraction < 1
+      ? rule.level + fraction * (rule.upper - rule.level)
+      : NaN;
+  const price = Number.isFinite(stated) ? stated : inverted;
+
+  return {
+    outcome,
+    ...(named ? { title: named } : {}),
+    sides,
+    rule,
+    ...(Number.isFinite(fraction) ? { fraction } : {}),
+    ...(Number.isFinite(price) ? { price } : {}),
+    fields,
+  };
+}
+
 /* ── history ──────────────────────────────────────────────────────── */
 
 /**
@@ -892,7 +1101,16 @@ export interface Trade {
   kind: TradeKind;
   /** Shares bought, sold or settled. */
   size: number;
-  /** Price per share, 0 to 1. Exactly 1 or 0 on a resolution. */
+  /**
+   * Price per unit, 0 to 1.
+   *
+   * On a resolution this is what the side was paid per $1, so it is 1
+   * or 0 on an ordinary market -- but NOT always: a proportional market
+   * settles anywhere between the two. There is deliberately no `won`
+   * flag here, because every short way of writing one (`px > 0.5`) is
+   * wrong for that case and told somebody a real payout "paid nothing".
+   * `payoutOf` in format.ts is the one place that reading lives.
+   */
   px: number;
   /** USDC that moved: what went in on a buy, what came back otherwise. */
   amount: number;
@@ -902,8 +1120,6 @@ export interface Trade {
    */
   pnl: number;
   fee: number;
-  /** On a resolution only: whether this side is what happened. */
-  won?: boolean;
   time: number;
   hash?: string;
 }
@@ -979,7 +1195,6 @@ export async function outcomeFills(
       amount: size * px,
       pnl: kind === "buy" ? 0 : Number(f.closedPnl || 0) - fee,
       fee,
-      ...(kind === "settle" ? { won: px > 0.5 } : {}),
       time: f.time,
       hash: f.hash,
     });

@@ -11,7 +11,7 @@
  * dollars. The venue's units stay inside lib/hyperliquid.
  */
 
-import type { Answer, Market } from "@/v2/lib/hyperliquid/outcomes";
+import type { Answer, Market, TradeKind } from "@/v2/lib/hyperliquid/outcomes";
 
 /**
  * What a value slot shows when there is nothing to show.
@@ -179,4 +179,60 @@ export function splitTitle(title: string): { eyebrow: string | null; headline: s
  */
 export function shortTitle(title: string): string {
   return splitTitle(title).headline;
+}
+
+/* ── what a finished market paid ──────────────────────────────────── */
+
+/**
+ * How much of the dollar a settled side was paid.
+ *
+ * WHY THIS IS A FUNCTION AND NOT AN `if`. There are three outcomes, not
+ * two, and the obvious reading of a fill -- "did my side win" -- gets
+ * the third one wrong. A proportional market (the venue's `scalarPrice`)
+ * pays $1 times how far the price travelled between two bounds, so a
+ * side can settle at 0.35 and pay out real money while every test of
+ * the form `px > 0.5` calls it a loss. Written as an inline condition it
+ * was wrong in three places at once, each of which told somebody their
+ * $4 payout "paid nothing".
+ *
+ * `amount` decides whether anything arrived, because that is the money;
+ * `px` only separates paid-in-full from paid-in-part. Below half a cent
+ * is nothing: the venue settles in fractions that round to zero.
+ */
+export type Payout = "full" | "part" | "none";
+
+export function payoutOf(amount: number, px: number): Payout {
+  if (!(amount > 0.005)) return "none";
+  return px >= 0.999 ? "full" : "part";
+}
+
+/**
+ * What happened, in money, in the words the rest of the product uses.
+ *
+ * Never "shares", never a price in cents: the line says what left the
+ * account or came back, and the chance is given as a percentage because
+ * that is the number the ticket showed when the money went in.
+ *
+ * Lives here rather than on the screen so the two platforms cannot
+ * drift: this text is read off a phone and a browser and should be the
+ * same sentence in both.
+ */
+export function tradeSays(e: { kind: TradeKind; amount: number; px: number }): string {
+  switch (e.kind) {
+    case "buy":
+      return `You put in ${usd(e.amount)} when it was a ${Math.round(e.px * 100)}% chance.`;
+    case "sell":
+      return `You took out ${usd(e.amount)} before the result.`;
+    case "merge":
+      return `Both sides cancelled out and ${usd(e.amount)} came back as cash.`;
+    case "settle":
+      switch (payoutOf(e.amount, e.px)) {
+        case "none":
+          return "It did not happen, so this one paid nothing.";
+        case "full":
+          return `It happened. You were paid ${usd(e.amount)}, which is in your money here.`;
+        case "part":
+          return `It landed part of the way, so you were paid ${usd(e.amount)}, which is in your money here.`;
+      }
+  }
 }

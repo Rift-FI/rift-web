@@ -38,8 +38,8 @@ import {
   useTraded,
 } from "@/v2/lib/hyperliquid/use-markets";
 import { useSafeAddress, useTradingKey } from "@/v2/lib/hyperliquid/use-hyperliquid";
-import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
-import { chanceShort, deadline, isClosed, splitTitle, until, usd } from "./format";
+import { categoryOpen, marketsOpen } from "@/v2/lib/hyperliquid/flag";
+import { chanceShort, deadline, isClosed, payoutOf, splitTitle, until, usd } from "./format";
 import { ExitBadge, useExitRead, useSeen } from "./exit-badge";
 import { MoneyNote } from "./money";
 import { AddMoneySheet, TakeOutSheet } from "./transfer";
@@ -50,16 +50,10 @@ import { CATEGORY_LOOK, hueFor, logoFor, monogramOf, symbolOf, type Hue } from "
 /**
  * Categories the product offers.
  *
- * Sports sits behind its own constant because trading on sporting events
- * is regulated as gaming in several of the markets Rift operates in,
- * while trading on a rate decision or a crypto price is not. Flipping
- * this to false ships the identical build without that exposure -- it is
- * a licence switch, not a feature flag, so it lives next to the list it
- * controls rather than in a flags file nobody reads.
+ * Sports is withheld under a licence gate that lives in flag.ts, because
+ * the list is not the only way to reach a market: see categoryOpen.
  */
-const SPORTS_ENABLED = true;
-
-const SHOWN: Category[] = CATEGORIES.filter((c) => c !== "Sports" || SPORTS_ENABLED);
+const SHOWN: Category[] = CATEGORIES.filter(categoryOpen);
 
 /** Closing inside this window: real, tradeable, but not the front page. */
 const IMMINENT_MS = 60 * 60 * 1000;
@@ -518,23 +512,21 @@ function MoneyHeader({ owner }: { owner: string }) {
           {latest ? (
             <>
               <p className="text-[13px] leading-relaxed text-ink-2" data-testid="events-latest-result">
-                {latest.won ? (
+                <span className="font-semibold text-ink">
+                  {latest.label ?? latest.title ?? "A market you were on"}
+                </span>{" "}
+                {/* Three outcomes, not two -- see payoutOf. */}
+                {payoutOf(latest.amount, latest.px) === "none" ? (
+                  "got its result and did not happen, so it paid nothing."
+                ) : (
                   <>
-                    <span className="font-semibold text-ink">
-                      {latest.label ?? latest.title ?? "A market you were on"}
-                    </span>{" "}
-                    happened. You were paid{" "}
+                    {payoutOf(latest.amount, latest.px) === "full"
+                      ? "happened. You were paid "
+                      : "got its result and landed part of the way. You were paid "}
                     <span className="font-semibold text-ink tabular-numeric">
                       {usd(latest.amount)}
                     </span>
                     , and it is in the total above.
-                  </>
-                ) : (
-                  <>
-                    <span className="font-semibold text-ink">
-                      {latest.label ?? latest.title ?? "A market you were on"}
-                    </span>{" "}
-                    got its result and did not happen, so it paid nothing.
                   </>
                 )}
               </p>

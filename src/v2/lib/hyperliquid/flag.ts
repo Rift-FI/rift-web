@@ -1,3 +1,5 @@
+import type { Category } from "./outcomes";
+
 /**
  * Markets: open to everyone, with one build switch left.
  *
@@ -35,4 +37,29 @@ export const FEATURE_HYPERLIQUID: boolean = raw !== "false" && raw !== "0";
  */
 export function marketsOpen(): boolean {
   return FEATURE_HYPERLIQUID;
+}
+
+/**
+ * Whether sporting events are offered.
+ *
+ * Trading on a sporting event is regulated as gaming in several of the
+ * countries Rift operates in, while trading on a rate decision or a
+ * crypto price is not. Rift does not hold that licence, so Sports is
+ * off, and the identical build ships without that exposure.
+ *
+ * This is a licence switch, not a feature flag, and it lives here rather
+ * than beside the category list because the list is not the only way in:
+ * a link names a market directly, so the ticket screen has to be able to
+ * ask the same question. A gate that covers one entrance is not a gate.
+ */
+const SPORTS_ENABLED = false;
+
+/**
+ * Whether a category is offered at all.
+ *
+ * Every surface that can put a market in front of somebody goes through
+ * here: the list, the search inside it, and the ticket a link opens.
+ */
+export function categoryOpen(category: Category): boolean {
+  return category !== "Sports" || SPORTS_ENABLED;
 }

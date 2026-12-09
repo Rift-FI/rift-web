@@ -48,7 +48,7 @@ import {
   type Position,
   type Entry,
 } from "@/v2/lib/hyperliquid/use-markets";
-import { usd } from "./format";
+import { payoutOf, tradeSays, usd } from "./format";
 import { MoneyNote, CashOutSheet, PositionRow } from "./money";
 import { AddMoneySheet, TakeOutSheet } from "./transfer";
 import {
@@ -176,36 +176,14 @@ function when(t: number): string {
 /** The icon and tint for each kind of line, so the list reads at a glance. */
 function look(e: Entry) {
   if (e.kind === "settle") {
-    return e.won
-      ? { Icon: Trophy, fg: "text-success", bg: "bg-tint-success" }
-      : { Icon: XCircle, fg: "text-ink-3", bg: "bg-surface-subtle" };
+    // Whether it PAID, not whether it "won" -- see payoutOf.
+    return payoutOf(e.amount, e.px) === "none"
+      ? { Icon: XCircle, fg: "text-ink-3", bg: "bg-surface-subtle" }
+      : { Icon: Trophy, fg: "text-success", bg: "bg-tint-success" };
   }
   if (e.kind === "buy") return { Icon: Plus, fg: "text-hue-blue", bg: "bg-hue-blue-tint" };
   if (e.kind === "merge") return { Icon: Undo2, fg: "text-ink-2", bg: "bg-surface-subtle" };
   return { Icon: Minus, fg: "text-hue-violet", bg: "bg-hue-violet-tint" };
-}
-
-/**
- * What happened, in money, in the words the rest of the product uses.
- *
- * Never "shares", never a price in cents: the line says what left the
- * account or came back, and the chance is given as a percentage because
- * that is the number the ticket showed when the money went in.
- */
-function says(e: Entry): string {
-  const chance = Math.round(e.px * 100);
-  switch (e.kind) {
-    case "buy":
-      return `You put in ${usd(e.amount)} when it was a ${chance}% chance.`;
-    case "sell":
-      return `You took out ${usd(e.amount)} before the result.`;
-    case "merge":
-      return `Both sides cancelled out and ${usd(e.amount)} came back as cash.`;
-    case "settle":
-      return e.won
-        ? `It happened. You were paid ${usd(e.amount)}, which is in your money here.`
-        : "It did not happen, so this one paid nothing.";
-  }
 }
 
 /**
@@ -235,10 +213,11 @@ function price(v: number): string {
  *
  * A price market settles on a named instrument at a named time against
  * a named level -- nothing about it is a judgement call, which means it
- * can be proved. The rule was copied out of the market when the
- * position was taken, because the venue deletes the rule along with the
- * market; the price it points at is the instrument's own history, which
- * outlives both and is read back here.
+ * can be proved. Both halves of the proof are read back from the venue
+ * and neither is Rift's word for it: the rule comes from the
+ * specification the venue keeps permanently for every settled market,
+ * and the price it points at is the underlying instrument's own
+ * history, which outlives the market by design.
  *
  * Folded by default. Somebody who accepts the result should not have to
  * scroll past the arithmetic, and somebody who does not should not have
@@ -248,10 +227,31 @@ function HowItSettled({ entry }: { entry: Entry }) {
   const [open, setOpen] = useState(false);
   const rule = entry.rule;
   const { data: measured, isLoading } = useMeasured(open ? rule : undefined);
-  if (!rule) return null;
+  // Some markets are settled with the number stated outright. That is
+  // the venue's own figure rather than a minute of history read back,
+  // so it is shown even where there is no rule to measure against.
+  const stated = entry.settled?.price;
+  if (!rule) {
+    if (stated === undefined) return null;
+    return (
+      <div className="mt-2.5 border-t border-hairline pt-2.5">
+        <p className="text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-stated">
+          It was settled at{" "}
+          <span className="font-semibold text-ink tabular-numeric">{price(stated)}</span>. Nothing
+          about it is anyone's opinion.
+        </p>
+      </div>
+    );
+  }
 
   const url = sourceUrl(rule.coin);
   const got = measured?.at;
+  const at = new Date(rule.at).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
   // What the rule required of the side that was HELD. Side 1 is the
   // negation of side 0, so the requirement flips with it.
   const yes = entry.side === 0;
@@ -272,38 +272,58 @@ function HowItSettled({ entry }: { entry: Entry }) {
       </button>
       {open && (
         <div className="mt-2.5" data-testid="how-settled">
-          <p className="text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-rule">
-            <span className="font-semibold text-ink">{rule.coin}</span> had to{" "}
-            {rule.test === "band" ? (
-              <>
-                {yes ? "finish between " : "finish outside "}
-                <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
-                {" and "}
-                <span className="font-semibold text-ink tabular-numeric">
-                  {price(rule.upper ?? rule.level)}
-                </span>
-              </>
-            ) : rule.test === "touch" ? (
-              <>
-                {yes ? "reach " : "never reach "}
-                <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
-              </>
-            ) : (
-              <>
-                {yes ? "be above " : "be at or below "}
-                <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
-              </>
-            )}
-            {rule.test === "touch" ? " at any point before " : " at "}
-            {new Date(rule.at).toLocaleString(undefined, {
-              month: "short",
-              day: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-            .
-          </p>
-          {isLoading && !measured ? (
+          {/* A proportional market is not a yes-or-no about a range, so
+              it does not get the "had to" frame. Saying somebody "had to
+              finish between" two numbers describes a bet they did not
+              make, and makes a partial payout look like a mistake. */}
+          {rule.test === "band" ? (
+            <p className="text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-rule">
+              This one paid by degree rather than yes or no.{" "}
+              <span className="font-semibold text-ink">{rule.coin}</span> at {at}{" "}
+              decided it: your side was paid more the {yes ? "higher" : "lower"} it finished
+              between{" "}
+              <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
+              {" and "}
+              <span className="font-semibold text-ink tabular-numeric">
+                {price(rule.upper ?? rule.level)}
+              </span>
+              {" — all of it at "}
+              <span className="font-semibold text-ink tabular-numeric">
+                {price(yes ? (rule.upper ?? rule.level) : rule.level)}
+              </span>
+              {yes ? " or above, and nothing at " : " or below, and nothing at "}
+              <span className="font-semibold text-ink tabular-numeric">
+                {price(yes ? rule.level : (rule.upper ?? rule.level))}
+              </span>
+              {yes ? " or below." : " or above."}
+            </p>
+          ) : (
+            <p className="text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-rule">
+              <span className="font-semibold text-ink">{rule.coin}</span> had to{" "}
+              {rule.test === "touch" ? (
+                <>
+                  {yes ? "reach " : "never reach "}
+                  <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
+                </>
+              ) : (
+                <>
+                  {yes ? "be above " : "be at or below "}
+                  <span className="font-semibold text-ink tabular-numeric">{price(rule.level)}</span>
+                </>
+              )}
+              {rule.test === "touch" ? " at any point before " : " at "}
+              {at}.
+            </p>
+          )}
+          {stated !== undefined ? (
+            /* The venue stated the settling number itself, which beats
+               reading a minute of history back and calling it the same
+               thing. */
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-2" data-testid="how-settled-stated">
+              It settled at{" "}
+              <span className="font-semibold text-ink tabular-numeric">{price(stated)}</span>.
+            </p>
+          ) : isLoading && !measured ? (
             <Skeleton className="mt-2 h-4 w-40 rounded" />
           ) : got === undefined ? (
             /* The feed did not serve that minute. Saying nothing beats
@@ -330,10 +350,19 @@ function HowItSettled({ entry }: { entry: Entry }) {
               className="mt-2.5"
             />
           )}
+          {/* Which number is on screen changes what the caveat is
+              about. The venue's own settling figure needs no hedging --
+              only the CHART beside it can sit off, because that is a
+              single minute against an average. A figure we measured
+              ourselves is the thing that might be slightly off. */}
           <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">
-            {rule.seconds
-              ? `Settled on the ${rule.seconds}-second average around that moment, so it can sit slightly off the single minute drawn here.`
-              : "Settled on the price at that moment."}{" "}
+            {stated !== undefined
+              ? rule.seconds
+                ? `That figure is the venue's own, taken as the ${rule.seconds}-second average ending at that moment, so the single minute drawn here can sit slightly off it.`
+                : "That figure is the venue's own."
+              : rule.seconds
+                ? `Settled on the ${rule.seconds}-second average around that moment, so it can sit slightly off the single minute drawn here.`
+                : "Settled on the price at that moment."}{" "}
             Nothing about it is anyone's opinion.
           </p>
           {url && (
@@ -375,7 +404,7 @@ function HistoryRow({ entry }: { entry: Entry }) {
           {!!entry.title && !!entry.label && entry.title !== entry.label && (
             <p className="mt-0.5 truncate text-[12px] text-ink-3">{entry.title}</p>
           )}
-          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{says(entry)}</p>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{tradeSays(entry)}</p>
           <p className="mt-1 text-[11.5px] text-ink-3">{when(entry.time)}</p>
           {entry.kind === "settle" && <HowItSettled entry={entry} />}
         </div>
