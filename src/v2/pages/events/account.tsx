@@ -827,14 +827,23 @@ function AccountScreen() {
                   }}
                 />
               ) : (
-                <button
-                  type="button"
+                /* This was grey text, which is not a control a person
+                   finds when they are looking for one: the screen read
+                   as "you already have an account" and nothing else.
+                   The deliberate part stays -- bringing the existing
+                   account back is the primary action, because opening a
+                   second one while the first holds money is how money
+                   gets stranded -- but "none of these are mine" has to
+                   be a button you can see. */
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setOpening(true)}
                   data-testid="open-another-anyway"
-                  className="cursor-pointer text-[13px] font-semibold text-ink-3 hover:text-ink-2"
+                  className="self-start"
                 >
-                  None of these are mine. Open a new account.
-                </button>
+                  None of these are mine. Open a new account
+                </Button>
               )}
             </>
           ) : (
