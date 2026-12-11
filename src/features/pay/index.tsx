@@ -318,10 +318,19 @@ function PayFlow() {
             Insufficient {quote.sourceConfig.token} on {quote.sourceConfig.chainLabel}. Top up your wallet to continue.
           </p>
         )}
+        {quote.gasUnknown && (
+          <p role="alert" className="mt-3 flex gap-2 text-[13px] text-danger">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            We couldn't check the network fee just now, so we can't tell whether
+            your balance covers it. Try again in a moment.
+          </p>
+        )}
         <SectionActions onBack={() => setCurrentStep("source")}>
-          <Button size="lg" onClick={() => executePayment({})} disabled={quote.isLoading || paymentMutation.isPending || quote.balanceInsufficient}>
+          <Button size="lg" onClick={() => executePayment({})} disabled={quote.isLoading || paymentMutation.isPending || quote.balanceInsufficient || quote.gasUnknown}>
             {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-4 w-4" aria-hidden="true" />}
-            {quote.balanceInsufficient && quote.sourceConfig
+            {quote.gasUnknown
+              ? "Network fee unavailable"
+              : quote.balanceInsufficient && quote.sourceConfig
               ? `Insufficient ${quote.sourceConfig.token}`
               : paymentMutation.isPending
                 ? "Waiting for passkey…"

@@ -83,9 +83,12 @@ const BASE_RPCS = [
   "https://sepolia.base.org",
 ];
 const POLYGON_RPCS = [
+  // polygon-rpc.com was here until it started answering 403 "tenant
+  // disabled". It stayed in the list for a while doing nothing but burning
+  // a retry, so it is gone rather than reordered.
   "https://polygon-bor-rpc.publicnode.com",
-  "https://polygon-rpc.com",
   "https://polygon.drpc.org",
+  "https://polygon.publicnode.com",
   "https://rpc-amoy.polygon.technology",
 ];
 const ARBITRUM_RPCS = [

@@ -336,6 +336,12 @@ export function useOfframpQuote({
       ? { recipient: user.address, amount: onchainSpend, chain: sourceConfig.sdkChain as string, token: sourceConfig.token as string }
       : null;
   const gasFeeQuery = useTransactionFee(gasFeeArgs, true);
+  // A failed estimate used to fall straight through to 0, which silently took
+  // gas out of `totalUsdcRequired` and let the balance check pass. The send
+  // then died on the same unreachable node with viem's bare "HTTP request
+  // failed", so the one person who could not cover gas was the one told
+  // nothing. Unknown is not zero: say so and let the caller block.
+  const gasUnknown = !!gasFeeArgs && gasFeeQuery.isError;
   const gasFeeInToken = gasFeeQuery.data ? parseFloat(gasFeeQuery.data.gasFeeInToken) : 0;
   const paymasterFeeInToken = gasFeeQuery.data?.paymasterFeeInToken ? parseFloat(gasFeeQuery.data.paymasterFeeInToken) : gasFeeInToken;
   const totalUsdcRequired = onchainSpend + gasFeeInToken;
@@ -355,6 +361,7 @@ export function useOfframpQuote({
     networkFeeInLocal,
     displayedTotal,
     isGasDegraded: gasFeeQuery.data?.degraded === true,
+    gasUnknown,
     balanceInsufficient,
     isLoading: balanceLoading || feeLoading,
   };
