@@ -19,6 +19,7 @@ import { useTransactionFee } from "@/hooks/data/use-transaction-fee";
 import useUser from "@/hooks/data/use-user";
 import useAccountDeployed from "@/hooks/wallet/use-account-deployed";
 import { SOURCE_CONFIGS, type OfframpSource } from "@/features/withdraw/context";
+import { affordability, totalRequired } from "@/lib/affordability";
 import { Button, EmptyState, Field, INPUT_CLASS, Row, Rows, Skeleton } from "@/v2/ui";
 import { OptionTile, SectionActions } from "@/v2/ui/flow";
 import { SmartSourcePicker, sourceKey, useSources, type SourceOption } from "./source-picker";
@@ -207,13 +208,18 @@ const offrampId = (key: string) => {
   return SOURCE_CONFIGS.find((c) => c.chain === chain && c.token === token)?.id;
 };
 
-/** First payout from a network must be ≥ $3 (it deploys the account there). */
-function FirstSendCheck({ chain, usd, onState }: { chain: string; usd: number; onState: (blocked: string | null) => void }) {
-  const { isDeployed, chainLabel } = useAccountDeployed(chain);
-  const blocked = isDeployed !== true && usd > 0 && usd < 3 ? `Your first payout from ${chainLabel || chain} must be at least $3. It activates your account there.` : null;
-  useEffect(() => onState(blocked), [blocked]);
-  return blocked ? <span className="mt-1 block text-[12.5px] font-medium text-danger">{blocked}</span> : null;
-}
+/*
+ * There used to be a FirstSendCheck here refusing any first payout from a
+ * network under $3, because the first user-op on a chain also deploys the
+ * account and the user was paying that gas. Rift sponsors the deploy now
+ * (smart-wallet prepareOperation puts it in `mode: "sponsored"`), so the
+ * minimum has nothing left to protect -- and it was actively harmful: it was
+ * the upper jaw of a vice: a balance a little over $3 had no withdrawal at
+ * all, because every amount either fell under this floor or left too little
+ * behind to pay the deployment gas.
+ * Affordability is now decided by the real gas quote in `balanceInsufficient`
+ * rather than by a flat threshold that guessed.
+ */
 
 export function OfframpSourceStep({
   currency,
@@ -236,7 +242,6 @@ export function OfframpSourceStep({
   const symbol = CURRENCY_SYMBOLS[currency];
   const needed = feeBreakdown?.usdcNeeded ?? (currency === "USD" ? amount : 0);
   const usdAmount = feeBreakdown?.usdcAmount ?? (currency === "USD" ? amount : 0);
-  const [blocked, setBlocked] = useState<string | null>(null);
   const selected = sources.find((s) => s.key === offrampKey(value));
   const canPayOut = (s: SourceOption) => !!offrampId(s.key);
   const usd = (n: number) => "$" + n.toFixed(2);
@@ -245,12 +250,6 @@ export function OfframpSourceStep({
     const cfg = SOURCE_CONFIGS.find((c) => c.id === value);
     if (!cfg || !selected) {
       toast.error("Choose a balance to pay from");
-      return;
-    }
-    if (blocked) {
-      toast.error(
-        `Your first send from ${cfg.chainLabel} needs at least $3 (≈ ${symbol} ${Math.ceil(3 * (feeBreakdown?.exchangeRate || 1)).toLocaleString()}). This sets up your wallet on that network — receiving funds doesn't count. After this first one, any amount works.`
-      );
       return;
     }
     if (selected.balance < needed) {
@@ -274,10 +273,9 @@ export function OfframpSourceStep({
         sources={sources}
         isLoading={isLoading}
         onRefresh={() => refetch()}
-        tileExtra={(s) => <FirstSendCheck chain={s.chain} usd={usdAmount} onState={setBlocked} />}
       />
       <SectionActions onBack={onBack}>
-        <Button size="lg" onClick={handleNext} disabled={!selected || selected.balance < needed || !!blocked}>
+        <Button size="lg" onClick={handleNext} disabled={!selected || selected.balance < needed}>
           Continue to review
         </Button>
       </SectionActions>
@@ -341,11 +339,15 @@ export function useOfframpQuote({
   // then died on the same unreachable node with viem's bare "HTTP request
   // failed", so the one person who could not cover gas was the one told
   // nothing. Unknown is not zero: say so and let the caller block.
-  const gasUnknown = !!gasFeeArgs && gasFeeQuery.isError;
-  const gasFeeInToken = gasFeeQuery.data ? parseFloat(gasFeeQuery.data.gasFeeInToken) : 0;
+  // `null` while the estimate is out or failed: affordability() keeps that
+  // distinct from a zero fee, which is the bug this replaced.
+  const gasOrNull = gasFeeQuery.data ? parseFloat(gasFeeQuery.data.gasFeeInToken) : null;
+  const verdict = affordability({ balance: sourceBalance, spend: onchainSpend, gas: gasOrNull });
+  const gasUnknown = !!gasFeeArgs && !!display && verdict === "unknown";
+  const gasFeeInToken = gasOrNull ?? 0;
   const paymasterFeeInToken = gasFeeQuery.data?.paymasterFeeInToken ? parseFloat(gasFeeQuery.data.paymasterFeeInToken) : gasFeeInToken;
-  const totalUsdcRequired = onchainSpend + gasFeeInToken;
-  const balanceInsufficient = !!display && sourceBalance < totalUsdcRequired;
+  const totalUsdcRequired = totalRequired(onchainSpend, gasOrNull) ?? onchainSpend;
+  const balanceInsufficient = !!display && verdict === "short";
   const networkFeeInLocal = exchangeRate > 0 ? paymasterFeeInToken * exchangeRate : 0;
 
   const SERVICE_FEE_RATE = 0.003; // 0.3%

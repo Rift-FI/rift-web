@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { TOKEN_CURRENCY, maxInCurrency, redenominate, toUsdc, type Rates } from "../src/lib/rates";
 import { landingPath, safeNext } from "../src/lib/afterAuth";
+import { affordability, totalRequired } from "../src/lib/affordability";
 
 /**
  * Unit tests for the three money/navigation helpers added to close real
@@ -120,5 +121,42 @@ test.describe("safeNext - the post-auth target is an allow-list", () => {
   test("landingPath falls back to the dashboard when nothing is stored", () => {
     // No sessionStorage in Node: it must fail closed, not throw.
     expect(landingPath()).toBe("/app");
+  });
+});
+
+test.describe("affordability - a failed fee estimate is not a free one", () => {
+  // The defect: gas was read as `query.data ? parse(...) : 0`, so when the
+  // estimate failed it became 0, dropped out of the total, and the balance
+  // check passed. The send then died on the unreachable node with viem's
+  // "HTTP request failed". Against that version every case below returned
+  // "ok", because there was no third state to return.
+  test("gas that never arrived reads as unknown, not as zero", () => {
+    expect(affordability({ balance: 3.11, spend: 3.045, gas: null })).toBe("unknown");
+  });
+
+  test("a balance just over the payout cannot also cover the deploy gas", () => {
+    // The shape that had no working withdrawal: a balance a little over $3,
+    // a $3 payout costing 3.045 after the ramp fee and the relay markup, and
+    // a real deployment gas quote on top of that.
+    expect(affordability({ balance: 3.11, spend: 3.045, gas: 0.08 })).toBe("short");
+  });
+
+  test("and it is affordable once the deploy is sponsored and gas is small", () => {
+    expect(affordability({ balance: 3.11, spend: 3.045, gas: 0.02 })).toBe("ok");
+  });
+
+  test("covering it to the cent is ok, a cent over is short", () => {
+    expect(affordability({ balance: 1, spend: 0.95, gas: 0.05 })).toBe("ok");
+    expect(affordability({ balance: 1, spend: 0.96, gas: 0.05 })).toBe("short");
+  });
+
+  test("a NaN fee is unknown rather than quietly zero", () => {
+    // parseFloat of a malformed response is how a zero used to sneak back in.
+    expect(affordability({ balance: 5, spend: 1, gas: Number.NaN })).toBe("unknown");
+  });
+
+  test("totalRequired withholds a number it cannot compute", () => {
+    expect(totalRequired(3.045, 0.02)).toBeCloseTo(3.065, 6);
+    expect(totalRequired(3.045, null)).toBeNull();
   });
 });
