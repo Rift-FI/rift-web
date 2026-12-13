@@ -19,11 +19,34 @@ export const APPLE_REDIRECT_URI =
 // Feature flags for login/signup methods
 // Set to false to disable the method
 export const AUTH_METHODS = {
-  phone: true,           // Enable phone number + OTP login
-  email: true,          // Disable email + OTP login
-  usernamePassword: true, // Disable username + password login
-  google: true,          // Continue with Google
-  apple: true,           // Continue with Apple
+  phone: true, // Phone number + OTP
+  email: true, // Email + OTP
+  google: true, // Continue with Google
+  apple: true, // Continue with Apple
+
+  /**
+   * Username + password, for SIGN-IN only.
+   *
+   * Creating an account this way is closed — see `usernamePasswordSignup`
+   * below. Signing in stays open because 349 existing accounts have a
+   * password as their only way in and 21 of them used it in the last 30
+   * days; removing the sign-in path would strand them.
+   */
+  usernamePassword: true,
+
+  /**
+   * Username + password SIGN-UP: closed (2026-12-13).
+   *
+   * The backend refuses it outright with 403 PASSWORD_SIGNUP_DISABLED
+   * (backend/src/middleware/signupOtp.ts), so leaving the option on screen
+   * would offer users a button that cannot work.
+   *
+   * It was closed because it was the one signup branch that proved nothing:
+   * `externalId` took precedence over email and phone, so an email-shaped
+   * username skipped OTP verification entirely. New accounts are email+OTP,
+   * phone+OTP, Google or Apple.
+   */
+  usernamePasswordSignup: false,
 };
 
 export enum colors {

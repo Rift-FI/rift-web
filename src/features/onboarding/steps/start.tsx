@@ -18,16 +18,24 @@ type MethodKey = "phone" | "email" | "username-password";
 const METHODS: {
   key: MethodKey;
   enabled: boolean;
+  /**
+   * Whether this method may CREATE an account. Separate from `enabled`
+   * because username+password can still sign in but can no longer sign up —
+   * the backend answers 403 PASSWORD_SIGNUP_DISABLED — so showing it on the
+   * sign-up sheet would be a button that cannot work.
+   */
+  signupEnabled: boolean;
   icon: ComponentType<{ className?: string }>;
   title: string;
   signup: string;
   login: string;
 }[] = [
-  { key: "phone", enabled: AUTH_METHODS.phone, icon: Phone, title: "Phone number", signup: "Quick verification with SMS", login: "Sign in with an SMS code" },
-  { key: "email", enabled: AUTH_METHODS.email, icon: Mail, title: "Email address", signup: "Verification via email", login: "Sign in with an email code" },
+  { key: "phone", enabled: AUTH_METHODS.phone, signupEnabled: AUTH_METHODS.phone, icon: Phone, title: "Phone number", signup: "Quick verification with SMS", login: "Sign in with an SMS code" },
+  { key: "email", enabled: AUTH_METHODS.email, signupEnabled: AUTH_METHODS.email, icon: Mail, title: "Email address", signup: "Verification via email", login: "Sign in with an email code" },
   {
     key: "username-password",
     enabled: AUTH_METHODS.usernamePassword,
+    signupEnabled: AUTH_METHODS.usernamePasswordSignup,
     icon: User,
     title: "Username & password",
     signup: "Classic login",
@@ -123,7 +131,12 @@ export default function Start() {
               </>
             )}
 
-            {METHODS.map((m) => (
+            {METHODS.filter((m) =>
+              // A method hidden for sign-up is not shown greyed out — it is
+              // not shown at all. A disabled row invites a tap and explains
+              // nothing; the remaining options are the answer.
+              mode === "signup" ? m.signupEnabled : m.enabled
+            ).map((m) => (
               <motion.button
                 key={m.key}
                 type="button"
