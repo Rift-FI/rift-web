@@ -1,7 +1,7 @@
 import type { Category } from "./outcomes";
 
 /**
- * Markets: open to everyone, with one build switch left.
+ * Markets: SHELVED. Turned off by a hard build switch (kept reversible).
  *
  * This used to carry a second gate on top of the build flag: a per-device
  * `rift_hl_beta` key, set by visiting an ?hl=1 link, defaulting CLOSED. It
@@ -10,9 +10,15 @@ import type { Category } from "./outcomes";
  * public now, so that gate is gone and the tab follows the build flag
  * alone. Nothing device local decides who sees this any more.
  *
- * `FEATURE_HYPERLIQUID` defaults ON so the code ships. Setting
- * VITE_FEATURE_HYPERLIQUID="false" strips the routes and the tab out of the
- * bundle entirely, which is the one way to turn this off without a revert.
+ * `FEATURE_HYPERLIQUID` is OFF in every production build -- Markets is
+ * shelved. The production bundle ignores VITE_FEATURE_HYPERLIQUID entirely, so
+ * a stale "true" in Vercel's env cannot revive it. Dev and the Playwright
+ * suite still default it ON, so the dormant feature stays developable and
+ * testable. With it off in prod the `{FEATURE_HYPERLIQUID && ...}` route guards
+ * leave the /app/events routes unregistered (unknown paths fall through to the
+ * home redirect) and keep the tab out of the sidebar. The feature code is
+ * untouched. To bring Markets back to production, drop the
+ * `import.meta.env.PROD ? false :` guard below.
  *
  * WHAT OPENING IT DID NOT CHANGE, and what the screens therefore still owe
  * the person using them:
@@ -28,7 +34,9 @@ import type { Category } from "./outcomes";
 
 const raw = import.meta.env.VITE_FEATURE_HYPERLIQUID as string | undefined;
 
-export const FEATURE_HYPERLIQUID: boolean = raw !== "false" && raw !== "0";
+export const FEATURE_HYPERLIQUID: boolean = import.meta.env.PROD
+  ? false
+  : raw !== "false" && raw !== "0";
 
 /**
  * Whether Markets exists for this user. Public, so this is the build flag
