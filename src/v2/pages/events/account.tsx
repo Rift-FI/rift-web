@@ -536,51 +536,37 @@ function HowItWorks() {
 type AuthMode = "choose" | "create" | "signin";
 
 /**
- * The front door, framed the way the question actually arrives in
- * someone's head: do you have a markets account, or do you need one.
- *
- * This used to be a create screen with the "I already have one" path
- * folded underneath three risk ticks, so a person restoring on a new
- * device had to read an offer to open a second account and then hunt
- * below it for the words field. Now the choice is the whole screen.
- * Each path still carries the same three ticks it always did -- opening
- * and restoring are the same commitment to the same money -- they are
- * simply no longer standing in front of the choice.
+ * The front door: do you have a markets account, or do you need one.
+ * Two buttons, no wall of text. Each path still carries the same three
+ * risk ticks it always did, because opening and restoring are the same
+ * commitment to the same money; everything around them is stripped.
  */
 function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void }) {
   const [mode, setMode] = useState<AuthMode>("choose");
   const [adding, setAdding] = useState(false);
   const [risks, setRisks] = useState<boolean[]>(RISKS.map(() => false));
   const ready = allTicked(risks);
-  // Looked up only on this screen, the one place the answer changes what
-  // somebody should do.
   const { data: elsewhere } = useAccountsElsewhere(true);
 
   if (mode === "choose") {
     return (
       <>
-        {/* First, before the choice. Somebody who already has an account
-            needs to know that before they are offered a new one. */}
         <OtherDeviceNote found={elsewhere ?? []} onRestore={() => setMode("signin")} />
         <section
-          className="rounded-xl border border-hairline bg-card px-5 py-7"
+          className="rounded-xl border border-hairline bg-card px-5 py-9"
           data-testid="account-auth"
         >
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
+          <h2 className="text-center text-[18px] font-semibold tracking-[-0.01em] text-ink">
             Put money on what you think will happen
           </h2>
-          <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
-            A markets account lives on this device and holds only what you move into it from your
-            Rift wallet. The smallest amount is {usd(5)}, and you can only ever lose what you put in.
-          </p>
           <Button
             block
             size="lg"
-            className="mt-6"
+            className="mt-7"
             onClick={() => setMode("create")}
             data-testid="auth-create"
           >
-            Create a markets account
+            Create account
           </Button>
           <button
             type="button"
@@ -588,9 +574,9 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
             data-testid="auth-signin"
             className="mt-3.5 w-full cursor-pointer text-center text-[13.5px] font-medium text-accent-primary hover:underline"
           >
-            I already have a markets account
+            I have an account
           </button>
-          <TermsLink className="mt-5 text-center" />
+          <TermsLink className="mt-6 text-center" />
         </section>
       </>
     );
@@ -616,28 +602,9 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
           className="rounded-xl border border-hairline bg-card px-5 py-6"
           data-testid="account-open"
         >
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
-            Create a markets account
-          </h2>
-          <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
-            Move some money across from your Rift wallet and you are in. The smallest amount is{" "}
-            {usd(5)}, and you can only ever lose what you put in. Money you have not put on a market
-            comes back to your wallet whenever you want it.
-          </p>
-          <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">
-            You get twelve recovery words to write down, and this device locks the account with your
-            passkey.
-          </p>
-          {/* The ticks sit between the pitch and the button on purpose. On
-              their own screen they are a hurdle to clear before the real
-              thing; here they are part of reading what this is. */}
-          <div className="mt-5 border-t border-hairline pt-4">
-            <p className="text-[13px] font-semibold text-ink">
-              Three things that can happen to your money
-            </p>
-            <div className="mt-3">
-              <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
-            </div>
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Create account</h2>
+          <div className="mt-4">
+            <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
           </div>
           <Button
             block
@@ -648,11 +615,10 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
             data-testid="account-open-add"
           >
             <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
-            Add money to start
+            Add money
           </Button>
           <TermsLink className="mt-3 text-center" />
         </section>
-        <HowItWorks />
         <AddMoneySheet
           owner={owner}
           open={adding}
@@ -667,11 +633,8 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
     );
   }
 
-  // signin: the same three ticks as opening -- reaching an account that
-  // already holds money is the same commitment as making one -- then the
-  // words. The restore card opens itself the instant the ticks are done
-  // (openSignal), so nobody has to find a second control for the thing
-  // they came here for.
+  // signin: the same three ticks, then the words. The restore card opens
+  // itself the instant the ticks are done (openSignal).
   return (
     <>
       {back}
@@ -679,14 +642,8 @@ function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void 
         className="rounded-xl border border-hairline bg-card px-5 py-6"
         data-testid="account-signin"
       >
-        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
-          I have a markets account
-        </h2>
-        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
-          Your twelve recovery words bring it back on this device. First, the same three things
-          everyone ticks before using a market.
-        </p>
-        <div className="mt-5 border-t border-hairline pt-4">
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">I have an account</h2>
+        <div className="mt-4">
           <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
         </div>
         <TermsLink className="mt-4" />
