@@ -792,7 +792,6 @@ test.describe("Markets", () => {
     await expect(results).toBeVisible({ timeout: 45_000 });
     await expect(results).toContainText("It did not happen, so this one paid nothing.");
     await expect(results).toContainText("$9.00");
-    await expect(page.getByTestId("history-note")).toContainText("Nothing to claim");
   });
 
   test("the list says a result came in rather than Nothing running yet", async ({ page }) => {

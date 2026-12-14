@@ -28,7 +28,6 @@ import {
   Hash,
   Minus,
   Plus,
-  Sparkles,
   Trophy,
   Undo2,
   XCircle,
@@ -475,58 +474,6 @@ function HistorySection({ owner }: { owner: string }) {
           Show all {entries.length}
         </button>
       )}
-      <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3" data-testid="history-note">
-        Money for the right answer is added here as soon as a market gets its result. Nothing to
-        claim. Anything still running is above.
-      </p>
-    </section>
-  );
-}
-
-/* ── how it works ─────────────────────────────────────────────────── */
-
-/**
- * Four things, in the order they matter to someone who has never done
- * this. The first one is the mechanic, stated in money rather than as a
- * price and a probability, because a chance and a price being the same
- * number is the thing people get wrong about this product.
- */
-const RULES: [string, string][] = [
-  [
-    "The less likely it is, the more you get back",
-    "Put $10 on something the market thinks is very likely and you get a little more than $10 back if it happens. Put $10 on a long shot and you could get several times that. Either way you get nothing back if it does not happen.",
-  ],
-  [
-    "You can only lose what you put in",
-    "There is no borrowing here, and a market can never ask you for more. The worst case is that the thing does not happen and you lose the amount you put in.",
-  ],
-  [
-    "You can usually change your mind",
-    "Cashing out means selling to somebody else, so it needs a buyer. Most markets have them and you can leave whenever you like. A quiet one may have none, and then you wait for the result. Every market says which it is before you put money in.",
-  ],
-  [
-    "You get paid without asking",
-    "When a market gets its result, money for the right answer turns up here on its own. A small amount goes to the market when you cash out or when it pays out.",
-  ],
-];
-
-function HowItWorks() {
-  return (
-    <section className="rounded-xl border border-hairline bg-card px-5 py-5" data-testid="how-it-works">
-      <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-hue-blue-tint">
-          <Sparkles className="h-[18px] w-[18px] text-hue-blue" strokeWidth={1.9} aria-hidden="true" />
-        </span>
-        <h2 className="mt-1.5 text-[15px] font-semibold text-ink">How it works</h2>
-      </div>
-      <dl className="mt-4 space-y-3.5">
-        {RULES.map(([t, d]) => (
-          <div key={t}>
-            <dt className="text-[13.5px] font-semibold text-ink">{t}</dt>
-            <dd className="mt-0.5 text-[13px] leading-relaxed text-ink-2">{d}</dd>
-          </div>
-        ))}
-      </dl>
     </section>
   );
 }
@@ -906,7 +853,6 @@ function AccountScreen() {
             <AccountCurve owner={owner} />
             <Holdings positions={positions} onCashOut={setLeaving} />
             <HistorySection owner={owner} />
-            <HowItWorks />
             <AccountAddress record={key} />
             <AccountsOnDevice
               owner={owner}
