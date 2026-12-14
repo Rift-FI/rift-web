@@ -11,7 +11,7 @@
  * restoring a different, empty account and leaving someone convinced
  * their money is gone.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/v2/ui";
@@ -28,12 +28,24 @@ export function RestoreCard({
   owner,
   existing,
   onRestored,
+  openSignal,
 }: {
   owner: string;
   existing: SealedTradingKey | null | undefined;
   onRestored: () => void;
+  /**
+   * Bumped by a caller that wants the card opened for somebody. The
+   * sign-in screen opens it the moment the three risk ticks are done, so
+   * the person lands straight on the words field they came for instead of
+   * a collapsed row they have to find and tap. Matches the mobile prop.
+   */
+  openSignal?: number;
 }) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (openSignal) setOpen(true);
+  }, [openSignal]);
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

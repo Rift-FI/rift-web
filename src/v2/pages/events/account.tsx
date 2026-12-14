@@ -14,7 +14,7 @@
  * still gets a whole card: a self-custody account without a readable
  * backup story is a trap, however plain the rest of the screen is.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import {
@@ -23,6 +23,7 @@ import {
   Check,
   Copy,
   ChevronDown,
+  ChevronLeft,
   ExternalLink,
   Hash,
   Minus,
@@ -532,92 +533,172 @@ function HowItWorks() {
 
 /* ── opening it ───────────────────────────────────────────────────── */
 
+type AuthMode = "choose" | "create" | "signin";
+
+/**
+ * The front door, framed the way the question actually arrives in
+ * someone's head: do you have a markets account, or do you need one.
+ *
+ * This used to be a create screen with the "I already have one" path
+ * folded underneath three risk ticks, so a person restoring on a new
+ * device had to read an offer to open a second account and then hunt
+ * below it for the words field. Now the choice is the whole screen.
+ * Each path still carries the same three ticks it always did -- opening
+ * and restoring are the same commitment to the same money -- they are
+ * simply no longer standing in front of the choice.
+ */
 function OpenAccount({ owner, onOpened }: { owner: string; onOpened: () => void }) {
+  const [mode, setMode] = useState<AuthMode>("choose");
   const [adding, setAdding] = useState(false);
   const [risks, setRisks] = useState<boolean[]>(RISKS.map(() => false));
   const ready = allTicked(risks);
-  // Looked up only on the screen that offers to make a new account,
-  // which is the only place the answer changes what somebody should do.
+  // Looked up only on this screen, the one place the answer changes what
+  // somebody should do.
   const { data: elsewhere } = useAccountsElsewhere(true);
-  const risksRef = useRef<HTMLDivElement>(null);
-  const restoreRef = useRef<HTMLDivElement>(null);
 
-  /**
-   * Restoring is behind the same three ticks as opening, because it is
-   * the same commitment, so this cannot jump straight to the words. It
-   * takes you to whichever is actually in the way.
-   */
-  function toRestore() {
-    const target = ready ? restoreRef.current : risksRef.current;
-    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (mode === "choose") {
+    return (
+      <>
+        {/* First, before the choice. Somebody who already has an account
+            needs to know that before they are offered a new one. */}
+        <OtherDeviceNote found={elsewhere ?? []} onRestore={() => setMode("signin")} />
+        <section
+          className="rounded-xl border border-hairline bg-card px-5 py-7"
+          data-testid="account-auth"
+        >
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
+            Put money on what you think will happen
+          </h2>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
+            A markets account lives on this device and holds only what you move into it from your
+            Rift wallet. The smallest amount is {usd(5)}, and you can only ever lose what you put in.
+          </p>
+          <Button
+            block
+            size="lg"
+            className="mt-6"
+            onClick={() => setMode("create")}
+            data-testid="auth-create"
+          >
+            Create a markets account
+          </Button>
+          <button
+            type="button"
+            onClick={() => setMode("signin")}
+            data-testid="auth-signin"
+            className="mt-3.5 w-full cursor-pointer text-center text-[13.5px] font-medium text-accent-primary hover:underline"
+          >
+            I already have a markets account
+          </button>
+          <TermsLink className="mt-5 text-center" />
+        </section>
+      </>
+    );
   }
 
+  const back = (
+    <button
+      type="button"
+      onClick={() => setMode("choose")}
+      data-testid="auth-back"
+      className="-ml-1 flex cursor-pointer items-center gap-1 text-[13px] font-medium text-ink-3 transition-colors hover:text-ink"
+    >
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      Back
+    </button>
+  );
+
+  if (mode === "create") {
+    return (
+      <>
+        {back}
+        <section
+          className="rounded-xl border border-hairline bg-card px-5 py-6"
+          data-testid="account-open"
+        >
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
+            Create a markets account
+          </h2>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
+            Move some money across from your Rift wallet and you are in. The smallest amount is{" "}
+            {usd(5)}, and you can only ever lose what you put in. Money you have not put on a market
+            comes back to your wallet whenever you want it.
+          </p>
+          <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">
+            You get twelve recovery words to write down, and this device locks the account with your
+            passkey.
+          </p>
+          {/* The ticks sit between the pitch and the button on purpose. On
+              their own screen they are a hurdle to clear before the real
+              thing; here they are part of reading what this is. */}
+          <div className="mt-5 border-t border-hairline pt-4">
+            <p className="text-[13px] font-semibold text-ink">
+              Three things that can happen to your money
+            </p>
+            <div className="mt-3">
+              <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
+            </div>
+          </div>
+          <Button
+            block
+            size="lg"
+            className="mt-5"
+            disabled={!ready}
+            onClick={() => setAdding(true)}
+            data-testid="account-open-add"
+          >
+            <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
+            Add money to start
+          </Button>
+          <TermsLink className="mt-3 text-center" />
+        </section>
+        <HowItWorks />
+        <AddMoneySheet
+          owner={owner}
+          open={adding}
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            // The record does not exist until the deposit makes it, so the
+            // ticks are stamped on afterwards rather than passed in.
+            void markTermsAccepted(owner).then(onOpened);
+          }}
+        />
+      </>
+    );
+  }
+
+  // signin: the same three ticks as opening -- reaching an account that
+  // already holds money is the same commitment as making one -- then the
+  // words. The restore card opens itself the instant the ticks are done
+  // (openSignal), so nobody has to find a second control for the thing
+  // they came here for.
   return (
     <>
-      {/* First, before the pitch. Somebody who already has an account
-          needs to know that before they read an offer to make one. */}
-      <OtherDeviceNote found={elsewhere ?? []} onRestore={toRestore} />
-      <section className="rounded-xl border border-hairline bg-card px-5 py-6" data-testid="account-open">
+      {back}
+      <section
+        className="rounded-xl border border-hairline bg-card px-5 py-6"
+        data-testid="account-signin"
+      >
         <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
-          Put money on what you think will happen
+          I have a markets account
         </h2>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
-          Move some money across from your Rift wallet and you are in. The smallest amount is{" "}
-          {usd(5)}, and you can only ever lose what you put in. Money you have not put on a market
-          comes back to your wallet whenever you want it.
+          Your twelve recovery words bring it back on this device. First, the same three things
+          everyone ticks before using a market.
         </p>
-        <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">
-          You get twelve recovery words to write down, and this device locks the account with your
-          passkey.
-        </p>
-        {/* The ticks sit between the pitch and the button on purpose. On
-            their own screen they are a hurdle to clear before the real
-            thing; here they are part of reading what this is. */}
-        <div className="mt-5 border-t border-hairline pt-4" ref={risksRef}>
-          <p className="text-[13px] font-semibold text-ink">
-            Three things that can happen to your money
-          </p>
-          <div className="mt-3">
-            <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
-          </div>
+        <div className="mt-5 border-t border-hairline pt-4">
+          <RiskChecklist checked={risks} onChange={setRisks} idPrefix="open-risk" />
         </div>
-        <Button
-          block
-          size="lg"
-          className="mt-5"
-          disabled={!ready}
-          onClick={() => setAdding(true)}
-          data-testid="account-open-add"
-        >
-          <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
-          Add money to start
-        </Button>
-        <TermsLink className="mt-3 text-center" />
+        <TermsLink className="mt-4" />
       </section>
-      <HowItWorks />
-      {/* Restoring from a phrase creates the account without spending a
-          cent, so it has to refresh this screen too -- not only the
-          deposit path. Leaving it out stranded someone who had just typed
-          twelve correct words on the signup screen. */}
-      {ready && (
-        <div ref={restoreRef}>
-          <RestoreCard
-            owner={owner}
-            existing={null}
-            onRestored={() => void markTermsAccepted(owner).then(onOpened)}
-          />
-        </div>
-      )}
-      <AddMoneySheet
-        owner={owner}
-        open={adding}
-        onClose={() => setAdding(false)}
-        onAdded={() => {
-          // The record does not exist until one of these paths makes it,
-          // so the ticks are stamped on afterwards rather than passed in.
-          void markTermsAccepted(owner).then(onOpened);
-        }}
-      />
+      {ready ? (
+        <RestoreCard
+          owner={owner}
+          existing={null}
+          openSignal={1}
+          onRestored={() => void markTermsAccepted(owner).then(onOpened)}
+        />
+      ) : null}
     </>
   );
 }
@@ -791,7 +872,10 @@ function AccountScreen() {
 
   return (
     <Page width="narrow">
-      <PageHeader title={gating ? "One thing first" : "Your money"} back="/app/events" />
+      <PageHeader
+        title={gating ? "One thing first" : !key ? "Markets account" : "Your money"}
+        back="/app/events"
+      />
       <div className="space-y-4">
         {gateTerms ? (
           <AcceptRisks owner={owner} onAccepted={() => void refetch()} />

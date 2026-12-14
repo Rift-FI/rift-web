@@ -484,13 +484,13 @@ function knownUser(user: unknown): boolean {
 
 async function restore(page: Page) {
   await page.goto("/app/events/account?hl=1");
-  // Restoring is behind the same three risk ticks as opening a new one:
-  // it is the same commitment, and the card does not render until they
-  // are all on.
+  // The front door asks which you have. "I already have one" leads to the
+  // same three risk ticks as opening a new one -- it is the same
+  // commitment -- and the words field opens itself once they are all on.
+  await expect(page.getByTestId("account-auth")).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId("auth-signin").click();
   await expect(page.getByTestId("open-risk-0")).toBeVisible({ timeout: 45_000 });
   await tickRisks(page, "open-risk");
-  await expect(page.getByTestId("restore-open")).toBeVisible({ timeout: 45_000 });
-  await page.getByTestId("restore-open").click();
   await page.getByTestId("restore-input").fill(PHRASE);
   await expect(page.getByTestId("restore-count")).toContainText("checks out");
   await page.getByTestId("restore-submit").click();
@@ -649,7 +649,7 @@ test.describe("Markets", () => {
     await expect(page.getByTestId("buy-confirm")).toHaveCount(0);
     await page.getByTestId("buy-open-account").click();
     await expect(page).toHaveURL(/\/app\/events\/account\?.*next=/, { timeout: 45_000 });
-    await expect(page.getByTestId("account-open")).toBeVisible();
+    await expect(page.getByTestId("account-auth")).toBeVisible();
   });
 
   test("the first buy is refused until the twelve words are written down", async ({ page }) => {
@@ -1186,10 +1186,11 @@ test.describe("Markets", () => {
 
   test("a phrase that fails its checksum is refused before anything is sealed", async ({ page }) => {
     await open(page, "/app/events/account");
+    await expect(page.getByTestId("account-auth")).toBeVisible({ timeout: 45_000 });
+    await page.getByTestId("auth-signin").click();
     await expect(page.getByTestId("open-risk-0")).toBeVisible({ timeout: 45_000 });
     await tickRisks(page, "open-risk");
-    await expect(page.getByTestId("restore-open")).toBeVisible({ timeout: 45_000 });
-    await page.getByTestId("restore-open").click();
+    // The words field opens itself once the three ticks are done.
 
     // Twelve real words in the wrong order: BIP-39's checksum catches it,
     // which is the only thing standing between a typo and an empty account.
@@ -1208,10 +1209,13 @@ test.describe("Markets", () => {
 
   test("opening an account waits on all three risks", async ({ page }) => {
     await open(page, "/app/events/account");
+    await expect(page.getByTestId("account-auth")).toBeVisible({ timeout: 45_000 });
+    await page.getByTestId("auth-create").click();
     await expect(page.getByTestId("account-open")).toBeVisible({ timeout: 45_000 });
 
-    // The button is dead and the restore card is not even drawn: the two
-    // ways into an account are behind the same three ticks.
+    // The button is dead until all three are ticked. Restoring is its own
+    // front-door choice now, not a card folded under this one, so it is
+    // not drawn on the create screen at all.
     await expect(page.getByTestId("account-open-add")).toBeDisabled();
     await expect(page.getByTestId("restore-open")).toHaveCount(0);
 
@@ -1222,7 +1226,7 @@ test.describe("Markets", () => {
 
     await page.getByTestId("open-risk-2").check();
     await expect(page.getByTestId("account-open-add")).toBeEnabled();
-    await expect(page.getByTestId("restore-open")).toBeVisible();
+    await expect(page.getByTestId("restore-open")).toHaveCount(0);
 
     // Each tick names a thing that can happen to the money, and the one
     // about being stuck is the one this product used to leave out.
@@ -1533,7 +1537,7 @@ test.describe("Markets", () => {
 
     // And it is read before the offer, not after it.
     const warn = await note.boundingBox();
-    const offer = await page.getByTestId("account-open").boundingBox();
+    const offer = await page.getByTestId("account-auth").boundingBox();
     expect(warn!.y).toBeLessThan(offer!.y);
   });
 
