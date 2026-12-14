@@ -332,8 +332,8 @@ export default function Home() {
             <Notice
               icon={<Plus className="h-4 w-4" />}
               title="Add money to get started"
-              body="Top up with USDC, USDT or mobile money"
-              onClick={() => go("/app/add-funds", "TOPUP_BUTTON_CLICKED")}
+              body="Show your wallet address to receive USDC or USDT"
+              onClick={() => go("/app/add-funds?tab=address", "TOPUP_BUTTON_CLICKED")}
             />
           )}
           {firstWc && (
