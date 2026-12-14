@@ -38,6 +38,7 @@ export const RICH = {
     notificationEmail: "finance@acmetraders.co.ke",
     evmAddress: WALLET,
     address: WALLET,
+    referralCode: "ACME2TR8",
     paymentAccount: JSON.stringify({ institution: "Safaricom", accountIdentifier: "0712345678", accountName: "Acme Traders Ltd", currency: "KES", type: "MOBILE" }),
   },
   offramps: [

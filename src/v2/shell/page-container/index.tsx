@@ -31,6 +31,7 @@ import { FEATURE_HYPERLIQUID } from "@/v2/lib/hyperliquid/flag";
 import Events from "@/v2/pages/events";
 import EventMarket from "@/v2/pages/events/market";
 import EventsAccount from "@/v2/pages/events/account";
+import Invite from "@/v2/pages/invite";
 
 
 /** Old Yield links on the wallet: leave for lp.riftfi.com in production, /lp elsewhere. */
@@ -79,6 +80,9 @@ export default function PageContainer() {
     <Routes>
       <Route path="/" index element={<Splash />} />
       <Route path="/auth" element={<Onboarding />} />
+      {/* Smart invite link. Two-segment path, so it never collides with the
+          single-segment /:atHandle pay page below. */}
+      <Route path="/r/:code" element={<Invite />} />
       <Route path="/suspended" element={<SuspendedPage />} />
       <Route path="/approve/:id" element={<ApprovePage />} />
       <Route path="/devices/cancel" element={<CancelDevice />} />

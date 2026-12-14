@@ -7,6 +7,7 @@ import { StatementSheet } from "@/v2/pages/statements/statement-sheet";
 import { IdentitySheet } from "@/v2/pages/kyc/identity-sheet";
 import { BeneficiariesCard } from "./beneficiaries";
 import HandleCard from "./handle-card";
+import { ReferralCard } from "./referral-card";
 import useKYCStatus from "@/hooks/data/use-kyc-status";
 import useUser from "@/hooks/data/use-user";
 import useUpdateUser from "@/hooks/data/use-update-user";
@@ -156,6 +157,8 @@ export default function Settings() {
         </Card>
 
         <BeneficiariesCard />
+
+        <ReferralCard />
 
         <Card aria-labelledby="settings-security-title">
           <SettingsHeader id="settings-security-title" title="Security" />
