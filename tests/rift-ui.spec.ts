@@ -204,7 +204,7 @@ test.describe("home", () => {
   test("carousel: exactly one full-width card per view, no peek, snaps per card", async ({ page }) => {
     await page.goto("/app");
     const list = page.getByTestId("home-carousel");
-    await expect(list.locator("li")).toHaveCount(3);
+    await expect(list.locator("li")).toHaveCount(4);
     const geo = await list.evaluate((ul) => {
       const r = ul.getBoundingClientRect();
       const items = Array.from(ul.children).map((li) => li.getBoundingClientRect());

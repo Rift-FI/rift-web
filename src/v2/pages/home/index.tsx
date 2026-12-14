@@ -28,7 +28,8 @@ const ACTIONS: { id: string; label: string; icon: typeof ArrowUpRight; to: strin
 ];
 
 const CARDS = [
-  { id: "cash-out", title: "Cash out", body: "USDC and USDT to M-Pesa and mobile money.", cta: "Cash out", to: "/app/send?method=mobile", tone: "brand" as const },
+  { id: "receive", title: "Add USDC/USDT", body: "Your wallet address and QR to receive stablecoins.", cta: "Show address", to: "/app/add-funds?tab=address", tone: "brand" as const },
+  { id: "cash-out", title: "Cash out", body: "USDC and USDT to M-Pesa and mobile money.", cta: "Cash out", to: "/app/send?method=mobile", tone: "plain" as const },
   { id: "add-funds", title: "Add funds", body: "From your bank, mobile money or another wallet.", cta: "Add funds", to: "/app/add-funds", tone: "plain" as const },
   { id: "links", title: "Get paid by link", body: "Share a link or QR. Customers pay from any wallet.", cta: "Create link", to: "/app/add-funds?tab=link", tone: "plain" as const },
 ];
@@ -162,6 +163,9 @@ export default function Home() {
   const { data: balance, isLoading: balanceLoading, isStale: balanceStale, error: balanceError, refetch } = useAggregateBalance({ currency: displayCurrency });
   const [hidden, setHidden] = useState(() => localStorage.getItem("rift_hide_balance") === "1");
   const [refreshing, setRefreshing] = useState(false);
+  // A loaded, empty wallet: nudge to fund it. Not shown while loading or on a
+  // failed read (which never renders as $0), so it can't flash on a slow load.
+  const zeroBalance = !!balance && !balanceError && (balance.totalUsd ?? 0) === 0;
 
   /* Activity + notices */
   const { data: payments, isLoading: paymentsLoading, isError: paymentsError, refetch: refetchPayments } = usePayments();
@@ -322,8 +326,16 @@ export default function Home() {
         ))}
       </nav>
 
-      {(firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0) && (
+      {(zeroBalance || firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0) && (
         <div className="mt-6 space-y-2">
+          {zeroBalance && (
+            <Notice
+              icon={<Plus className="h-4 w-4" />}
+              title="Add money to get started"
+              body="Top up with USDC, USDT or mobile money"
+              onClick={() => go("/app/add-funds", "TOPUP_BUTTON_CLICKED")}
+            />
+          )}
           {firstWc && (
             <Notice
               icon={<Zap className="h-4 w-4" />}
