@@ -33,6 +33,13 @@ export interface TransactionFeeBreakdown {
    * alongside a separate service-fee/markup row.
    */
   paymasterFeeInToken?: string;
+  /**
+   * The Rift service fee portion (the 0.99% wallet-to-wallet fee on external
+   * sends + any project markup), in the same token. Optional — present when
+   * the backend returns a markup breakdown. gasFeeInToken ≈ paymasterFeeInToken
+   * + markupFeeInToken.
+   */
+  markupFeeInToken?: string;
   /** Echoed send amount. */
   sendAmount: string;
   /** sendAmount + gasFeeInToken — what the wallet must hold. */

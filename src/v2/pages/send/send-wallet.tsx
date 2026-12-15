@@ -152,7 +152,11 @@ export default function SendWallet() {
           to={<span className="font-mono text-[12.5px]">{shortHash(recipient, 6, 4)}</span>}
           lines={[
             { label: "Network", value: net.label },
-            ...(fee ? [{ label: "Network fee", value: fmt(fee.gasFeeInToken, token) }] : []),
+            ...(fee
+              ? fee.markupFeeInToken && parseFloat(fee.markupFeeInToken) > 0
+                ? [{ label: "Rift fee", value: fmt(fee.markupFeeInToken, token) }]
+                : [{ label: "Network fee", value: fmt(fee.gasFeeInToken, token) }]
+              : []),
             { label: "Total", value: fmt(total, token), strong: true },
             {
               label: "Transaction",
@@ -327,13 +331,24 @@ export default function SendWallet() {
         <div className="px-5 py-2">
           <Rows>
             <Row label="Recipient gets">{amountNum > 0 ? fmt(amountNum, token) : "—"}</Row>
+            {/* Rift's 1.55% wallet-to-wallet fee (external sends only). Shown
+                only when the estimate breaks the markup out; folded into
+                "Network fee" otherwise so the Total is always right. */}
+            {reviewing && fee && fee.markupFeeInToken && parseFloat(fee.markupFeeInToken) > 0 ? (
+              <Row label="Rift fee">{fmt(fee.markupFeeInToken, token)}</Row>
+            ) : null}
             <Row label="Network fee">
               {!reviewing ? (
                 <span className="text-ink-3">Calculated at review</span>
               ) : feeQuery.isLoading ? (
                 <Loader2 className="ml-auto h-4 w-4 animate-spin text-ink-3" aria-label="Calculating fee" />
               ) : fee ? (
-                `${fmt(fee.gasFeeInToken, token)}${fee.degraded ? " (approx.)" : ""}`
+                `${fmt(
+                  fee.markupFeeInToken && fee.paymasterFeeInToken
+                    ? fee.paymasterFeeInToken
+                    : fee.gasFeeInToken,
+                  token
+                )}${fee.degraded ? " (approx.)" : ""}`
               ) : (
                 <span className="text-ink-3">Unavailable</span>
               )}
