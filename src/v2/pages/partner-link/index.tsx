@@ -100,7 +100,7 @@ export default function PartnerLink() {
             <>
               <h1 className="text-[20px] font-semibold text-ink">Dashboard linked</h1>
               <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                Your dashboard is now connected to this Rift account. Head back to the browser tab showing it — it's
+                Your dashboard is now connected to this Rift account. Head back to the browser tab showing it. It's
                 already loading your earnings.
               </p>
               <Button variant="secondary" size="lg" block className="mt-6" onClick={() => navigate("/app/settings")}>
@@ -113,12 +113,12 @@ export default function PartnerLink() {
               <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
                 Open your Partners dashboard at{" "}
                 <span className="font-medium text-ink">riftfi.com/partners/dashboard</span>, then scan its QR with your
-                phone or type the 9-digit code it shows. Approving here signs that dashboard in to this Rift account —
-                only you can do it.
+                phone or type the 9 digit code it shows. Approving here signs that dashboard in to this Rift account.
+                Only you can do it.
               </p>
 
               <label htmlFor="partner-code" className="mt-6 block text-[13px] font-medium text-ink-2">
-                9-digit code
+                9 digit code
               </label>
               <input
                 id="partner-code"
@@ -131,7 +131,7 @@ export default function PartnerLink() {
                 }}
                 onKeyDown={(e) => e.key === "Enter" && approve()}
                 placeholder="123 456 789"
-                aria-label="9-digit pairing code"
+                aria-label="9 digit pairing code"
                 className={`${INPUT_CLASS} mt-1.5 !h-12 text-center text-[18px] tracking-[0.3em]`}
                 autoFocus={!code}
               />
