@@ -100,8 +100,8 @@ export default function PartnerLink() {
             <>
               <h1 className="text-[20px] font-semibold text-ink">Dashboard linked</h1>
               <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                Your partner dashboard is now connected to this Rift account. Head back to the browser tab showing the
-                dashboard — it's already loading your earnings.
+                Your dashboard is now connected to this Rift account. Head back to the browser tab showing it — it's
+                already loading your earnings.
               </p>
               <Button variant="secondary" size="lg" block className="mt-6" onClick={() => navigate("/app/settings")}>
                 Done
@@ -109,9 +109,9 @@ export default function PartnerLink() {
             </>
           ) : (
             <>
-              <h1 className="text-[20px] font-semibold text-ink">Link your partner dashboard</h1>
+              <h1 className="text-[20px] font-semibold text-ink">Link your dashboard</h1>
               <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                Open your dashboard at{" "}
+                Open your Partners dashboard at{" "}
                 <span className="font-medium text-ink">riftfi.com/partners/dashboard</span>, then scan its QR with your
                 phone or type the 9-digit code it shows. Approving here signs that dashboard in to this Rift account —
                 only you can do it.

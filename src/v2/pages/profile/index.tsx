@@ -161,12 +161,12 @@ export default function Settings() {
         <ReferralCard />
 
         <Card aria-labelledby="settings-partner-title">
-          <SettingsHeader id="settings-partner-title" title="Partner program" />
+          <SettingsHeader id="settings-partner-title" title="Partners" />
           <SettingsRow
             id="settings-partner-dashboard"
             icon={<Store className="h-4 w-4" />}
-            title="Partner dashboard"
-            description="Link the web dashboard to track referrals and earnings"
+            title="Your dashboard"
+            description="Refer people and earn 0.30% of everything they move"
             onClick={() => navigate("/link-partner")}
           />
         </Card>
