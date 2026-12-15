@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import posthog from "posthog-js";
-import { MonitorSmartphone, BadgeCheck, Check, ChevronRight, FileDown, KeyRound, LogOut, Pencil, Wallet, X } from "lucide-react";
+import { MonitorSmartphone, BadgeCheck, Check, ChevronRight, FileDown, KeyRound, LogOut, Pencil, Store, Wallet, X } from "lucide-react";
 import { StatementSheet } from "@/v2/pages/statements/statement-sheet";
 import { IdentitySheet } from "@/v2/pages/kyc/identity-sheet";
 import { BeneficiariesCard } from "./beneficiaries";
@@ -159,6 +159,17 @@ export default function Settings() {
         <BeneficiariesCard />
 
         <ReferralCard />
+
+        <Card aria-labelledby="settings-partner-title">
+          <SettingsHeader id="settings-partner-title" title="Partner program" />
+          <SettingsRow
+            id="settings-partner-dashboard"
+            icon={<Store className="h-4 w-4" />}
+            title="Partner dashboard"
+            description="Link the web dashboard to track referrals and earnings"
+            onClick={() => navigate("/link-partner")}
+          />
+        </Card>
 
         <Card aria-labelledby="settings-security-title">
           <SettingsHeader id="settings-security-title" title="Security" />

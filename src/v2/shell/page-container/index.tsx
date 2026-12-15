@@ -13,6 +13,7 @@ import Settings from "@/v2/pages/profile";
 import Passkeys from "@/v2/pages/profile/passkeys";
 import Approvals from "@/v2/pages/approvals";
 import ApprovePage from "@/v2/pages/approvals/approve";
+import PartnerLink from "@/v2/pages/partner-link";
 import Convert from "@/v2/pages/bridge";
 import Advanced from "@/v2/pages/advanced";
 import Assets from "@/v2/pages/assets";
@@ -85,6 +86,8 @@ export default function PageContainer() {
       <Route path="/r/:code" element={<Invite />} />
       <Route path="/suspended" element={<SuspendedPage />} />
       <Route path="/approve/:id" element={<ApprovePage />} />
+      {/* Partner dashboard device-link approval (QR deep-links here). */}
+      <Route path="/link-partner" element={<PartnerLink />} />
       <Route path="/devices/cancel" element={<CancelDevice />} />
       <Route path="/kyc" element={<KycPage />} />
       {/* Yield (LP pool) lives on lp.riftfi.com; here only for dev/previews */}
