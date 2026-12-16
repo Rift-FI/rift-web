@@ -58,8 +58,8 @@ export default defineConfig(({ mode }) => {
         short_name: "Rift",
         description:
           "Accept USDC and M-Pesa payments. Convert crypto to KES. Payment solutions for freelancers, businesses and individuals.",
-        theme_color: "#2E8C96",
-        background_color: "#E9F1F4",
+        theme_color: "#0B0A0F",
+        background_color: "#0B0A0F",
         display: "standalone",
         orientation: "portrait",
         scope: "/",

@@ -1,9 +1,10 @@
-// Fonts are loaded from index.html via Google Fonts (Public Sans + JetBrains
-// Mono) — the same families as riftfi.com. Using index.html for preconnect
-// priority.
+// Fonts are loaded from index.html via Google Fonts (Plus Jakarta Sans +
+// Bricolage Grotesque + JetBrains Mono — brand v2). Using index.html for
+// preconnect priority.
 
-$font-ui: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
-  Roboto, "Helvetica Neue", Arial, sans-serif;
+$font-ui: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system,
+  "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+$font-display: "Bricolage Grotesque", ui-sans-serif, sans-serif;
 $font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
   monospace;
 
@@ -12,9 +13,9 @@ $font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
 // few components points at these.
 :root {
   --app-font-ui: #{$font-ui};
-  --app-font-display: #{$font-ui};
+  --app-font-display: #{$font-display};
   --app-font-mono: #{$font-mono};
-  --app-focus-ring: #23757e;
+  --app-focus-ring: #6A2FD0;
   color-scheme: light;
 }
 
@@ -69,13 +70,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Heading face. Kept as a class for back-compat; now the UI family at a
-   heavier weight with tight-but-not-tight tracking. */
+/* Heading face. Kept as a class for back-compat; brand v2 poster display
+   family (Bricolage Grotesque) at heavy weight with tight tracking. */
 .font-display,
 [data-display] {
-  font-family: $font-ui;
-  letter-spacing: -0.012em;
-  font-weight: 600;
+  font-family: $font-display;
+  letter-spacing: -0.03em;
+  font-weight: 800;
 }
 
 /* Amounts, addresses, hashes. Tabular lining figures in the UI face reads

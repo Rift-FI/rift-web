@@ -23,13 +23,11 @@ input[type="number"]::-webkit-inner-spin-button {
   /* make `animate-caret-blink` available */
   --animate-caret-blink: caret-blink 1.25s ease-out infinite;
 
-  /* Typography — institutional: Public Sans for UI + headings (same family
-     as riftfi.com), JetBrains Mono for references/hashes. Amounts use
-     tabular lining figures (see index.scss). */
-  --font-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Public Sans", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+  /* Typography — brand v2: Plus Jakarta Sans for UI + amounts, Bricolage
+     Grotesque for poster/display headings, JetBrains Mono for
+     references/hashes. Amounts use tabular lining figures (see index.scss). */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
     monospace;
   /* Back-compat — some code may still reference --font-quicksand */
@@ -95,46 +93,45 @@ input[type="number"]::-webkit-inner-spin-button {
     2.1s cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite;
   --animate-indeterminate-progress-secondary: indeterminate-progress-secondary
     2.1s cubic-bezier(0.165, 0.84, 0.44, 1) infinite;
-  /* ── B2B palette ───────────────────────────────────────────────
-     Neutral paper surfaces, near-black ink, one teal accent.
-     --color-brand is the exact brand teal (#2E8C96) for marks and
-     decoration; --color-accent-primary is a slightly deeper teal so white
-     text on it and teal text on white both pass WCAG AA (≈5.4:1). */
-  --background: #f5f6f6;
-  --foreground: #121a1c;
-  --card: #ffffff;
-  --card-foreground: #121a1c;
-  --popover: #ffffff;
-  --popover-foreground: #121a1c;
-  --primary: #23757e;
-  --primary-foreground: #ffffff;
-  --secondary: #ffffff;
-  --secondary-foreground: #121a1c;
-  --muted: #eef0f0;
-  --muted-foreground: #4f5b5e;
-  --accent: #23757e;
-  --accent-foreground: #ffffff;
-  --destructive: #b42318;
-  --destructive-foreground: #ffffff;
-  --border: #e1e5e6;
-  --input: #ffffff;
-  --ring: #23757e;
-  --chart-1: #23757e;
-  --chart-2: #5b8fa3;
-  --chart-3: #9aa9ad;
-  --chart-4: #b7791f;
-  --chart-5: #3d4a4d;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #121a1c;
-  --sidebar-primary: #23757e;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eef0f0;
-  --sidebar-accent-foreground: #121a1c;
-  --sidebar-border: #e1e5e6;
-  --sidebar-ring: #23757e;
+  /* ── Brand v2 palette (base = CREAM / light takeover) ───────────
+     Cream paper surfaces, midnight ink, lime fill + violet accent text.
+     Lime is FILL/highlight/focus only — never text on cream. Violet
+     (#6A2FD0) is the AA text/icon accent. Text on lime is midnight. */
+  --background: #F5F0DF;
+  --foreground: #0B0A0F;
+  --card: #FFFFFF;
+  --card-foreground: #0B0A0F;
+  --popover: #FFFFFF;
+  --popover-foreground: #0B0A0F;
+  --primary: #B7FF32;
+  --primary-foreground: #0B0A0F;
+  --secondary: #FFFFFF;
+  --secondary-foreground: #0B0A0F;
+  --muted: #EDE6CF;
+  --muted-foreground: rgba(11, 10, 15, 0.4);
+  --accent: #6A2FD0;
+  --accent-foreground: #FFFFFF;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(11, 10, 15, 0.1);
+  --input: #FFFFFF;
+  --ring: #6A2FD0;
+  --chart-1: #B7FF32;
+  --chart-2: #9254E9;
+  --chart-3: #B08BFF;
+  --chart-4: #C78A12;
+  --chart-5: #6A2FD0;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #0B0A0F;
+  --sidebar-primary: #6A2FD0;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EDE6CF;
+  --sidebar-accent-foreground: #0B0A0F;
+  --sidebar-border: rgba(11, 10, 15, 0.1);
+  --sidebar-ring: #6A2FD0;
 
   /* phantom + shadcn tokens */
-  --color-app-background: #f5f6f6;
+  --color-app-background: #F5F0DF;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -174,30 +171,47 @@ input[type="number"]::-webkit-inner-spin-button {
   --color-text-default: #121a1c;
   --color-text-subtle: #1f2a2d;
   --color-text-muted: #566265;
-  --color-brand: #2e8c96;
-  --color-accent-primary: #23757e;
-  --color-accent-secondary: #1c6168;
-  --color-success: #1d7a4c;
-  --color-warning: #c78a12;
-  --color-danger: #b42318;
-  --color-tint-purple: #eceef0;
-  --color-tint-success: #dcefe4;
-  --color-tint-warning: #fbf1d9;
-  --color-tint-danger: #f9e0dd;
+  --color-brand: #B7FF32;
+  --color-accent-primary: #6A2FD0;
+  --color-accent-secondary: #9254E9;
+  --color-success: #1D7A4C;
+  --color-warning: #C78A12;
+  --color-danger: #B42318;
+  --color-tint-purple: rgba(146, 84, 233, 0.14);
+  --color-tint-success: rgba(29, 122, 76, 0.12);
+  --color-tint-warning: rgba(199, 138, 18, 0.14);
+  --color-tint-danger: rgba(180, 35, 24, 0.1);
 
-  /* Smaller, consistent radii. Overrides Tailwind's scale so every
-     rounded-xl / 2xl / 3xl in the app tightens at once. rounded-full is
-     left alone (avatars, status dots). */
+  /* Brand v2 status + semantic extras */
+  --color-on-accent: #0B0A0F; /* text/icon on lime (always midnight) */
+  --color-info: #6A2FD0; /* violet; dark override lifts to --violet-light */
+
+  /* ── Brand v2 raw palette (absolute, theme-independent) ──────────── */
+  --color-midnight: #0B0A0F;
+  --color-lime: #B7FF32;
+  --color-lime-press: #A3EB1F;
+  --color-violet: #9254E9;
+  --color-violet-light: #B08BFF;
+  --color-cream: #F5F0DF;
+  --color-cream-2: #E9E2CB;
+  --color-lime-soft: rgba(183, 255, 50, 0.12);
+  --color-violet-soft: rgba(146, 84, 233, 0.16);
+
+  /* Brand v2 radii — rounder, friendlier. Overrides Tailwind's scale so
+     every rounded-sm/md/lg/xl/2xl/3xl in the app grows at once. rounded-full
+     is left alone (avatars, status dots). */
   --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 8px;
-  --radius-2xl: 10px;
-  --radius-3xl: 12px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
+  --radius-hero: 36px;
   --radius-pill: 9999px;
 
-  /* Hairline elevation: borders do the work, shadows only hint */
+  /* Hairline elevation (cream/light): borders do the work, shadows hint.
+     Takeover/sticker surfaces use --shadow-hard (hard offset, no blur). */
   --shadow-xs: 0 1px 1px rgba(16, 24, 26, 0.03);
   --shadow-sm: 0 1px 2px rgba(16, 24, 26, 0.04);
   --shadow-md: 0 1px 2px rgba(16, 24, 26, 0.04), 0 2px 6px rgba(16, 24, 26, 0.04);
@@ -206,6 +220,7 @@ input[type="number"]::-webkit-inner-spin-button {
   --shadow-2xl: 0 16px 40px rgba(16, 24, 26, 0.12);
   --shadow-modal: 0 16px 40px rgba(16, 24, 26, 0.12), 0 2px 8px rgba(16, 24, 26, 0.06);
   --shadow-glow-accent: none;
+  --shadow-hard: 4px 4px 0 #0B0A0F;
 
   /* Crisp, non-bouncy motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -214,13 +229,20 @@ input[type="number"]::-webkit-inner-spin-button {
   --text-2xs: 11px;
   --text-2xs--line-height: 14px;
 
-  --font-display-xl: 32px 38px 600;
+  /* Brand v2 poster/display scale (Bricolage). size line-height weight. */
+  --font-poster: 72px 64px 800;
+  --font-display-xl: 56px 52px 800;
+  --font-display-l: 40px 40px 800;
+  --font-display-m: 28px 30px 800;
+  --font-balance: 56px 56px 800;
+  --font-amount-xl: 64px 64px 800;
+  /* Legacy institutional type tokens — kept alive for back-compat. */
   --font-display-lg: 24px 30px 600;
   --font-title: 20px 26px 600;
   --font-body-large: 16px 24px 500;
   --font-body: 15px 22px 400;
   --font-caption: 13px 18px 400;
-  --font-micro: 12px 16px 500;
+  --font-micro: 11px 14px 700;
 
   --btn-radius: var(--radius-md);
   --btn-h-md: 40px;
@@ -244,21 +266,21 @@ input[type="number"]::-webkit-inner-spin-button {
    `html.dark` (set by src/v2/lib/theme.ts before first paint) flips
    every token, so new screens only ever reference tokens. */
 @theme {
-  --color-card: #ffffff;
-  --color-canvas: #f6f7f7;
-  --color-hairline: #e3e7e8;
-  --color-hairline-strong: #cfd6d8;
-  --color-ink: #10181a;
-  --color-ink-2: #3a4649;
-  --color-ink-3: #5d6a6d;
-  --color-teal-50: #eaf5f6;
-  --color-teal-100: #d3ebed;
-  --color-pending: #9a6400;
-  --color-tint-pending: #fdf3dc;
-  --color-tint-neutral: #eef1f1;
-  /* solid fill behind white text (AA in both themes) */
-  --color-accent-solid: #23757e;
-  --color-accent-solid-hover: #1c6168;
+  --color-card: #FFFFFF;
+  --color-canvas: #F5F0DF;
+  --color-hairline: rgba(11, 10, 15, 0.1);
+  --color-hairline-strong: #0B0A0F;
+  --color-ink: #0B0A0F;
+  --color-ink-2: rgba(11, 10, 15, 0.64);
+  --color-ink-3: rgba(11, 10, 15, 0.4);
+  --color-teal-50: rgba(146, 84, 233, 0.14);
+  --color-teal-100: rgba(146, 84, 233, 0.2);
+  --color-pending: #9A6400;
+  --color-tint-pending: rgba(154, 100, 0, 0.12);
+  --color-tint-neutral: #EDE6CF;
+  /* lime fill; text/icon on it is --color-on-accent (midnight) */
+  --color-accent-solid: #B7FF32;
+  --color-accent-solid-hover: #A3EB1F;
 
   /* Category and answer hues.
 
@@ -291,20 +313,20 @@ input[type="number"]::-webkit-inner-spin-button {
 
 html.dark {
   color-scheme: dark;
-  --color-card: #141b1d;
-  --color-canvas: #0d1214;
-  --color-hairline: #263133;
-  --color-hairline-strong: #34413f;
-  --color-ink: #e9eeef;
-  --color-ink-2: #c3cdcf;
-  --color-ink-3: #93a1a4;
-  --color-teal-50: #12292c;
-  --color-teal-100: #173739;
-  --color-pending: #f0b44c;
-  --color-tint-pending: #2c2310;
-  --color-tint-neutral: #1d2628;
-  --color-accent-solid: #23757e;
-  --color-accent-solid-hover: #2a8a94;
+  --color-card: #15141B;
+  --color-canvas: #0B0A0F;
+  --color-hairline: rgba(245, 240, 223, 0.08);
+  --color-hairline-strong: rgba(245, 240, 223, 0.16);
+  --color-ink: #F5F0DF;
+  --color-ink-2: rgba(245, 240, 223, 0.64);
+  --color-ink-3: rgba(245, 240, 223, 0.4);
+  --color-teal-50: rgba(146, 84, 233, 0.16);
+  --color-teal-100: rgba(146, 84, 233, 0.24);
+  --color-pending: #FFB547;
+  --color-tint-pending: rgba(255, 181, 71, 0.14);
+  --color-tint-neutral: #1E1C26;
+  --color-accent-solid: #B7FF32;
+  --color-accent-solid-hover: #A3EB1F;
 
   /* Lifted hues: the light set goes muddy on a near-black card. */
   --color-hue-teal: #3fa7b2;
@@ -321,34 +343,45 @@ html.dark {
   --color-hue-green-tint: #12301f;
 
   /* legacy token names used by the flow screens */
-  --color-app-background: #0d1214;
-  --color-surface: #263133;
-  --color-surface-subtle: #182022;
-  --color-surface-alt: #141b1d;
-  --color-text-default: #e9eeef;
-  --color-text-subtle: #c3cdcf;
-  --color-text-muted: #93a1a4;
-  --color-accent-primary: #3fa7b2;
-  --color-accent-secondary: #2e8c96;
-  --color-success: #4cc38a;
-  --color-danger: #f07a6e;
-  --color-warning: #f0b44c;
-  --color-tint-success: #12301f;
-  --color-tint-warning: #2c2310;
-  --color-tint-danger: #3a1a17;
-  --background: #0d1214;
-  --foreground: #e9eeef;
-  --card: #141b1d;
-  --card-foreground: #e9eeef;
-  --popover: #141b1d;
-  --popover-foreground: #e9eeef;
-  --muted: #182022;
-  --muted-foreground: #93a1a4;
-  --border: #263133;
-  --input: #141b1d;
-  --secondary: #141b1d;
-  --secondary-foreground: #e9eeef;
-  --app-focus-ring: #3fa7b2;
+  --color-app-background: #0B0A0F;
+  --color-surface: #2A2733;
+  --color-surface-subtle: #1E1C26;
+  --color-surface-alt: #15141B;
+  --color-text-default: #F5F0DF;
+  --color-text-subtle: rgba(245, 240, 223, 0.64);
+  --color-text-muted: rgba(245, 240, 223, 0.4);
+  --color-accent-primary: #B08BFF;
+  --color-accent-secondary: #9254E9;
+  --color-success: #B7FF32;
+  --color-danger: #FF5A5F;
+  --color-warning: #FFB547;
+  --color-info: #B08BFF;
+  --color-tint-success: rgba(183, 255, 50, 0.12);
+  --color-tint-warning: rgba(255, 181, 71, 0.14);
+  --color-tint-danger: rgba(255, 90, 95, 0.14);
+  --background: #0B0A0F;
+  --foreground: #F5F0DF;
+  --card: #15141B;
+  --card-foreground: #F5F0DF;
+  --popover: #15141B;
+  --popover-foreground: #F5F0DF;
+  --muted: #1E1C26;
+  --muted-foreground: rgba(245, 240, 223, 0.4);
+  --border: rgba(245, 240, 223, 0.08);
+  --input: #15141B;
+  --secondary: #15141B;
+  --secondary-foreground: #F5F0DF;
+  --ring: #B7FF32;
+  --destructive: #FF5A5F;
+  --app-focus-ring: #B7FF32;
+
+  /* Brand v2: soft shadows off on midnight; depth = surface steps + hairline */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
 }
 
 

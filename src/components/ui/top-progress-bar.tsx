@@ -25,8 +25,8 @@ interface Props {
  */
 export default function TopProgressBar({
   visible,
-  color = "bg-accent-primary",
-  trackColor = "bg-accent-primary/15",
+  color = "bg-accent-solid",
+  trackColor = "bg-accent-solid/20",
 }: Props) {
   const [mounted, setMounted] = useState(false);
   const [exiting, setExiting] = useState(false);

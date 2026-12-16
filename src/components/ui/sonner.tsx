@@ -8,11 +8,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      toastOptions={{ style: { borderRadius: "9999px" } }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
+          // Brand-v2 toast = floating pill on surface-3.
+          "--normal-bg": "var(--color-surface)",
+          "--normal-text": "var(--color-ink)",
+          "--normal-border": "var(--color-hairline)",
+          "--border-radius": "9999px",
         } as React.CSSProperties
       }
       {...props}

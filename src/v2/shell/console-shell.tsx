@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import posthog from "posthog-js";
-import { LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { ArrowUp, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import rift from "@/lib/rift";
 import { cn } from "@/lib/utils";
 import useAnalytics from "@/hooks/use-analytics";
@@ -16,7 +16,7 @@ import PendingApprovalsBanner from "@/components/passkey/pending-approvals-banne
 import { DeviceGate } from "@/v2/pages/devices/approve-panel";
 import { consumePostLoginRedirect } from "@/v2/pages/approvals/redirect";
 import { useTheme, type ThemePreference } from "@/v2/lib/theme";
-import { isActive, mobileTabsFor, navItemsFor } from "./nav";
+import { isActive, mobileTabsFor, navItemsFor, type NavItem } from "./nav";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { clearStorageForSignOut } from "@/v2/lib/sign-out";
 
@@ -133,8 +133,8 @@ function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
 function Brand() {
   return (
     <Link to="/app" className="flex items-center gap-2.5 rounded-md" aria-label="Rift home">
-      <img src="/rift.png" alt="Rift" className="h-7 w-7 rounded-md" />
-      <span className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Rift</span>
+      <img src="/rift.png" alt="Rift" className="h-7 w-7 rounded-full" />
+      <span className="font-display text-[19px] font-extrabold leading-none tracking-[-0.03em] text-ink">Rift</span>
     </Link>
   );
 }
@@ -154,11 +154,15 @@ function Sidebar({ approvals }: { approvals: number }) {
   // gated, and a locked account never has the item in the DOM at all.
   const navItems = navItemsFor(eventsVisible());
   return (
-    <aside aria-label="Sidebar" className="hidden w-[232px] flex-shrink-0 flex-col bg-canvas lg:flex">
+    <aside aria-label="Sidebar" className="hidden w-[232px] flex-shrink-0 flex-col border-r border-hairline bg-canvas lg:flex">
       <div className="flex h-16 items-center px-6">
         <Brand />
       </div>
-      <nav aria-label="Primary" className="flex-1 space-y-0.5 px-3 pt-2">
+      {/* mono micro-label — brand §0/§3 */}
+      <p className="px-6 pb-2 pt-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-ink-3" aria-hidden="true">
+        [ Menu ]
+      </p>
+      <nav aria-label="Primary" className="flex-1 space-y-1 px-3">
         {navItems.map((item) => {
           const active = isActive(item, pathname);
           const Icon = item.icon;
@@ -170,14 +174,18 @@ function Sidebar({ approvals }: { approvals: number }) {
               data-testid={`nav-${item.id}`}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex h-10 items-center gap-3 rounded-lg px-3 text-[14.5px] transition-colors duration-150",
-                active ? "bg-card font-semibold text-ink shadow-xs ring-1 ring-hairline" : "font-medium text-ink-3 hover:text-ink"
+                "group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] transition-colors duration-150",
+                active ? "bg-card font-semibold text-ink ring-1 ring-hairline" : "font-medium text-ink-3 hover:bg-card/60 hover:text-ink"
               )}
             >
-              <Icon className={cn("h-[18px] w-[18px] flex-shrink-0", active && "text-accent-primary")} strokeWidth={active ? 2.1 : 1.8} aria-hidden="true" />
+              {/* lime active indicator */}
+              {active && (
+                <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-accent-solid" />
+              )}
+              <Icon className={cn("h-[18px] w-[18px] flex-shrink-0", active && "text-accent-solid")} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
               <span className="flex-1">{item.label}</span>
               {item.id === "approvals" && approvals > 0 && (
-                <span className="min-w-5 rounded-full bg-accent-solid px-1.5 text-center text-[11px] font-semibold leading-5 text-white" aria-label={`${approvals} pending`}>
+                <span className="min-w-5 rounded-full bg-accent-solid px-1.5 text-center text-[11px] font-semibold leading-5 text-on-accent" aria-label={`${approvals} pending`}>
                   {approvals}
                 </span>
               )}
@@ -197,35 +205,70 @@ function MobileTabs() {
   const events = eventsVisible();
   const ids = mobileTabsFor(events);
   const tabs = navItemsFor(events).filter((n) => ids.includes(n.id));
+
+  // Promote a center Send action by splitting the real tab set around it.
+  // The item set, routes and matchers (nav.ts) are untouched — only the
+  // layout changes: half the tabs sit left of the FAB, half to its right.
+  // The grid's old column count scaled with tab count; the flex row keeps
+  // doing that implicitly, so the markets gate's extra tab still fits.
+  const mid = Math.ceil(tabs.length / 2);
+  const left = tabs.slice(0, mid);
+  const right = tabs.slice(mid);
+
+  const renderTab = (item: NavItem) => {
+    const active = isActive(item, pathname);
+    const Icon = item.icon;
+    return (
+      <Link
+        key={item.id}
+        to={item.to}
+        id={`tab-${item.id}`}
+        data-testid={`tab-${item.id}`}
+        aria-current={active ? "page" : undefined}
+        className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2"
+      >
+        <Icon
+          className={cn("h-[22px] w-[22px] transition-colors", active ? "text-accent-solid" : "text-ink-3")}
+          strokeWidth={active ? 2.3 : 1.8}
+          aria-hidden="true"
+        />
+        <span className={cn("text-[10.5px] leading-none transition-colors", active ? "font-bold text-ink" : "font-medium text-ink-3")}>
+          {item.label}
+        </span>
+        {/* short lime squiggle under the single active item (brand §5) */}
+        {active && (
+          <svg viewBox="0 0 120 12" className="pointer-events-none absolute -bottom-0.5 h-[6px] w-6" fill="none" aria-hidden="true">
+            <path d="M2 9C30 3 60 2 118 5" className="stroke-accent-solid" strokeWidth="9" strokeLinecap="round" />
+          </svg>
+        )}
+      </Link>
+    );
+  };
+
   return (
     <nav
       aria-label="Primary"
       data-testid="mobile-tabs"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-hairline bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 pb-[calc(env(safe-area-inset-bottom)+12px)] lg:hidden"
     >
-      {/* Column count follows the tab count: the markets gate adds a fifth
-          tab, and a hardcoded grid-cols-4 wrapped it onto a second row. */}
-      <div
-        className="grid h-16"
-        style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
-      >
-        {tabs.map((item) => {
-          const active = isActive(item, pathname);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.id}
-              to={item.to}
-              id={`tab-${item.id}`}
-              data-testid={`tab-${item.id}`}
-              aria-current={active ? "page" : undefined}
-              className={cn("flex flex-col items-center justify-center gap-1 text-[11px]", active ? "font-semibold text-accent-primary" : "font-medium text-ink-3")}
-            >
-              <Icon className="h-5 w-5" strokeWidth={active ? 2.1 : 1.8} aria-hidden="true" />
-              {item.label}
-            </Link>
-          );
-        })}
+      {/* Floating pill bar: card surface, 36px radius, inset from edges,
+          1px hairline. Depth is the hairline (+ soft shadow on light only;
+          --shadow-lg is none on midnight, per brand). */}
+      <div className="pointer-events-auto mx-4 flex h-16 items-center gap-1 rounded-hero border border-hairline bg-card px-2 shadow-lg">
+        {left.map(renderTab)}
+        {/* Promoted Send action — not a nav item; an always-present 64px lime
+            FAB (midnight icon, raised) linking to the existing /app/send
+            route. The card-colored ring lets it read as punched through the
+            bar while it rises into the content above. */}
+        <Link
+          to="/app/send"
+          aria-label="Send"
+          data-testid="mobile-send-fab"
+          className="relative -top-4 mx-0.5 flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent shadow-lg ring-4 ring-card transition-transform active:scale-95"
+        >
+          <ArrowUp className="h-7 w-7" strokeWidth={2.6} aria-hidden="true" />
+        </Link>
+        {right.map(renderTab)}
       </div>
     </nav>
   );
@@ -308,7 +351,7 @@ export default function ConsoleShell({ children }: { children: ReactNode }) {
         <PasskeySetupGate />
         <PendingApprovalsBanner />
         <DeviceGate />
-        <main ref={scrollRef} id="main" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <main ref={scrollRef} id="main" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </main>
       </div>

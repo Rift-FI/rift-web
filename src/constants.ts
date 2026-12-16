@@ -49,19 +49,26 @@ export const AUTH_METHODS = {
   usernamePasswordSignup: false,
 };
 
+/**
+ * Brand-v2 palette, mirroring the token layer in styles/tailwind.css.
+ * `surface` is the app/midnight background (used for the Telegram mini-app
+ * chrome in the splash screen) and stays midnight. The rest map off the old
+ * teal/institutional values onto violet accent, brand status hues and tints.
+ * Lime is a fill only and is never represented here as a text/accent colour.
+ */
 export enum colors {
-  surface = "#E9F1F4",
+  surface = "#0B0A0F",
   surfacesubtle = "#FFFFFF",
   surfacealt = "#F8F9FA", // Slightly different shade to avoid duplicate
-  textdefault = "#1F2D3A",
-  textsubtle = "#4A5568", // Slightly different shade to avoid duplicate
-  accentprimary = "#2E8C96",
-  accentsecondary = "#2A7A84", // Slightly different shade to avoid duplicate
-  success = "#30a46c",
-  warning = "#ffd13f",
-  danger = "#e54d2e",
-  tintpurple = "#e2dffe",
-  tintsuccess = "#adddc0",
-  tintwarning = "#ffffc4",
-  tintdanger = "#ffdadc",
+  textdefault = "#121A1C",
+  textsubtle = "#1F2A2D", // Slightly different shade to avoid duplicate
+  accentprimary = "#6A2FD0", // violet (AA accent text/icon)
+  accentsecondary = "#9254E9", // brand violet
+  success = "#1D7A4C",
+  warning = "#C78A12",
+  danger = "#B42318",
+  tintpurple = "rgba(146, 84, 233, 0.14)",
+  tintsuccess = "rgba(29, 122, 76, 0.12)",
+  tintwarning = "rgba(199, 138, 18, 0.14)",
+  tintdanger = "rgba(180, 35, 24, 0.1)",
 }

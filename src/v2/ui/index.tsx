@@ -59,17 +59,19 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_BASE =
-  "inline-flex items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap select-none cursor-pointer transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
+  "inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap select-none cursor-pointer transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-ink-3 disabled:border-transparent disabled:shadow-none disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-accent-solid text-white hover:bg-accent-solid-hover",
-  secondary: "bg-card text-ink border border-hairline-strong hover:bg-surface-subtle",
-  ghost: "text-ink-2 hover:bg-surface-subtle hover:text-ink",
-  danger: "bg-danger text-white hover:bg-danger/90",
+  // Primary = lime pill, midnight text, 2px midnight outline + hard sticker
+  // shadow (matches the brand-v2 cream/lime surfaces); press drops the shadow.
+  primary: "bg-accent-solid text-on-accent border-2 border-midnight shadow-hard hover:bg-accent-solid-hover active:shadow-none",
+  secondary: "bg-surface-subtle text-ink border border-hairline-strong hover:bg-surface",
+  ghost: "text-accent-primary hover:bg-surface-subtle",
+  danger: "bg-danger text-white border-2 border-midnight shadow-hard hover:bg-danger/90 active:shadow-none",
 };
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-[13px]",
+  sm: "h-8 px-3.5 text-[13px]",
   md: "h-10 px-4 text-[14px]",
-  lg: "h-12 px-5 text-[15px]",
+  lg: "h-14 px-6 text-[15px]",
 };
 
 export const Button = forwardRef<
@@ -140,7 +142,7 @@ export function PageHeader({
 
 export function Card({ children, className, as: Tag = "section", ...rest }: { children: ReactNode; className?: string; as?: "section" | "div" | "article" } & Record<string, unknown>) {
   return (
-    <Tag className={cn("rounded-lg border border-hairline bg-card", className)} {...rest}>
+    <Tag className={cn("rounded-3xl border border-hairline bg-card", className)} {...rest}>
       {children}
     </Tag>
   );
@@ -193,9 +195,9 @@ export function StatusPill({ status, label }: { status: Status; label?: string }
   return (
     <span
       data-status={status}
-      className={cn("inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[12px] font-semibold", TONE_STYLE[tone])}
+      className={cn("inline-flex h-[24px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold", TONE_STYLE[tone])}
     >
-      <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full bg-current", tone === "progress" && "animate-pulse")} />
+      <span aria-hidden="true" className={cn("h-2 w-2 rounded-full bg-current", tone === "progress" && "animate-pulse")} />
       {text}
     </span>
   );
@@ -217,7 +219,7 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid w-full gap-1 rounded-md border border-hairline bg-surface-subtle p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} className="grid w-full gap-1 rounded-full border border-hairline bg-surface-subtle p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -229,9 +231,9 @@ export function Segmented<T extends string>({
             data-testid={o.testId}
             onClick={() => onChange(o.value)}
             className={cn(
-              "flex min-w-0 items-center justify-center gap-2 rounded-[5px] px-2 font-semibold transition-colors duration-150 cursor-pointer",
+              "flex min-w-0 items-center justify-center gap-2 rounded-full px-2 font-semibold transition-colors duration-150 cursor-pointer",
               size === "sm" ? "h-8 text-[13px]" : "h-10 text-[13px] sm:text-[14px]",
-              active ? "bg-card text-ink shadow-xs ring-1 ring-hairline-strong" : "text-ink-3 hover:text-ink"
+              active ? "bg-accent-solid font-bold text-on-accent" : "text-ink-3 hover:text-ink"
             )}
           >
             {o.icon}
@@ -276,7 +278,7 @@ export function Field({
 }
 
 export const INPUT_CLASS =
-  "block h-11 w-full rounded-md border border-hairline-strong bg-card px-3 text-[15px] text-ink placeholder:text-ink-3/70 transition-colors focus:border-accent-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/25 aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/20";
+  "block h-14 w-full rounded-lg border border-hairline-strong bg-surface-subtle px-4 text-[15px] text-ink placeholder:text-ink-3/70 transition-colors focus:border-accent-solid focus:outline-none focus:ring-2 focus:ring-accent-solid aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/40";
 
 /* ── Definition rows (receipts, drawers, reviews) ──────────────────── */
 
@@ -320,8 +322,8 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
 export function EmptyState({ icon, title, description, action }: { icon?: ReactNode; title: string; description?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      {icon && <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg border border-hairline bg-surface-subtle text-ink-3">{icon}</div>}
-      <p className="text-[15px] font-semibold text-ink">{title}</p>
+      {icon && <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-hairline bg-surface-subtle text-ink-3">{icon}</div>}
+      <p className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">{title}</p>
       {description && <p className="mt-1 max-w-sm text-[13.5px] leading-relaxed text-ink-3">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -329,7 +331,7 @@ export function EmptyState({ icon, title, description, action }: { icon?: ReactN
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn("animate-pulse rounded-md bg-surface-subtle", className)} />;
+  return <div aria-hidden="true" className={cn("animate-pulse [animation-duration:1.4s] rounded-md bg-surface-subtle", className)} />;
 }
 
 export function SkeletonRows({ rows = 5 }: { rows?: number }) {
@@ -390,7 +392,7 @@ export function SideSheet({
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[80]">
-      <div className="absolute inset-0 bg-[#0b1214]/40 animate-in fade-in duration-150" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-midnight/70 backdrop-blur-[8px] animate-in fade-in duration-150" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
         role="dialog"
@@ -400,10 +402,11 @@ export function SideSheet({
         data-testid={testId}
         className={cn(
           "absolute flex flex-col bg-card text-ink outline-none shadow-modal",
-          "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-xl border-t border-hairline animate-in slide-in-from-bottom-4 duration-200",
+          "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[36px] border-t border-hairline animate-in slide-in-from-bottom-4 duration-200",
           "md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[460px] md:rounded-none md:border-l md:border-t-0 md:slide-in-from-right-4"
         )}
       >
+        <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 flex-shrink-0 rounded-full bg-ink/20 md:hidden" />
         <div className="flex items-start justify-between gap-4 border-b border-hairline px-5 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="text-[16px] font-semibold text-ink">

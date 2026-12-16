@@ -12,50 +12,39 @@ const MaintenanceMode: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   return (
-    <div className="min-h-screen bg-app-background flex items-center justify-center p-4">
-      <div className="max-w-md w-full text-center">
-        {/* Logo/Icon */}
-        <div className="mb-8">
-          <div className="w-20 h-20 mx-auto bg-gradient-to-br from-accent-primary to-accent-secondary rounded-full flex items-center justify-center shadow-lg">
-            <svg
-              className="w-10 h-10 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </div>
-        </div>
-
-        {/* Main Message */}
-        <h1 className="text-3xl font-bold text-text-default mb-4">
-          Rift is temporarily down
-        </h1>
-
-        <p className="text-lg text-text-default mb-6">
-          We're working to restore service as quickly as possible.
+    <div className="flex min-h-screen items-center justify-center bg-canvas p-5 text-ink">
+      <div className="w-full max-w-md text-center">
+        {/* mono micro-label */}
+        <p className="mb-5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-ink-3">
+          [ Rift &middot; Status ]
         </p>
 
-        <p className="text-base text-text-subtle mb-8">
+        {/* Poster headline — one emphasized word (violet, never lime text) */}
+        <h1 className="font-display text-[44px] font-extrabold leading-[0.95] tracking-[-0.03em] text-ink">
+          Down for a
+          <br />
+          <span className="text-accent-primary">tune-up.</span>
+        </h1>
+
+        <p className="mx-auto mt-5 max-w-sm text-[16px] leading-relaxed text-ink-2">
+          Rift is temporarily down. We{'’'}re working to restore service as quickly as
+          possible.
+        </p>
+
+        <p className="mt-4 text-[14px] text-ink-3">
           For any queries, email{' '}
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
-            className="text-accent-primary font-medium underline underline-offset-2"
+            className="font-medium text-accent-primary underline underline-offset-2"
           >
             {SUPPORT_EMAIL}
           </a>
         </p>
 
-        {/* Status Indicator */}
-        <div className="flex items-center justify-center space-x-2 text-sm text-text-subtle bg-surface-alt rounded-full px-4 py-2 inline-flex mx-auto">
-          <div className="w-2 h-2 bg-accent-primary rounded-full animate-pulse"></div>
-          <span>Temporarily unavailable</span>
+        {/* Warning status pill (brand §6) */}
+        <div className="mt-8 inline-flex items-center gap-2 rounded-full bg-tint-warning px-4 py-2 text-[13px] font-semibold text-warning">
+          <span className="h-2 w-2 rounded-full bg-warning animate-pulse" aria-hidden="true" />
+          Temporarily unavailable
         </div>
       </div>
     </div>

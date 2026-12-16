@@ -115,16 +115,16 @@ export function PickerSurface({
 
   return createPortal(
     <div className="fixed inset-0 z-[95]" onKeyDown={onKeyDown}>
-      <div className="rift-fade-in absolute inset-0 bg-[#0b1214]/45" onClick={onClose} aria-hidden="true" />
+      <div className="rift-fade-in absolute inset-0 bg-midnight/70 backdrop-blur-[8px]" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className="rift-sheet-in absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-[28px] bg-card pb-[max(env(safe-area-inset-bottom),12px)] text-ink shadow-modal"
+        className="rift-sheet-in absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-[36px] bg-card pb-[max(env(safe-area-inset-bottom),12px)] text-ink shadow-modal"
       >
-        <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 flex-shrink-0 rounded-full bg-hairline-strong" />
+        <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 flex-shrink-0 rounded-full bg-ink/20" />
         <div className="flex flex-shrink-0 items-center justify-between px-5 pb-1 pt-2">
           <h2 className="text-[16px] font-semibold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 rounded-full p-2 text-ink-3 transition-colors hover:bg-surface-subtle cursor-pointer">
@@ -141,9 +141,9 @@ export function PickerSurface({
 /* ── Trigger ──────────────────────────────────────────────────────── */
 
 export const TRIGGER_FIELD =
-  "flex h-11 w-full items-center gap-2.5 rounded-md border border-hairline-strong bg-card px-3 text-left text-[15px] text-ink transition-colors hover:border-ink-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/30 aria-expanded:border-accent-primary aria-expanded:ring-2 aria-expanded:ring-accent-primary/20 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer";
+  "flex h-14 w-full items-center gap-2.5 rounded-lg border border-hairline-strong bg-surface-subtle px-4 text-left text-[15px] text-ink transition-colors hover:border-ink-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid aria-expanded:border-accent-solid aria-expanded:ring-2 aria-expanded:ring-accent-solid disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer";
 export const TRIGGER_CHIP =
-  "inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-subtle px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/30 cursor-pointer";
+  "inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-subtle px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid cursor-pointer";
 
 /* ── Picker (single choice) ───────────────────────────────────────── */
 
@@ -305,7 +305,7 @@ export function Picker<V extends string = string>({
                 aria-controls={listId}
                 aria-autocomplete="list"
                 aria-activedescendant={filtered[active] ? optId(active) : undefined}
-                className="h-10 w-full rounded-xl bg-surface-subtle pl-9 pr-3 text-[14.5px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent-primary/30"
+                className="h-10 w-full rounded-xl bg-surface-subtle pl-9 pr-3 text-[14.5px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent-solid"
               />
             </label>
           </div>
@@ -511,8 +511,8 @@ export function DatePicker({
                   aria-label={fromYmd(ymd).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                   onClick={() => choose(ymd)}
                   className={cn(
-                    "mx-auto flex h-10 w-10 items-center justify-center rounded-full text-[14px] tabular-numeric transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40 cursor-pointer",
-                    ymd === value ? "bg-accent-solid font-semibold text-white" : "text-ink hover:bg-surface-subtle",
+                    "mx-auto flex h-10 w-10 items-center justify-center rounded-full text-[14px] tabular-numeric transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid cursor-pointer",
+                    ymd === value ? "bg-accent-solid font-semibold text-on-accent" : "text-ink hover:bg-surface-subtle",
                     ymd === toYmd(new Date()) && ymd !== value && "font-semibold text-accent-primary",
                     "disabled:cursor-not-allowed disabled:text-ink-3/50 disabled:hover:bg-transparent"
                   )}

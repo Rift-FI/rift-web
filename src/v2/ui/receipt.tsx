@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { CSSProperties, ReactNode } from "react";
 import { format } from "date-fns";
 import { CheckCircle2, Clock3, Download, FileText, Share2, XCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,15 @@ export interface ReceiptLine {
 }
 
 const asText = (v: ReactNode, text?: string) => text ?? (typeof v === "string" || typeof v === "number" ? String(v) : "");
+
+/**
+ * Jagged / torn bottom edge for the standalone receipt card — a scalloped
+ * mask that punches half-circles out of the bottom 12px so the card reads
+ * like a torn paper receipt. Applied only to the outer (non-bare) card.
+ */
+const TORN_SCALLOP =
+  "radial-gradient(12px at 12px 100%, #0000 96%, #000) 0 100%/24px 24px repeat-x, linear-gradient(#000 0 0) 0 0/100% calc(100% - 12px) no-repeat";
+const TORN_EDGE: CSSProperties = { WebkitMask: TORN_SCALLOP, mask: TORN_SCALLOP };
 
 /**
  * Receipt shown after every completed transaction and in Activity detail:
@@ -90,7 +99,7 @@ export function ReceiptCard({
           aria-hidden="true"
         />
         <p className="mt-3 text-[13px] font-medium text-ink-3">{title}</p>
-        <p className="mt-1 text-[34px] font-semibold leading-none tracking-[-0.025em] text-ink tabular-numeric" data-testid="receipt-amount">
+        <p className="mt-1 text-[40px] font-extrabold leading-none tracking-[-0.03em] text-ink tabular-numeric" data-testid="receipt-amount">
           {amount}
         </p>
         <div className="mt-3 flex items-center justify-center gap-2 text-[13px] text-ink-3">
@@ -147,7 +156,7 @@ export function ReceiptCard({
     );
   }
   return (
-    <article aria-label="Receipt" data-testid="receipt" className="overflow-hidden rounded-2xl bg-card ring-1 ring-hairline">
+    <article aria-label="Receipt" data-testid="receipt" className="overflow-hidden rounded-3xl border border-hairline bg-card" style={TORN_EDGE}>
       {body}
     </article>
   );

@@ -13,7 +13,7 @@ function readPreference(): ThemePreference {
   } catch {
     /* storage unavailable */
   }
-  return "system";
+  return "dark";
 }
 
 function prefersDark() {
@@ -23,7 +23,7 @@ function prefersDark() {
 export function applyTheme(pref: ThemePreference = readPreference()) {
   const dark = pref === "dark" || (pref === "system" && prefersDark());
   document.documentElement.classList.toggle("dark", !!dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0d1214" : "#f6f7f7");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0B0A0F" : "#F5F0DF");
 }
 
 /** Call once before first render so there is no light flash in dark mode. */

@@ -16,14 +16,17 @@ export default function PendingApprovalsBanner() {
   return (
     <button
       onClick={() => navigate("/app/approvals")}
-      className="w-full flex items-center gap-3 px-4 py-2.5 bg-accent-primary/5 border-b border-accent-primary/15 text-left hover:bg-accent-primary/10 transition-colors"
+      className="flex w-full items-center gap-3 border-b border-hairline bg-tint-purple px-4 py-2.5 text-left transition-colors hover:bg-teal-100"
       data-testid="pending-approvals-banner"
     >
-      <Inbox className="w-4 h-4 text-accent-primary flex-shrink-0" />
-      <span className="flex-1 text-[13px] font-medium text-text-default">
+      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-card ring-1 ring-hairline">
+        <Inbox className="h-4 w-4 text-accent-primary" aria-hidden="true" />
+      </span>
+      <span className="flex-1 text-[13px] font-medium text-ink">
         {count === 1 ? "1 request is waiting for your approval" : `${count} requests are waiting for your approval`}
       </span>
-      <ChevronRight className="w-4 h-4 text-text-subtle" />
+      <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-3">Review</span>
+      <ChevronRight className="h-4 w-4 text-ink-3" aria-hidden="true" />
     </button>
   );
 }

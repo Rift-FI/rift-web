@@ -12,6 +12,7 @@ export type SectionState = "done" | "active" | "upcoming";
  */
 export function FlowSection({
   step,
+  total,
   title,
   description,
   state,
@@ -21,6 +22,8 @@ export function FlowSection({
   testId,
 }: {
   step: number;
+  /** Total number of steps, for the mono `STEP n / N` micro-label. */
+  total?: number;
   title: string;
   description?: ReactNode;
   state: SectionState;
@@ -47,7 +50,7 @@ export function FlowSection({
       aria-label={title}
       data-testid={testId}
       data-state={state}
-      className={cn("rounded-lg border bg-card transition-colors", state === "active" ? "border-hairline-strong shadow-sm" : "border-hairline")}
+      className={cn("rounded-3xl bg-card transition-colors", state === "active" ? "border-2 border-accent-solid" : "border border-hairline")}
     >
       <div className={cn("flex items-start justify-between gap-4 px-5 py-4", state === "active" && "border-b border-hairline")}>
         <div className="flex min-w-0 items-start gap-3">
@@ -55,7 +58,7 @@ export function FlowSection({
             aria-hidden="true"
             className={cn(
               "mt-px flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-numeric",
-              state === "done" && "bg-accent-solid text-white",
+              state === "done" && "bg-accent-solid text-on-accent",
               state === "active" && "border border-accent-primary text-accent-primary",
               state === "upcoming" && "border border-hairline-strong text-ink-3"
             )}
@@ -63,7 +66,10 @@ export function FlowSection({
             {state === "done" ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : step}
           </span>
           <div className="min-w-0">
-            <h2 className={cn("text-[15px] font-semibold", state === "upcoming" ? "text-ink-3" : "text-ink")}>{title}</h2>
+            <p className="font-mono text-[11px] font-bold uppercase leading-[14px] tracking-[0.08em] text-ink-3">
+              {`Step ${step}${total ? ` / ${total}` : ""}`}
+            </p>
+            <h2 className={cn("mt-0.5 text-[15px] font-semibold", state === "upcoming" ? "text-ink-3" : "text-ink")}>{title}</h2>
             {state === "done" && summary ? (
               <div className="mt-0.5 truncate text-[13.5px] text-ink-2" data-testid={testId ? `${testId}-summary` : undefined}>
                 {summary}
@@ -126,7 +132,7 @@ export function OptionTile({
       onClick={onClick}
       aria-pressed={selected}
       className={cn(
-        "flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left transition-colors cursor-pointer",
+        "flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors cursor-pointer",
         selected ? "border-accent-primary bg-teal-50 ring-1 ring-accent-primary/30" : "border-hairline bg-card hover:border-hairline-strong hover:bg-surface-subtle",
         className
       )}

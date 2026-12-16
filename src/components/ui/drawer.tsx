@@ -36,7 +36,7 @@ const DrawerOverlay = React.forwardRef<
       ref={ref}
       data-slot="drawer-overlay"
       className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-[#0b1214]/45",
+        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-midnight/70 backdrop-blur-[8px]",
         className
       )}
       {...props}
@@ -54,14 +54,14 @@ const DrawerContent = React.forwardRef<
     <DrawerPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed z-50 flex flex-col rounded-t-xl border-t border-border bg-card shadow-[0_-8px_24px_-8px_rgba(16,24,26,0.12)]",
+        "fixed z-50 flex flex-col rounded-t-[36px] border-t border-hairline bg-card shadow-[0_-8px_24px_-8px_rgba(16,24,26,0.12)]",
         "bottom-0 left-0 right-0 h-auto",
-        "md:bottom-auto md:left-1/2 md:right-auto md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:max-w-lg md:w-full md:max-h-[90vh] md:overflow-hidden md:border md:border-border md:shadow-modal",
+        "md:bottom-auto md:left-1/2 md:right-auto md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:max-w-lg md:w-full md:max-h-[90vh] md:overflow-hidden md:border md:border-hairline md:shadow-modal",
         className
       )}
       {...props}
     >
-      <div className="mx-auto mt-2.5 mb-1 h-1 w-9 rounded-full bg-text-default/15 md:hidden" />
+      <div className="mx-auto mt-2.5 mb-1 h-1 w-10 rounded-full bg-ink/20 md:hidden" />
       {children}
     </DrawerPrimitive.Content>
   </DrawerPortal>
@@ -95,7 +95,7 @@ function DrawerTitle({
   return (
     <DrawerPrimitive.Title
       data-slot="drawer-title"
-      className={cn("text-text-default font-semibold text-[17px] tracking-[-0.01em]", className)}
+      className={cn("text-text-default font-display font-bold text-[22px] tracking-[-0.02em]", className)}
       {...props}
     />
   );
