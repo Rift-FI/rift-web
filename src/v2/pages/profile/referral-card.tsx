@@ -59,7 +59,6 @@ export function ReferralCard() {
     >
       {/* Promo art bleeding off the top-right (original CSS/SVG, no stock). */}
       <Blob color="lime" variant={1} size={220} opacity={0.9} className="absolute -right-12 -top-16 z-0" />
-      <Doodle kind="sparkle" color="cream" size={24} className="absolute right-6 top-5 z-0" />
       <Doodle kind="burst" color="cream" size={26} strokeWidth={2.5} className="absolute right-24 top-9 z-0 hidden sm:block" />
 
       <div className="relative z-10">

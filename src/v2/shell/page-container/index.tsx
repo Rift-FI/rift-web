@@ -86,8 +86,6 @@ export default function PageContainer() {
       <Route path="/r/:code" element={<Invite />} />
       <Route path="/suspended" element={<SuspendedPage />} />
       <Route path="/approve/:id" element={<ApprovePage />} />
-      {/* Partner dashboard device-link approval (QR deep-links here). */}
-      <Route path="/link-partner" element={<PartnerLink />} />
       <Route path="/devices/cancel" element={<CancelDevice />} />
       <Route path="/kyc" element={<KycPage />} />
       {/* Yield (LP pool) lives on lp.riftfi.com; here only for dev/previews */}
@@ -116,6 +114,9 @@ export default function PageContainer() {
       <Route path="/app/settings" element={<Settings />} />
       <Route path="/app/settings/security/passkeys" element={<Passkeys />} />
       <Route path="/app/settings/devices" element={<Devices />} />
+      {/* Partner dashboard device-link approval. Inside the shell so the
+          signed-in nav stays visible; the QR still deep-links to /link-partner. */}
+      <Route path="/link-partner" element={<PartnerLink />} />
       <Route path="/app/advanced" element={<Advanced />} />
       <Route path="/app/advanced/assets" element={<Assets />} />
       {/* Swap was removed: Move funds replaces it. */}

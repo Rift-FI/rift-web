@@ -89,15 +89,15 @@ export default function Settings() {
 
   const handleUpdateDisplayName = async () => {
     if (!displayName.trim()) {
-      toast.error("Business name cannot be empty");
+      toast.error("Username cannot be empty");
       return;
     }
     try {
       await updateUserMutation.mutateAsync({ displayName: displayName.trim() });
       setIsEditingName(false);
-      toast.success("Business name updated");
+      toast.success("Username updated");
     } catch {
-      toast.error("Failed to update business name");
+      toast.error("Failed to update username");
     }
   };
 
@@ -122,7 +122,7 @@ export default function Settings() {
           <Blob color="lime" variant={2} size={280} opacity={0.5} className="absolute -right-12 -top-20 z-0" />
           {/* Crown mascot breaking out top-right (settings pose, smug). */}
           <div className="pointer-events-none absolute right-4 top-4 z-10 hidden sm:block">
-            <MascotSlot pose="settings" size={104} />
+            <MascotSlot pose="settings" size={104} tone="on-light" />
           </div>
 
           <div className="relative z-10 sm:pr-32">
@@ -148,8 +148,8 @@ export default function Settings() {
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && handleUpdateDisplayName()}
-                      placeholder="Your business name"
-                      aria-label="Business name"
+                      placeholder="Your username"
+                      aria-label="Username"
                       className={`${INPUT_CLASS} !h-10`}
                       autoFocus
                     />
@@ -171,11 +171,11 @@ export default function Settings() {
                   <>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate font-display text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-midnight">
-                        {userLoading ? "…" : userDisplayName || "Your business"}
+                        {userLoading ? "…" : userDisplayName || "Your username"}
                       </h2>
                       <button
                         type="button"
-                        aria-label="Edit business name"
+                        aria-label="Edit username"
                         onClick={() => setIsEditingName(true)}
                         className="flex-shrink-0 rounded-full p-1 text-midnight/40 transition-colors hover:bg-midnight/5 hover:text-midnight cursor-pointer"
                       >

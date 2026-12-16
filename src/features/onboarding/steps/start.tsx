@@ -10,7 +10,7 @@ import AppleSignInButton from "@/components/auth/apple-sign-in-button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { AUTH_METHODS } from "@/constants";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
-import { PosterTitle, Emphasis, Blob, Doodle } from "@/v2/ui/brand";
+import { PosterTitle, Emphasis, Blob, MicroLabel } from "@/v2/ui/brand";
 
 type MethodKey = "phone" | "email" | "username-password";
 const METHODS: {
@@ -98,10 +98,13 @@ export default function Start() {
                 <FiX className="w-5 h-5 text-ink-3" aria-hidden="true" />
               </button>
             )}
-            <DrawerTitle className="font-display text-[26px] font-extrabold tracking-[-0.02em] text-ink">
+            <MicroLabel className="mb-2 block text-accent-primary">
+              {mode === "signup" ? "GET STARTED" : "SIGN IN"}
+            </MicroLabel>
+            <DrawerTitle className="font-display text-[28px] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink">
               {mode === "signup" ? "Create your account" : "Welcome back"}
             </DrawerTitle>
-            <DrawerDescription className="text-[14px] mt-1 text-ink-3">
+            <DrawerDescription className="text-[14px] mt-1.5 text-ink-3">
               {mode === "signup" ? "Choose how you'd like to sign up" : "Sign in to your Rift account"}
             </DrawerDescription>
           </DrawerHeader>
@@ -143,8 +146,8 @@ export default function Start() {
                   m.enabled ? "bg-surface-subtle hover:bg-surface cursor-pointer" : "bg-surface-subtle opacity-60 cursor-not-allowed"
                 }`}
               >
-                <span className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-violet-soft">
-                  <m.icon className={`w-[18px] h-[18px] ${m.enabled ? "text-accent-primary" : "text-ink-3"}`} />
+                <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-violet-soft">
+                  <m.icon className={`h-[18px] w-[18px] ${m.enabled ? "text-accent-primary" : "text-ink-3"}`} />
                 </span>
                 <span className="flex flex-col flex-1 min-w-0">
                   <span className={`text-[15px] font-semibold ${m.enabled ? "text-ink" : "text-ink-3"}`}>{m.title}</span>
@@ -217,50 +220,58 @@ export default function Start() {
     >
       <Backdrop />
 
-      {/* Mobile-first, centered content column; comfortable on desktop too. */}
-      <div className="relative z-10 mx-auto flex h-full w-full max-w-[480px] flex-col px-7 pb-5 pt-8">
-        {brandMark}
+      {/* Mobile: one centered column. Desktop (lg+): two columns — text on the
+          left, a huge hero character filling the right side. */}
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-[480px] flex-col px-7 pb-5 pt-8 lg:max-w-[1240px] lg:flex-row lg:items-stretch lg:gap-12 lg:px-14 lg:pb-10 lg:pt-10">
+        {/* Text column */}
+        <div className="flex flex-1 flex-col lg:max-w-[46%] lg:justify-between lg:py-4">
+          {brandMark}
 
-        <div className="mt-10">
-          <PosterTitle
-            as="h1"
-            size="display-xl"
-            className="text-cream"
-            style={{ fontSize: "clamp(40px, 12vw, 58px)", lineHeight: 1.02, letterSpacing: "-0.03em" }}
-          >
-            Money,
-            <br />
-            but make it
-            <br />
-            <Emphasis mark="squiggle" color="lime">
-              social
-            </Emphasis>
-            .
-          </PosterTitle>
-          <p className="mt-5 text-[17px] font-medium leading-[1.5] text-cream/70">
-            Your people. Your plans. Your{" "}
-            <Emphasis mark="squiggle" color="lime">
-              circle
-            </Emphasis>
-            .
-          </p>
+          <div className="mt-10 lg:mt-0">
+            <PosterTitle
+              as="h1"
+              size="display-xl"
+              className="text-cream"
+              style={{ fontSize: "clamp(40px, 12vw, 66px)", lineHeight: 1.02, letterSpacing: "-0.03em" }}
+            >
+              Money moves
+              <br />
+              better with
+              <br />
+              your{" "}
+              <Emphasis mark="squiggle" color="lime">
+                people
+              </Emphasis>
+              .
+            </PosterTitle>
+          </div>
+
+          {/* Hero character on mobile only — between the headline and CTAs,
+              sitting on the bottom of the gap (half-body, legs below the fold). */}
+          <div className="relative flex min-h-0 flex-1 items-end justify-center overflow-hidden pt-2 lg:hidden">
+            <img
+              src="/mascot-light.png"
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="pointer-events-none max-h-full w-auto max-w-full translate-y-[2%] select-none object-contain drop-shadow-[0_0_60px_rgba(183,255,50,0.12)]"
+            />
+          </div>
+
+          <div className="relative z-10 mt-6 lg:mt-0 lg:max-w-[440px]">{ctas}</div>
         </div>
 
-        {/* Mascot peeking from the bottom-right, clipped by this region's
-            bottom edge, with two tiny lime sparkle ticks near its hand. */}
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        {/* Huge hero character on desktop — anchored to the bottom-right so the
+            half-body cutout emerges from the floor (legs tucked below the fold). */}
+        <div className="hidden overflow-hidden lg:flex lg:flex-1 lg:items-end lg:justify-center">
           <img
-            src="/mascot-riff.png"
+            src="/mascot-light.png"
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="pointer-events-none absolute bottom-0 right-[-16px] w-[min(62%,240px)] translate-y-[16%] select-none"
+            className="pointer-events-none w-full max-w-none translate-y-[6%] select-none object-contain drop-shadow-[0_0_80px_rgba(183,255,50,0.14)]"
           />
-          <Doodle kind="sparkle" color="lime" size={18} className="absolute bottom-[32%] right-[44%]" />
-          <Doodle kind="sparkle" color="lime" size={12} className="absolute bottom-[24%] right-[38%]" />
         </div>
-
-        <div className="relative z-10 mt-6">{ctas}</div>
       </div>
 
       {sheet("signup")}

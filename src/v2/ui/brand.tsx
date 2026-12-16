@@ -395,41 +395,64 @@ const POSE_HINT: Record<MascotPose, string> = {
 };
 
 /**
- * Riff — Rift's mascot, rendered from the brand illustration
- * (public/mascot-riff.png): the goggled character with the rift-seam lenses,
- * beanie and hoodie. The `pose` prop is kept for the API and the accessible
- * label; the artwork is currently pose-independent. Any unknown pose falls
- * through to "home".
+ * The Rift character — rendered from the brand illustration: a streetwear kid
+ * (afro, shades, oversized tee with the Rift tennis-ball logo, chain, cargos)
+ * cropped to a half-body so he "emerges" from the bottom edge of the slot —
+ * shoes and lower legs sit below the fold. Two outfits ship so he always reads
+ * against his background:
+ *   • public/mascot-light.png — WHITE outfit, for dark / midnight surfaces
+ *   • public/mascot-dark.png  — BLACK outfit, for light / cream surfaces
+ * `tone` chooses which: "auto" (default) swaps with the app theme (`html.dark`);
+ * "on-light" pins the black outfit (cream/lime cards that stay light in both
+ * themes); "on-dark" pins the white outfit. The `pose` prop is kept for the API
+ * and the accessible label; the artwork is currently pose-independent. Any
+ * unknown pose falls through to "home".
  */
+/** width ÷ height of the half-body crop — the slot box matches it so the
+ *  figure fills the box with no dead headroom (`size` is the figure height). */
+const MASCOT_ASPECT = 1.34;
+
 export function MascotSlot({
   pose = "home",
   size = 120,
+  tone = "auto",
+  fill = false,
   className,
   style,
 }: {
   pose?: MascotPose;
+  /** Figure height in px; the box auto-widens to the art's aspect. */
   size?: number;
+  /** Which outfit to show against the slot's background. */
+  tone?: "auto" | "on-light" | "on-dark";
+  /** Stretch to the parent instead of using `size` (e.g. the hero blob). */
+  fill?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
   const p: MascotPose = pose in POSE_HINT ? pose : "home";
+  // The cutout fills the slot and sits flush on the bottom edge (emerging).
+  const imgCls = "pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom";
   return (
     <div
       data-mascot-slot=""
       data-pose={pose}
       role="img"
-      aria-label={`Riff, the Rift mascot — ${p} pose (${POSE_HINT[p]})`}
-      className={cn("relative flex items-center justify-center overflow-hidden", className)}
-      style={{ width: size, height: size, ...style }}
+      aria-label={`Rift character — ${p} pose (${POSE_HINT[p]})`}
+      className={cn("relative flex items-end justify-center overflow-hidden", fill && "h-full w-full", className)}
+      style={fill ? style : { width: Math.round(size * MASCOT_ASPECT), height: size, ...style }}
     >
-      <img
-        src="/mascot-riff.png"
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="h-full w-full select-none"
-        style={{ objectFit: "contain", display: "block" }}
-      />
+      {tone === "on-light" ? (
+        <img src="/mascot-dark.png" alt="" aria-hidden="true" draggable={false} className={imgCls} />
+      ) : tone === "on-dark" ? (
+        <img src="/mascot-light.png" alt="" aria-hidden="true" draggable={false} className={imgCls} />
+      ) : (
+        <>
+          {/* dark theme → white outfit; light theme → black outfit */}
+          <img src="/mascot-light.png" alt="" aria-hidden="true" draggable={false} className={cn(imgCls, "hidden dark:block")} />
+          <img src="/mascot-dark.png" alt="" aria-hidden="true" draggable={false} className={cn(imgCls, "dark:hidden")} />
+        </>
+      )}
     </div>
   );
 }
@@ -504,8 +527,10 @@ export function HeroBalanceCard({
         <path d="M34 0C14 48 52 92 26 150S12 250 38 300L100 300L100 0Z" fill={LIME} />
       </svg>
 
-      {/* Mascot breaking out top-right, over the blob. */}
-      {mascot && <div className="pointer-events-none absolute right-3 top-3 z-20">{mascot}</div>}
+      {/* Mascot filling the lime blob, bottom-right, emerging from the floor.
+          Sized by card height so it stays big on desktop and sane on mobile;
+          sits below the content (z-[5]) so the balance always wins. */}
+      {mascot && <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-[5] w-[46%] max-w-[360px]">{mascot}</div>}
 
       <div className="relative z-10 max-w-[68%]">
         {handle && (

@@ -3,8 +3,8 @@ import { useNavigate, useSearchParams } from "react-router";
 import { Check, Loader2, Store } from "lucide-react";
 import { riftRequest } from "@/lib/nonCustodial";
 import { POST_LOGIN_REDIRECT_KEY } from "@/v2/pages/approvals/redirect";
-import { Button, INPUT_CLASS } from "@/v2/ui";
-import { Blob, MicroLabel } from "@/v2/ui/brand";
+import { Button, INPUT_CLASS, Page, PageHeader } from "@/v2/ui";
+import { MicroLabel } from "@/v2/ui/brand";
 
 /**
  * /link-partner — approve a Partner dashboard device-link from inside the
@@ -77,23 +77,9 @@ export default function PartnerLink() {
   }
 
   return (
-    <div className="relative h-full w-full overflow-y-auto bg-canvas">
-      <header className="relative z-10 flex h-14 items-center justify-between border-b border-hairline bg-card px-4 sm:px-6">
-        <span className="flex items-center gap-2.5">
-          <img src="/rift.png" alt="" className="h-7 w-7 rounded-md" />
-          <span className="text-[15px] font-semibold text-ink">Rift</span>
-        </span>
-        <button
-          onClick={() => navigate("/app/settings")}
-          className="rounded-full px-3 py-1.5 text-[13px] font-semibold text-accent-primary hover:bg-surface-subtle cursor-pointer"
-        >
-          Settings
-        </button>
-      </header>
-
-      <main className="relative flex flex-col items-center overflow-hidden px-4 py-10 sm:py-16">
-        <Blob color="violet" variant={2} size={360} className="absolute -left-28 -top-16" opacity={0.12} />
-        <Blob color="lime" variant={1} size={300} className="absolute -bottom-24 -right-24" opacity={0.1} />
+    <Page width="default">
+      <PageHeader title="Partner program" back="/app/settings" />
+      <div className="flex justify-center">
         <div className="relative z-10 w-full max-w-md rounded-hero border border-hairline bg-card p-6 shadow-modal sm:p-8">
           <span className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${done ? "bg-lime-soft text-success" : "bg-violet-soft text-accent-primary"}`}>
             {done ? <Check className="h-6 w-6" /> : <Store className="h-6 w-6" />}
@@ -155,7 +141,7 @@ export default function PartnerLink() {
             </>
           )}
         </div>
-      </main>
-    </div>
+      </div>
+    </Page>
   );
 }

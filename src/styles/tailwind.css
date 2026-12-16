@@ -174,11 +174,11 @@ input[type="number"]::-webkit-inner-spin-button {
   --color-brand: #B7FF32;
   --color-accent-primary: #6A2FD0;
   --color-accent-secondary: #9254E9;
-  --color-success: #1D7A4C;
+  --color-success: #3F6212;
   --color-warning: #C78A12;
   --color-danger: #B42318;
   --color-tint-purple: rgba(146, 84, 233, 0.14);
-  --color-tint-success: rgba(29, 122, 76, 0.12);
+  --color-tint-success: rgba(183, 255, 50, 0.22);
   --color-tint-warning: rgba(199, 138, 18, 0.14);
   --color-tint-danger: rgba(180, 35, 24, 0.1);
 

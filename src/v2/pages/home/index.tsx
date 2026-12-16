@@ -19,7 +19,6 @@ import { usePayments, type Payment } from "@/v2/lib/payments";
 import { Button, Card, EmptyState, Skeleton, SkeletonRows, formatMoney } from "@/v2/ui";
 import {
   Blob,
-  Doodle,
   Emphasis,
   HeroBalanceCard,
   MascotSlot,
@@ -98,7 +97,6 @@ function Carousel({ onGo }: { onGo: (to: string) => void }) {
                   brand ? "border-2 border-midnight bg-accent-solid text-on-accent shadow-hard" : "border border-hairline bg-card text-ink"
                 )}
               >
-                {brand && <Doodle kind="sparkle" color="cream" size={22} className="absolute right-4 top-4" />}
                 <span className="font-display text-[19px] font-extrabold tracking-[-0.01em]">{c.title}</span>
                 <span className={cn("mt-1 text-[14px] leading-snug", brand ? "text-midnight/70" : "text-ink-3")}>{c.body}</span>
                 <span
@@ -281,7 +279,6 @@ export default function Home() {
           <PosterTitle as="h1" size="display-l" emphasis="money" mark="squiggle" emphasisColor="lime" className="text-ink">
             Your money.
           </PosterTitle>
-          <Doodle kind="sparkle" color="lime" size={20} className="absolute -right-5 top-1" />
         </div>
         <button
           type="button"
@@ -326,7 +323,7 @@ export default function Home() {
               }}
             />
           }
-          mascot={<MascotSlot pose="home" size={64} />}
+          mascot={<MascotSlot pose="home" fill tone="on-light" />}
         />
         {(balanceStale || (!balance && balanceError)) && (
           <p className="mt-3 text-center text-[12.5px] text-ink-3" data-testid="balance-stale">

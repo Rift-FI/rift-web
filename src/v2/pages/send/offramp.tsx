@@ -501,7 +501,7 @@ export function SuccessTakeover({
       </div>
 
       <div className="relative mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(3rem,env(safe-area-inset-top))]">
-        <MascotSlot pose={pose} size={132} />
+        <MascotSlot pose={pose} size={132} tone="on-light" />
         <MicroLabel className="mt-5" style={{ color: "var(--color-midnight)", opacity: 0.55 }}>
           DONE
         </MicroLabel>

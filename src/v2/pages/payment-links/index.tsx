@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { format } from "date-fns";
-import { ExternalLink, FileText, Plus } from "lucide-react";
+import { ChevronDown, ExternalLink, FileText, Plus } from "lucide-react";
 import useInvoices, { type Invoice } from "@/hooks/data/use-invoices";
 import Merchant from "@/features/merchant";
 import { HandleLinkCard } from "./handle-link-card";
@@ -18,8 +18,11 @@ export default function PaymentLinks() {
   const { data, isLoading } = useInvoices({ sortBy: "createdAt", sortOrder: "desc" });
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<Invoice | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const invoices = (Array.isArray(data) ? data : []).filter((i) => Number(i.amount) > 0 || i.status !== "PENDING");
   const rows = filter === "all" ? invoices : invoices.filter((i) => i.status === filter);
+  // Keep the list calm: show the 3 most recent, reveal the rest on demand.
+  const visible = expanded ? rows : rows.slice(0, 3);
 
   return (
     <Page width="wide">
@@ -42,7 +45,10 @@ export default function PaymentLinks() {
                 size="sm"
                 label="Status"
                 value={filter}
-                onChange={setFilter}
+                onChange={(f) => {
+                  setFilter(f);
+                  setExpanded(false);
+                }}
                 options={[
                   { value: "all", label: "All" },
                   { value: "PENDING", label: "Open" },
@@ -62,23 +68,35 @@ export default function PaymentLinks() {
               action={filter === "all" ? <Button onClick={() => navigate("/app/add-funds?tab=link")}>Create a payment link</Button> : undefined}
             />
           ) : (
-            <ul className="divide-y divide-hairline">
-              {rows.map((inv) => (
-                <li key={inv.id}>
-                  <button type="button" onClick={() => setOpen(inv)} className="flex w-full items-center gap-4 px-5 py-3.5 text-left hover:bg-surface-subtle cursor-pointer">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-medium text-ink">{inv.description || "Payment link"}</p>
-                      <p className="truncate text-[12.5px] text-ink-3">
-                        {format(new Date(inv.createdAt), "d MMM yyyy")}
-                        {inv.recipientEmail ? ` · ${inv.recipientEmail}` : inv.recipientPhone ? ` · ${inv.recipientPhone}` : ""}
-                      </p>
-                    </div>
-                    <StatusPill status={STATUS[inv.status]} label={STATUS_LABEL[inv.status]} />
-                    <span className="w-24 text-right text-[14px] font-semibold text-ink tabular-numeric">{formatMoney(inv.amount, "USD")}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y divide-hairline">
+                {visible.map((inv) => (
+                  <li key={inv.id}>
+                    <button type="button" onClick={() => setOpen(inv)} className="flex w-full items-center gap-4 px-5 py-3.5 text-left hover:bg-surface-subtle cursor-pointer">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-medium text-ink">{inv.description || "Payment link"}</p>
+                        <p className="truncate text-[12.5px] text-ink-3">
+                          {format(new Date(inv.createdAt), "d MMM yyyy")}
+                          {inv.recipientEmail ? ` · ${inv.recipientEmail}` : inv.recipientPhone ? ` · ${inv.recipientPhone}` : ""}
+                        </p>
+                      </div>
+                      <StatusPill status={STATUS[inv.status]} label={STATUS_LABEL[inv.status]} />
+                      <span className="w-24 text-right text-[14px] font-semibold text-ink tabular-numeric">{formatMoney(inv.amount, "USD")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {rows.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded((v) => !v)}
+                  className="flex w-full items-center justify-center gap-1.5 border-t border-hairline px-5 py-3 text-[13px] font-semibold text-accent-primary hover:bg-surface-subtle cursor-pointer"
+                >
+                  {expanded ? "Show less" : `Show all ${rows.length}`}
+                  <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>
+              )}
+            </>
           )}
         </Card>
 
