@@ -588,10 +588,12 @@ export function MoveFunds({ initial, embedded, onDone }: { initial?: MoveFundsIn
           Back
         </button>        <PosterTitle as="h1" size="display-l">
           Move{" "}
-          <Emphasis mark="squiggle" color="lime">
-            funds
-          </Emphasis>
-          .
+          <span className="whitespace-nowrap">
+            <Emphasis mark="squiggle" color="lime">
+              funds
+            </Emphasis>
+            .
+          </span>
         </PosterTitle>
       </header>
       {body}

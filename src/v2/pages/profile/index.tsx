@@ -119,7 +119,7 @@ export default function Settings() {
         {/* ── Profile hero (cream takeover) ──────────────────────────── */}
         <section className="relative overflow-hidden rounded-hero border-2 border-midnight bg-cream p-5 text-midnight shadow-hard sm:p-6">
           {/* Decorative lime blob bleeding off the right, behind the mascot. */}
-          <Blob color="lime" variant={2} size={280} opacity={0.5} className="absolute -right-12 -top-20 z-0" />
+          <Blob color="lime" variant={2} size={280} opacity={0.16} className="absolute -right-12 -top-20 z-0" />
           {/* Crown mascot breaking out top-right (settings pose, smug). */}
           <div className="pointer-events-none absolute right-4 top-4 z-10 hidden sm:block">
             <MascotSlot pose="settings" size={104} tone="on-light" />

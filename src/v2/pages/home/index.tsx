@@ -464,7 +464,7 @@ export default function Home() {
         }
         description="One link. Any wallet. Straight to you."
         cta={{ label: "Create a link", onClick: () => navigate("/app/add-funds?tab=link"), "aria-label": "Create a payment link" }}
-        art={<Blob color="lime" variant={3} size={220} opacity={0.9} className="translate-x-12 translate-y-2" />}
+        art={<Blob color="lime" variant={3} size={220} opacity={0.18} className="translate-x-12 translate-y-2" />}
       />
 
       <PaymentDrawer payment={openPayment} onClose={() => setOpenPayment(null)} />

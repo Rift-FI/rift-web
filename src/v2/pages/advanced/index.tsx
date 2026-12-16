@@ -24,10 +24,12 @@ export default function Advanced() {
             Advanced.
             <br />
             More{" "}
-            <Emphasis mark="squiggle" color="lime">
-              power
-            </Emphasis>
-            .
+            <span className="whitespace-nowrap">
+              <Emphasis mark="squiggle" color="lime">
+                power
+              </Emphasis>
+              .
+            </span>
           </PosterTitle>
           <MascotSlot pose="advanced" size={84} className="flex-shrink-0" />
         </div>
