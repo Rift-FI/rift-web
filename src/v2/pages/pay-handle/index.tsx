@@ -130,7 +130,7 @@ export default function PayHandle() {
     <Page width="narrow" className="flex min-h-[100svh] max-w-[440px] flex-col justify-center py-6 lg:py-6">
       <Card className="px-6 py-10 text-center">
         <div className="flex flex-col items-center">
-          <HandleAvatar username={person.username} displayName={person.displayName} size="lg" />
+          <HandleAvatar username={person.username} displayName={person.displayName} avatarConfig={person.avatarConfig} size="lg" />
           <p className="mt-3 text-[13px] font-medium text-ink-2">Pay</p>
           <p className="text-[24px] font-semibold text-ink" data-testid="pay-handle">
             @{person.username}

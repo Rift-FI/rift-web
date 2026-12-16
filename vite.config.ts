@@ -193,6 +193,14 @@ export default defineConfig(({ mode }) => {
          * app code, because ESM evaluates imports before the importer.
          */
         intro: "globalThis.regeneratorRuntime = globalThis.regeneratorRuntime || void 0;",
+        /**
+         * Keep the DiceBear avatar library and its style JSON (~350 kB) out of
+         * the main entry chunk. Without this it tips the entry over workbox's
+         * precache size limit and the service-worker build step fails.
+         */
+        manualChunks(id: string) {
+          if (id.includes("@dicebear")) return "dicebear";
+        },
       },
     },
   },

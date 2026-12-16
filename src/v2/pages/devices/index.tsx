@@ -15,7 +15,7 @@ import {
   type DeviceRow,
 } from "@/v2/lib/devices";
 import { Button, Card, EmptyState, Page, PageHeader, SkeletonRows, StatusPill } from "@/v2/ui";
-import { HoldToConfirm, MicroLabel } from "@/v2/ui/brand";
+import { HoldToConfirm } from "@/v2/ui/brand";
 import { ApproveDevicePanel } from "./approve-panel";
 
 const PILL: Record<string, { status: "completed" | "awaiting_payment" | "processing" | "cancelled"; label: string }> = {
@@ -66,7 +66,6 @@ export default function Devices() {
       <PageHeader title="Devices" />
 
       <div className="mb-5 space-y-1.5">
-        <MicroLabel>Settings · Security</MicroLabel>
         <p className="text-[15px] leading-relaxed text-ink-2">Money only moves from devices you trust.</p>
       </div>
 

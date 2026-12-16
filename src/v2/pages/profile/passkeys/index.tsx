@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Button, Card, Page, PageHeader, SkeletonRows, StatusPill } from "@/v2/ui";
-import { MicroLabel } from "@/v2/ui/brand";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
@@ -126,7 +125,6 @@ export default function Passkeys() {
 
       <div className="space-y-5">
         <div className="space-y-1.5">
-          <MicroLabel>Settings · Security</MicroLabel>
           <p className="text-[15px] leading-relaxed text-ink-2">
             Passkeys are the only keys to your wallet. Any of them can approve transactions — keep at least
             two, on different devices.

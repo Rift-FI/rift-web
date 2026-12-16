@@ -36,7 +36,6 @@ export default function Approvals() {
     <Page width="narrow">
       <PageHeader title="Approvals" />
       <div className="mb-5 space-y-1.5">
-        <MicroLabel>Settings · Security</MicroLabel>
         <p className="text-[15px] leading-relaxed text-ink-2">
           Requests from connected apps, the API and automations wait here until you approve them with a passkey.
         </p>

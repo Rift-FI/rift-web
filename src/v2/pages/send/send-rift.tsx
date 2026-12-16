@@ -294,7 +294,7 @@ export default function SendRift() {
             reference={result.hash}
             to={
               <span className="inline-flex items-center gap-2">
-                <HandleAvatar username={person.username} displayName={person.displayName} size="sm" />
+                <HandleAvatar username={person.username} displayName={person.displayName} avatarConfig={person.avatarConfig} size="sm" />
                 <span className="font-semibold">@{person.username}</span>
               </span>
             }
@@ -420,7 +420,7 @@ export default function SendRift() {
               </div>
             </Field>
             {person ? (
-              <HandleCard username={person.username} displayName={person.displayName} />
+              <HandleCard username={person.username} displayName={person.displayName} avatarConfig={person.avatarConfig} />
             ) : notFound && typed ? (
               <div className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-subtle p-3 text-[13px] text-ink-3">
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
@@ -596,7 +596,7 @@ export default function SendRift() {
           </div>
         }
       >
-        {person && <HandleCard username={person.username} displayName={person.displayName} />}
+        {person && <HandleCard username={person.username} displayName={person.displayName} avatarConfig={person.avatarConfig} />}
         <div className="mt-4 text-center">
           <p className="font-extrabold tabular-numeric text-ink" data-testid="rift-review-amount" style={{ ...TYPE["display-m"] }}>
             {isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}

@@ -89,6 +89,8 @@ function authHeaders(): Record<string, string> {
 export interface ResolvedHandle {
   username: string;
   displayName: string | null;
+  /** The recipient's saved DiceBear avatar config (null = seed-derived default). */
+  avatarConfig: string | null;
   address: string;
   chain: string;
   token: string;

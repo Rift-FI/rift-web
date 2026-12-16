@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import useAnalytics from "@/hooks/use-analytics";
 import useUser from "@/hooks/data/use-user";
 import { useMyHandle } from "@/hooks/data/use-username";
-import { UserAvatar } from "@/v2/ui/avatar";
+import { UserAvatar, parseConfig } from "@/v2/ui/avatar";
 import { usePendingApprovals } from "@/hooks/data/use-approvals";
 import { handleSuspension } from "@/utils/api-suspension-handler";
 import { useOnboardingDemo } from "@/contexts/OnboardingDemoContext";
@@ -77,7 +77,13 @@ function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
         aria-label="Account menu"
         className="flex w-full items-center gap-2.5 rounded-full p-1 hover:bg-surface-subtle lg:rounded-md lg:px-2 lg:py-1.5 cursor-pointer"
       >
-        <UserAvatar seed={avatarSeed} displayName={name} size={32} animated />
+        <UserAvatar
+          seed={avatarSeed}
+          config={parseConfig((user as any)?.avatarConfig ?? (user as any)?.avatar_config)}
+          displayName={name}
+          size={32}
+          animated
+        />
         <span className="hidden min-w-0 truncate text-left text-[13.5px] font-medium text-ink lg:block">{name}</span>
       </button>
       {open && (

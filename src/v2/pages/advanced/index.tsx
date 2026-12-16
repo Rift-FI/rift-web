@@ -20,7 +20,7 @@ export default function Advanced() {
     <Page width="narrow">
       {/* Loud poster header. */}
       <header className="mb-8 mt-1">
-        <MicroLabel className="mb-3">MORE THAN PAYMENTS</MicroLabel>
+        <MicroLabel className="mb-3">DIGITAL DOLLARS, UNLOCKED</MicroLabel>
         <div className="flex items-start justify-between gap-3">
           <PosterTitle as="h1" size="display-l" className="flex-1">
             Advanced.

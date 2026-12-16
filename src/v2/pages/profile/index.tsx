@@ -11,9 +11,11 @@ import { ReferralCard } from "./referral-card";
 import useKYCStatus from "@/hooks/data/use-kyc-status";
 import useUser from "@/hooks/data/use-user";
 import useUpdateUser from "@/hooks/data/use-update-user";
+import { useMyHandle } from "@/hooks/data/use-username";
+import { UserAvatar, parseConfig } from "@/v2/ui/avatar";
+import { AvatarCustomizer } from "@/v2/ui/avatar-customizer";
 import useAnalytics from "@/hooks/use-analytics";
 import PaymentAccountSetup from "@/components/ui/payment-account-setup";
-import { APP_VERSION } from "@/utils/auto-update";
 import { Button, INPUT_CLASS, Page, PageHeader, StatusPill } from "@/v2/ui";
 import { AddressDisplay, Blob, MascotSlot, MicroLabel } from "@/v2/ui/brand";
 import { clearStorageForSignOut } from "@/v2/lib/sign-out";
@@ -29,12 +31,14 @@ export default function Settings() {
   const { logEvent } = useAnalytics();
   const { data: user, isLoading: userLoading } = useUser();
   const updateUserMutation = useUpdateUser();
+  const { data: myHandle } = useMyHandle();
   const [showPaymentSetup, setShowPaymentSetup] = useState(false);
   const [statementOpen, setStatementOpen] = useState(false);
   const [identityOpen, setIdentityOpen] = useState(false);
   const kyc = useKYCStatus();
   const [displayName, setDisplayName] = useState("");
   const [isEditingName, setIsEditingName] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
 
   useEffect(() => {
     logEvent("PAGE_VISIT_PROFILE");
@@ -57,12 +61,21 @@ export default function Settings() {
   })();
   const walletAddress: string = (user as any)?.evmAddress || (user as any)?.address || localStorage.getItem("address") || "";
   const signInContact = user?.email || user?.phoneNumber || user?.externalId || "";
-  const kycLabel = kyc.isLoading ? "Checking…" : kyc.isKYCVerified ? "Verified" : kyc.isUnderReview ? "Under review" : "Not verified";
-  const kycBadge = kyc.isLoading ? undefined : (
-    <StatusPill
-      status={kyc.isKYCVerified ? "completed" : kyc.isUnderReview ? "processing" : "expired"}
-      label={kyc.isKYCVerified ? "Verified" : kyc.isUnderReview ? "Review" : "Not set"}
-    />
+  const kycLabel = kyc.isLoading ? "Checking…" : kyc.isKYCVerified ? "All set" : kyc.isUnderReview ? "Under review" : "Not verified";
+  // When verified, a bare word badge reads flat — show a brand tick instead
+  // (same lime disc + midnight check as the "on Rift" mark), keeping the
+  // accessible "Verified" label for screen readers.
+  const kycBadge = kyc.isLoading ? undefined : kyc.isKYCVerified ? (
+    <span
+      className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid text-on-accent"
+      role="img"
+      aria-label="Verified"
+      title="Verified"
+    >
+      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+    </span>
+  ) : (
+    <StatusPill status={kyc.isUnderReview ? "processing" : "expired"} label={kyc.isUnderReview ? "Review" : "Not set"} />
   );
 
   const handleUpdatePaymentAccount = async (paymentAccount: string) => {
@@ -95,7 +108,8 @@ export default function Settings() {
     navigate("/auth");
   };
 
-  const avatarLetter = (userDisplayName || signInContact || "R").trim().slice(0, 1).toUpperCase();
+  const avatarSeed = myHandle?.username || walletAddress || "rift";
+  const storedAvatar = parseConfig((user as any)?.avatarConfig ?? (user as any)?.avatar_config);
 
   return (
     <Page width="default">
@@ -115,9 +129,17 @@ export default function Settings() {
             <MicroLabel className="text-midnight/60">YOUR ACCOUNT</MicroLabel>
 
             <div className="mt-3 flex min-w-0 items-start gap-4">
-              <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl border border-midnight/10 bg-violet-soft text-[22px] font-bold text-midnight">
-                {avatarLetter}
-              </div>
+              <button
+                type="button"
+                onClick={() => setAvatarOpen(true)}
+                aria-label="Customise your avatar"
+                className="group relative flex-shrink-0 cursor-pointer rounded-full"
+              >
+                <UserAvatar seed={avatarSeed} config={storedAvatar} displayName={userDisplayName} size={56} />
+                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid text-on-accent shadow-hard transition-transform group-hover:scale-105">
+                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                </span>
+              </button>
               <div className="min-w-0 flex-1">
                 {isEditingName ? (
                   <div className="flex items-center gap-2">
@@ -241,10 +263,16 @@ export default function Settings() {
             <LogOut className="h-4 w-4" />
             Sign out
           </Button>
-          <MicroLabel brackets={false} className="text-ink-3">RIFT v{APP_VERSION}</MicroLabel>
         </div>
       </div>
 
+      <AvatarCustomizer
+        open={avatarOpen}
+        onClose={() => setAvatarOpen(false)}
+        seed={avatarSeed}
+        initialConfig={storedAvatar}
+        displayName={userDisplayName}
+      />
       <StatementSheet open={statementOpen} onClose={() => setStatementOpen(false)} />
       <IdentitySheet open={identityOpen} onClose={() => setIdentityOpen(false)} />
       <PaymentAccountSetup
