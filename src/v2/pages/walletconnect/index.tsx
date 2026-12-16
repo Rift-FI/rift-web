@@ -8,7 +8,7 @@ import { useState, useEffect, useRef, Fragment } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router";
 import { Button as UiButton, Page, Row, Rows } from "@/v2/ui";
-import { HoldToConfirm, MicroLabel, PosterTitle } from "@/v2/ui/brand";
+import { HoldToConfirm, PosterTitle } from "@/v2/ui/brand";
 import { backButton } from "@telegram-apps/sdk-react";
 import { usePlatformDetection } from "@/utils/platform";
 import WalletConnectScanner from "@/components/walletconnect/WalletConnectScanner";
@@ -152,9 +152,7 @@ export default function WalletConnect() {
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             Back
-          </button>
-          <MicroLabel className="mb-2">CONNECTED APPS</MicroLabel>
-          <PosterTitle as="h1" size="display-l">
+          </button>          <PosterTitle as="h1" size="display-l">
             WalletConnect
           </PosterTitle>
           <p className="mt-2 max-w-md text-[14px] leading-relaxed text-ink-3">

@@ -7,7 +7,7 @@ import { StatementSheet } from "@/v2/pages/statements/statement-sheet";
 import useAnalytics from "@/hooks/use-analytics";
 import { usePayments, type Payment } from "@/v2/lib/payments";
 import { Button, Card, Page, Segmented, SkeletonRows } from "@/v2/ui";
-import { MascotSlot, MicroLabel, PosterTitle, type MascotPose } from "@/v2/ui/brand";
+import { MascotSlot, PosterTitle, type MascotPose } from "@/v2/ui/brand";
 import { PaymentDrawer, PaymentListItem, PaymentsTable } from "./components";
 
 type Direction = "all" | "in" | "out";
@@ -90,8 +90,7 @@ export default function Payments() {
     <Page width="wide">
       {/* Poster header: loud up top, calm list below. */}
       <header className="relative mb-7 lg:mb-9">
-        <div className="flex items-center justify-between gap-3">
-          <MicroLabel>HISTORY</MicroLabel>
+        <div className="flex items-center justify-end gap-3">
           <Button variant="secondary" onClick={() => setStatementOpen(true)} data-testid="open-statement">
             <FileDown className="h-4 w-4" aria-hidden="true" />
             Statement

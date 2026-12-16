@@ -4,7 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import useOwnedTokens from "@/hooks/data/use-owned-tokens";
 import useAnalytics from "@/hooks/use-analytics";
 import { Button, Page, Skeleton } from "@/v2/ui";
-import { MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
+import { MascotSlot, PosterTitle } from "@/v2/ui/brand";
 import AssetRow from "./asset-row";
 
 /** Every token the wallet holds, per chain (Advanced → Assets). */
@@ -27,9 +27,7 @@ export default function Assets() {
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Back
-        </button>
-        <MicroLabel className="mb-2">YOUR MONEY</MicroLabel>
-        <PosterTitle as="h1" size="display-l">
+        </button>        <PosterTitle as="h1" size="display-l">
           Assets
         </PosterTitle>
       </header>

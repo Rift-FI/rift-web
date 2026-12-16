@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router";
 import { ArrowLeftRight, ChevronRight, Coins, Plug } from "lucide-react";
 import { Page } from "@/v2/ui";
-import { Emphasis, MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
+import { Emphasis, MascotSlot, PosterTitle } from "@/v2/ui/brand";
 
 const ITEMS = [
   { id: "assets", label: "Assets", sub: "Your tokens on every network", icon: Coins, to: "/app/advanced/assets" },
@@ -19,9 +19,7 @@ export default function Advanced() {
   return (
     <Page width="narrow">
       {/* Loud poster header. */}
-      <header className="mb-8 mt-1">
-        <MicroLabel className="mb-3">DIGITAL DOLLARS, UNLOCKED</MicroLabel>
-        <div className="flex items-start justify-between gap-3">
+      <header className="mb-8 mt-1">        <div className="flex items-start justify-between gap-3">
           <PosterTitle as="h1" size="display-l" className="flex-1">
             Advanced.
             <br />

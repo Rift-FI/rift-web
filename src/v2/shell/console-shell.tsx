@@ -245,7 +245,7 @@ function MobileTabs() {
     <nav
       aria-label="Primary"
       data-testid="mobile-tabs"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 pb-[calc(env(safe-area-inset-bottom)+12px)] lg:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 bg-gradient-to-t from-canvas via-canvas/95 to-transparent pt-6 pb-[calc(env(safe-area-inset-bottom)+12px)] lg:hidden"
     >
       {/* Floating pill bar: card surface, 36px radius, inset from edges,
           1px hairline. Depth is the hairline (+ soft shadow on light only;

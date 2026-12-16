@@ -259,7 +259,7 @@ export default function Home() {
           $—
         </span>
       );
-    return <span data-testid="balance-amount">{reveal ? formatMoney(balance?.totalUsd ?? 0, "USD") : "$•••••"}</span>;
+    return <span data-testid="balance-amount">{reveal ? formatMoney(balance?.totalUsd ?? 0, "USD") : "$•••"}</span>;
   };
 
   const quickActions: QuickActionItem[] = [

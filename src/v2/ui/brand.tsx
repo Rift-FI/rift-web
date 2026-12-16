@@ -608,14 +608,14 @@ export function QuickActions({ items, className }: { items: QuickActionItem[]; c
       {items.map((item, i) => {
         const inner = (
           <>
-            <span className="flex h-7 w-7 items-center justify-center" style={{ color: LIME }} aria-hidden="true">
+            <span className="flex h-6 w-6 items-center justify-center" style={{ color: LIME }} aria-hidden="true">
               {item.icon}
             </span>
-            <span className="text-[14px] font-semibold text-ink">{item.label}</span>
+            <span className="text-center text-[13px] font-semibold leading-tight text-ink">{item.label}</span>
           </>
         );
         const cls = cn(
-          "flex min-h-[80px] flex-col items-center justify-center gap-2 rounded-3xl border border-hairline bg-card px-2 py-3",
+          "flex aspect-square flex-col items-center justify-center gap-1.5 overflow-hidden rounded-3xl border border-hairline bg-card px-1.5",
           "transition-transform duration-150 active:scale-[0.97]",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
           item.disabled ? "pointer-events-none opacity-50" : "cursor-pointer",

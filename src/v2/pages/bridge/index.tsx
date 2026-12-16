@@ -586,9 +586,7 @@ export function MoveFunds({ initial, embedded, onDone }: { initial?: MoveFundsIn
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Back
-        </button>
-        <MicroLabel className="mb-2">BRIDGE</MicroLabel>
-        <PosterTitle as="h1" size="display-l">
+        </button>        <PosterTitle as="h1" size="display-l">
           Move{" "}
           <Emphasis mark="squiggle" color="lime">
             funds
