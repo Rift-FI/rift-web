@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Landmark, Loader2, MoreHorizontal, Plus, Refr
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import useCountryDetection from "@/hooks/data/use-country-detection";
+import { useMyHandle } from "@/hooks/data/use-username";
 import { useOfframpFeePreview } from "@/hooks/data/use-offramp-fee";
 import useAnalytics from "@/hooks/use-analytics";
 import { useWalletConnectRequests, useWalletConnectSessions } from "@/hooks/walletconnect/use-walletconnect";
@@ -153,6 +154,7 @@ export default function Home() {
   const navigate = useNavigate();
   const { logEvent } = useAnalytics();
   const { isTelegram } = usePlatformDetection();
+  const { data: myHandle } = useMyHandle();
 
   /* Balance */
   const { data: countryInfo, isLoading: countryLoading } = useCountryDetection();
@@ -299,6 +301,7 @@ export default function Home() {
       <div id="balance-section" className="relative z-10">
         <HeroBalanceCard
           label="Balance"
+          handle={myHandle?.username ?? undefined}
           hidden={hidden}
           onToggleHidden={toggleHidden}
           balance={renderBalance(true)}

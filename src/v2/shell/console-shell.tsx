@@ -1,11 +1,13 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import posthog from "posthog-js";
-import { ArrowUp, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { ArrowUp, LogOut, Monitor, Moon, Sun } from "lucide-react";
 import rift from "@/lib/rift";
 import { cn } from "@/lib/utils";
 import useAnalytics from "@/hooks/use-analytics";
 import useUser from "@/hooks/data/use-user";
+import { useMyHandle } from "@/hooks/data/use-username";
+import { UserAvatar } from "@/v2/ui/avatar";
 import { usePendingApprovals } from "@/hooks/data/use-approvals";
 import { handleSuspension } from "@/utils/api-suspension-handler";
 import { useOnboardingDemo } from "@/contexts/OnboardingDemoContext";
@@ -19,12 +21,6 @@ import { useTheme, type ThemePreference } from "@/v2/lib/theme";
 import { isActive, mobileTabsFor, navItemsFor, type NavItem } from "./nav";
 import { marketsOpen } from "@/v2/lib/hyperliquid/flag";
 import { clearStorageForSignOut } from "@/v2/lib/sign-out";
-
-function initials(name?: string) {
-  const parts = (name || "").trim().split(/[\s@._-]+/).filter((p) => /^[a-z]/i.test(p));
-  if (!parts.length) return "";
-  return ((parts[0][0] || "") + (parts[1]?.[0] || "")).toUpperCase();
-}
 
 export function useSignOut() {
   const navigate = useNavigate();
@@ -40,12 +36,16 @@ export function useSignOut() {
 /** Avatar button + menu: theme, help, sign out. */
 function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
   const { data: user } = useUser();
+  const { data: myHandle } = useMyHandle();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const signOut = useSignOut();
   const { theme, setTheme } = useTheme();
   const name = user?.displayName || user?.display_name || user?.email || user?.phoneNumber || "Account";
   const sub = user?.email || user?.phoneNumber || "";
+  // Stable identity seed for the generative avatar: handle first, then the
+  // wallet address, then a constant so it still renders before either loads.
+  const avatarSeed = myHandle?.username || user?.address || "rift";
 
   useEffect(() => {
     if (!open) return;
@@ -77,9 +77,7 @@ function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
         aria-label="Account menu"
         className="flex w-full items-center gap-2.5 rounded-full p-1 hover:bg-surface-subtle lg:rounded-md lg:px-2 lg:py-1.5 cursor-pointer"
       >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-teal-100 text-[12px] font-semibold text-accent-primary">
-          {initials(name) || <UserRound className="h-4 w-4" aria-hidden="true" />}
-        </span>
+        <UserAvatar seed={avatarSeed} displayName={name} size={32} animated />
         <span className="hidden min-w-0 truncate text-left text-[13.5px] font-medium text-ink lg:block">{name}</span>
       </button>
       {open && (
@@ -174,10 +172,6 @@ function Sidebar({ approvals }: { approvals: number }) {
                 active ? "bg-card font-semibold text-ink ring-1 ring-hairline" : "font-medium text-ink-3 hover:bg-card/60 hover:text-ink"
               )}
             >
-              {/* lime active indicator */}
-              {active && (
-                <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-accent-solid" />
-              )}
               <Icon className={cn("h-[18px] w-[18px] flex-shrink-0", active && "text-accent-solid")} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
               <span className="flex-1">{item.label}</span>
               {item.id === "approvals" && approvals > 0 && (

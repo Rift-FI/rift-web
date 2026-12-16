@@ -449,6 +449,7 @@ export function MascotSlot({
 export function HeroBalanceCard({
   balance,
   label = "Balance",
+  handle,
   hidden,
   onToggleHidden,
   secondary,
@@ -461,6 +462,9 @@ export function HeroBalanceCard({
   /** Formatted balance, e.g. "$6.05". */
   balance: ReactNode;
   label?: ReactNode;
+  /** The owner's handle (without "@"). Rendered as a small mono identity pill;
+   *  omit (or pass empty) to hide it gracefully. */
+  handle?: string;
   /** Controlled hidden state. Omit to let the card manage it internally. */
   hidden?: boolean;
   onToggleHidden?: () => void;
@@ -504,6 +508,24 @@ export function HeroBalanceCard({
       {mascot && <div className="pointer-events-none absolute right-3 top-3 z-20">{mascot}</div>}
 
       <div className="relative z-10 max-w-[68%]">
+        {handle && (
+          <span
+            data-testid="hero-handle"
+            className="mb-2.5 inline-flex max-w-full items-center truncate rounded-pill border px-2.5 py-[3px]"
+            style={{
+              fontFamily: MONO,
+              fontSize: 11,
+              lineHeight: "14px",
+              fontWeight: 700,
+              letterSpacing: "0.01em",
+              color: MIDNIGHT,
+              borderColor: "rgba(11,10,15,0.18)",
+              background: "rgba(11,10,15,0.04)",
+            }}
+          >
+            @{handle}
+          </span>
+        )}
         <div className="flex items-center gap-2">
           <span style={{ ...TYPE.micro, color: MIDNIGHT, opacity: 0.6 }}>{label}</span>
           <button

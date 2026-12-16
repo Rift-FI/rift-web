@@ -10,7 +10,7 @@ import AppleSignInButton from "@/components/auth/apple-sign-in-button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { AUTH_METHODS } from "@/constants";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
-import { PosterTitle, Emphasis, MicroLabel, MascotSlot, Blob, Doodle } from "@/v2/ui/brand";
+import { PosterTitle, Emphasis, Blob, Doodle } from "@/v2/ui/brand";
 
 type MethodKey = "phone" | "email" | "username-password";
 const METHODS: {
@@ -42,16 +42,18 @@ const METHODS: {
 ];
 
 /**
- * Full-bleed midnight color takeover (brand §0.7): violet + lime blobs bleed
- * off the edges, sticker-bomb doodles near the header. Always midnight so the
- * poster reads the same in light and dark — raw palette, never theme-flip ink.
+ * Full-bleed midnight color takeover (brand §0.7): two soft violet blobs bleed
+ * off the edges — a large one off the top-right, a smaller one off the
+ * bottom-left. Always midnight so the poster reads the same in light and dark
+ * — raw palette, never theme-flip ink.
  */
 function Backdrop() {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-midnight">
-      <Blob color="violet" variant={1} size={520} opacity={0.5} className="absolute -right-32 -top-40" />
-      <Blob color="lime" variant={2} size={460} opacity={0.14} className="absolute -left-40 bottom-[-10rem]" />
-      <Blob color="violet" variant={3} size={300} opacity={0.22} className="absolute -left-24 top-24" />
+      {/* large violet blob off the top-right */}
+      <Blob color="violet" variant={1} size={560} opacity={0.5} className="absolute -right-40 -top-48" />
+      {/* smaller violet blob off the bottom-left */}
+      <Blob color="violet" variant={2} size={360} opacity={0.3} className="absolute -left-32 bottom-[-9rem]" />
     </div>
   );
 }
@@ -178,7 +180,7 @@ export default function Start() {
   };
 
   const ctas = (
-    <div className={`w-full ${isDesktop ? "max-w-[420px]" : ""} flex flex-col gap-2`}>
+    <div className="w-full flex flex-col gap-2">
       <motion.button
         type="button"
         whileTap={{ scale: 0.97 }}
@@ -199,9 +201,9 @@ export default function Start() {
   );
 
   const brandMark = (
-    <span className="flex items-center gap-2.5" aria-label="Rift">
-      <img src="/rift-mark.png" alt="" className="w-[38px] h-[38px]" />
-      <span className="font-display text-[34px] font-extrabold tracking-[-0.03em] leading-none text-cream">rift</span>
+    <span className="flex items-center gap-2" aria-label="Rift">
+      <img src="/rift-mark.png" alt="" className="h-8 w-8" />
+      <span className="font-display text-[26px] font-extrabold tracking-[-0.03em] leading-none text-cream">rift</span>
     </span>
   );
 
@@ -210,63 +212,56 @@ export default function Start() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
-      className="relative w-full h-full overflow-hidden text-cream"
+      className="relative h-full w-full overflow-hidden text-cream"
       style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <Backdrop />
 
-      {isDesktop ? (
-        <div className="relative z-10 h-full max-w-6xl mx-auto px-12 grid grid-cols-[1fr_1fr] items-center gap-10">
-          <div className="flex flex-col gap-10">
-            {brandMark}
-            <div>
-              <MicroLabel className="text-cream/60">Money across Africa</MicroLabel>
-              <PosterTitle size="poster" as="h1" className="mt-5 text-cream">
-                Move money across{" "}
-                <Emphasis mark="ellipse" color="lime">
-                  borders.
-                </Emphasis>
-              </PosterTitle>
-              <p className="mt-6 text-[19px] leading-[1.45] text-cream/70">
-                Send, receive and manage
-                <br />
-                money across Africa.
-              </p>
-            </div>
-            {ctas}
-          </div>
-          <div className="relative h-full flex items-center justify-center">
-            <Blob color="lime" variant={2} size={420} opacity={0.14} className="absolute" />
-            <Doodle kind="star" color="lime" size={34} className="absolute left-6 top-16" />
-            <Doodle kind="sparkle" color="cream" size={26} className="absolute right-10 bottom-24" />
-            <MascotSlot pose="home" size={300} className="relative z-10" />
-          </div>
+      {/* Mobile-first, centered content column; comfortable on desktop too. */}
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-[480px] flex-col px-7 pb-5 pt-8">
+        {brandMark}
+
+        <div className="mt-10">
+          <PosterTitle
+            as="h1"
+            size="display-xl"
+            className="text-cream"
+            style={{ fontSize: "clamp(40px, 12vw, 58px)", lineHeight: 1.02, letterSpacing: "-0.03em" }}
+          >
+            Money,
+            <br />
+            but make it
+            <br />
+            <Emphasis mark="squiggle" color="lime">
+              social
+            </Emphasis>
+            .
+          </PosterTitle>
+          <p className="mt-5 text-[17px] font-medium leading-[1.5] text-cream/70">
+            Your people. Your plans. Your{" "}
+            <Emphasis mark="squiggle" color="lime">
+              circle
+            </Emphasis>
+            .
+          </p>
         </div>
-      ) : (
-        <div className="relative z-10 h-full flex flex-col">
-          <div className="px-7 pt-8 flex flex-col gap-7">
-            {brandMark}
-            <div>
-              <MicroLabel className="text-cream/60">Money across Africa</MicroLabel>
-              <PosterTitle size="display-l" as="h1" className="mt-3 text-cream">
-                Move money across{" "}
-                <Emphasis mark="ellipse" color="lime">
-                  borders.
-                </Emphasis>
-              </PosterTitle>
-              <p className="mt-4 text-[17px] leading-[1.4] text-cream/70">
-                Send, receive and manage money across Africa.
-              </p>
-            </div>
-          </div>
-          <div className="relative flex-1 min-h-0 flex items-center justify-center">
-            <Doodle kind="sparkle" color="lime" size={24} className="absolute left-8 top-6" />
-            <Doodle kind="star" color="cream" size={22} className="absolute right-9 top-12" />
-            <MascotSlot pose="home" size={200} className="relative z-10" />
-          </div>
-          <div className="relative px-7 pb-4">{ctas}</div>
+
+        {/* Mascot peeking from the bottom-right, clipped by this region's
+            bottom edge, with two tiny lime sparkle ticks near its hand. */}
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <img
+            src="/mascot-riff.png"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute bottom-0 right-[-16px] w-[min(62%,240px)] translate-y-[16%] select-none"
+          />
+          <Doodle kind="sparkle" color="lime" size={18} className="absolute bottom-[32%] right-[44%]" />
+          <Doodle kind="sparkle" color="lime" size={12} className="absolute bottom-[24%] right-[38%]" />
         </div>
-      )}
+
+        <div className="relative z-10 mt-6">{ctas}</div>
+      </div>
 
       {sheet("signup")}
       {sheet("login")}
