@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Clock, Fingerprint, Loader2, X, XCircle } from "lucide-react";
-import ActionButton from "@/components/ui/action-button";
+import { Button } from "@/v2/ui";
+import { HoldToConfirm, MicroLabel } from "@/v2/ui/brand";
 import { useApproval, useApprovalActions } from "@/hooks/data/use-approvals";
 import {
   chainLabel,
@@ -25,8 +26,8 @@ export default function ApprovalCard({ id, onFinished }: { id: string; onFinishe
   if (isLoading) {
     return (
       <Shell>
-        <div className="flex items-center justify-center py-10 text-text-subtle text-sm gap-2">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading request…
+        <div className="flex items-center justify-center gap-2 py-10 text-[14px] text-ink-3">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading request…
         </div>
       </Shell>
     );
@@ -34,8 +35,8 @@ export default function ApprovalCard({ id, onFinished }: { id: string; onFinishe
   if (error || !approval) {
     return (
       <Shell>
-        <Header icon={<XCircle className="w-6 h-6 text-danger" />} tone="danger" title="Request not found" />
-        <p className="text-[14px] text-text-subtle mt-2">
+        <Header icon={<XCircle className="h-6 w-6 text-danger" />} tone="danger" title="Request not found" />
+        <p className="mt-2 text-[14px] text-ink-3">
           This approval link is invalid, or it belongs to a different account.
         </p>
       </Shell>
@@ -72,21 +73,22 @@ export default function ApprovalCard({ id, onFinished }: { id: string; onFinishe
 
   return (
     <Shell>
+      <MicroLabel className="mb-4 block">Approval request</MicroLabel>
       {status === "approved" ? (
-        <Header icon={<Check className="w-6 h-6 text-success" />} tone="success" title="Approved" />
+        <Header icon={<Check className="h-6 w-6 text-success" />} tone="success" title="Approved" />
       ) : status === "rejected" ? (
-        <Header icon={<X className="w-6 h-6 text-text-subtle" />} tone="muted" title="Rejected" />
+        <Header icon={<X className="h-6 w-6 text-ink-3" />} tone="muted" title="Rejected" />
       ) : actionable ? (
-        <Header icon={<Fingerprint className="w-6 h-6 text-accent-primary" />} tone="accent" title={title} />
+        <Header icon={<Fingerprint className="h-6 w-6 text-accent-primary" />} tone="accent" title={title} />
       ) : (
         <Header
-          icon={<Clock className="w-6 h-6 text-text-subtle" />}
+          icon={<Clock className="h-6 w-6 text-ink-3" />}
           tone="muted"
           title={status === "failed" ? "This request failed" : "This request has expired"}
         />
       )}
 
-      <p className="text-[13px] text-text-subtle mt-1.5">
+      <p className="mt-2 text-[13.5px] leading-relaxed text-ink-3">
         {status === "approved"
           ? "Your passkey approved this request."
           : status === "rejected"
@@ -96,49 +98,56 @@ export default function ApprovalCard({ id, onFinished }: { id: string; onFinishe
               : "No funds moved. Ask the requester to send a new request."}
       </p>
 
-      <dl className="mt-5 rounded-lg border border-hairline divide-y divide-hairline text-[13.5px]" data-testid="approval-summary">
+      <dl className="mt-5 divide-y divide-hairline rounded-2xl border border-hairline text-[13.5px]" data-testid="approval-summary">
         {rows.map((r) => (
-          <div key={r.label + r.value} className="flex items-start justify-between gap-4 px-3 py-2.5">
+          <div key={r.label + r.value} className="flex items-start justify-between gap-4 px-3.5 py-2.5">
             <dt className="text-ink-3">{r.label}</dt>
-            <dd className="text-ink font-medium text-right break-all tabular-numeric">{r.value}</dd>
+            <dd className="break-all text-right font-medium text-ink tabular-numeric">{r.value}</dd>
           </div>
         ))}
         {approval.chainId && !rows.some((r) => r.label === "Network") ? (
-          <div className="flex justify-between px-3 py-2.5">
+          <div className="flex justify-between px-3.5 py-2.5">
             <dt className="text-ink-3">Network</dt>
-            <dd className="text-text-default font-medium">{chainLabel(approval.chainId)}</dd>
+            <dd className="font-medium text-ink">{chainLabel(approval.chainId)}</dd>
           </div>
         ) : null}
         {approval.expiresAt && actionable && (
-          <div className="flex justify-between px-3 py-2.5">
+          <div className="flex justify-between px-3.5 py-2.5">
             <dt className="text-ink-3">Expires</dt>
-            <dd className="text-text-default">{new Date(approval.expiresAt).toLocaleString()}</dd>
+            <dd className="text-ink">{new Date(approval.expiresAt).toLocaleString()}</dd>
           </div>
         )}
       </dl>
 
       {txHash && (
-        <p className="mt-3 text-[12px] text-text-subtle">
-          Transaction <span className="font-mono text-text-default">{shortenString(txHash)}</span>
+        <p className="mt-3 text-[12px] text-ink-3">
+          Transaction <span className="font-mono text-ink">{shortenString(txHash)}</span>
         </p>
       )}
 
       {actionError && (
-        <div className="mt-4 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-[13px] text-danger" role="alert">
+        <div className="mt-4 rounded-2xl bg-tint-danger px-3.5 py-2.5 text-[13px] text-danger" role="alert">
           {actionError}
         </div>
       )}
 
       {actionable && (
-        <div className="mt-6 flex gap-3">
-          <ActionButton variant="ghost" className="flex-1 w-auto" onClick={onReject} disabled={busy}>
-            {reject.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+        <div className="mt-6 space-y-2.5">
+          <HoldToConfirm
+            testId="approval-approve"
+            disabled={busy}
+            onConfirm={onApprove}
+            label={
+              <span className="inline-flex items-center gap-2">
+                {approve.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
+                {approve.isPending ? "Approving…" : "Hold to approve with passkey"}
+              </span>
+            }
+          />
+          <Button variant="ghost" block onClick={onReject} disabled={busy}>
+            {reject.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Reject
-          </ActionButton>
-          <ActionButton className="flex-1 w-auto" onClick={onApprove} disabled={busy}>
-            {approve.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
-            Approve with passkey
-          </ActionButton>
+          </Button>
         </div>
       )}
     </Shell>
@@ -147,7 +156,7 @@ export default function ApprovalCard({ id, onFinished }: { id: string; onFinishe
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="w-full max-w-[480px] mx-auto bg-card rounded-lg border border-hairline p-6 md:p-8">
+    <div className="mx-auto w-full max-w-[480px] rounded-3xl border border-hairline bg-card p-6 md:p-8">
       {children}
     </div>
   );
@@ -164,16 +173,16 @@ function Header({
 }) {
   const bg =
     tone === "accent"
-      ? "bg-accent-primary/10"
+      ? "bg-violet-soft"
       : tone === "success"
-        ? "bg-success/10"
+        ? "bg-lime-soft"
         : tone === "danger"
-          ? "bg-danger/10"
+          ? "bg-tint-danger"
           : "bg-surface-subtle";
   return (
     <>
-      <div className={`w-11 h-11 rounded-full ${bg} flex items-center justify-center mb-4`}>{icon}</div>
-      <h2 className="text-[20px] font-semibold text-ink leading-tight tracking-[-0.01em]">{title}</h2>
+      <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${bg}`}>{icon}</div>
+      <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">{title}</h2>
     </>
   );
 }

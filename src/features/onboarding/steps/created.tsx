@@ -10,6 +10,7 @@ import useAnalytics from "@/hooks/use-analytics";
 import { useFlow } from "../context";
 import { useNotifications } from "@/contexts/NotificationContext";
 import ActionButton from "@/components/ui/action-button";
+import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
 import { toast } from "sonner";
 import rift from "@/lib/rift";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
@@ -96,7 +97,7 @@ export default function Created() {
           data-testid="onboarding-handle-step"
         >
           <SlCheck className="text-3xl text-success" />
-          <h2 className="mt-3 text-[18px] font-semibold text-ink">Pick your username</h2>
+          <h2 className="mt-3 font-display text-[22px] font-extrabold tracking-[-0.02em] text-ink">Pick your username</h2>
           <p className="mt-1 mb-4 text-[13.5px] text-ink-3">People send you money with your username.</p>
           <HandleClaimForm
             suggestions={myHandle?.suggestions}
@@ -153,14 +154,14 @@ export default function Created() {
         <div className={`flex flex-col items-center justify-center w-full gap-3 ${isDesktop ? "max-w-sm" : ""}`}>
           {!loading && !error && !notificationAsked && (
             <>
-              <div className="w-full bg-blue-50 dark:bg-blue-950 rounded-lg p-4 mb-2">
+              <div className="w-full bg-violet-soft rounded-3xl p-4 mb-2">
                 <div className="flex items-start gap-3">
-                  <IoNotificationsOutline className="text-accent-primary  text-2xl flex-shrink-0 mt-0.5" />
+                  <IoNotificationsOutline className="text-accent-primary text-2xl flex-shrink-0 mt-0.5" />
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-blue-900 dark:text-blue-100 mb-1">
+                    <p className="text-sm font-semibold text-ink mb-1">
                       Stay updated with notifications
                     </p>
-                    <p className="text-xs text-blue-800 dark:text-blue-200">
+                    <p className="text-xs text-ink-2">
                       Get instant alerts for transactions, payments, and important
                       account activities
                     </p>
@@ -171,14 +172,14 @@ export default function Created() {
               <ActionButton
                 onClick={handleEnableNotifications}
                 disabled={notifLoading}
-                className="p-[0.625rem] rounded-[0.75rem] gap-1 w-full"
+                className="gap-1 w-full"
               >
                 {notifLoading ? "Enabling..." : "Enable Notifications"}
               </ActionButton>
 
               <button
                 onClick={handleSkipNotifications}
-                className="text-sm text-muted-foreground hover:text-text-default transition-colors"
+                className="text-sm text-ink-3 hover:text-ink transition-colors"
               >
                 Skip for now
               </button>
@@ -187,14 +188,14 @@ export default function Created() {
 
           {!loading && !error && notificationAsked && (
             <>
-              <div className="w-full bg-accent-primary/5 rounded-lg p-4 mb-2">
+              <div className="w-full bg-lime-soft rounded-3xl p-4 mb-2">
                 <div className="flex items-start gap-3">
                   <DollarSign className="text-accent-primary text-xl flex-shrink-0 mt-0.5 w-5 h-5" />
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-text-default mb-1">
+                    <p className="text-sm font-semibold text-ink mb-1">
                       Buy your first USDC
                     </p>
-                    <p className="text-xs text-text-subtle">
+                    <p className="text-xs text-ink-2">
                       Top up your account and get USDC — a digital dollar backed 1:1 by USD. Hold, spend, or send it anywhere.
                     </p>
                   </div>
@@ -203,15 +204,14 @@ export default function Created() {
 
               <ActionButton
                 onClick={handleBuyUSDC}
-                variant="secondary"
-                className="p-[0.625rem] rounded-[0.75rem] gap-1 w-full"
+                className="gap-1 w-full"
               >
                 Buy USDC <FiChevronRight className="text-lg" />
               </ActionButton>
 
               <button
                 onClick={handleSkipToHome}
-                className="text-sm text-muted-foreground hover:text-text-default transition-colors"
+                className="text-sm text-ink-3 hover:text-ink transition-colors"
               >
                 I'll do this later
               </button>
@@ -225,13 +225,16 @@ export default function Created() {
 
 function WalletCreated() {
   return (
-    <div className="w-full flex flex-col items-center">
-      <SlCheck className="text-4xl text-success" />
-      <p className="font-medium text-lg text-center mt-2">
-        Your account is ready
-      </p>
-      <p className="text-muted-foreground text-center">
-        You're one step away from holding dollars
+    <div className="w-full flex flex-col items-center text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-lime-soft">
+        <SlCheck className="text-3xl text-success" />
+      </span>
+      <MicroLabel className="mt-4">All set</MicroLabel>
+      <PosterTitle size="display-m" as="p" className="mt-2 text-ink">
+        You&apos;re <Emphasis mark="squiggle" color="lime">in.</Emphasis>
+      </PosterTitle>
+      <p className="text-ink-3 mt-2">
+        You&apos;re one step away from holding dollars.
       </p>
     </div>
   );
@@ -244,9 +247,9 @@ function WalletCreating() {
         <RiftLoader message="Setting up your account..." />
       </div>
 
-      <p className="font-medium text-lg text-center">Creating Your wallet</p>
+      <p className="font-display text-xl font-extrabold tracking-[-0.02em] text-center text-ink">Creating your wallet</p>
 
-      <p className="text-muted-foreground text-center">
+      <p className="text-ink-3 text-center">
         Doing some cryptographic magic...
       </p>
     </div>
@@ -256,18 +259,18 @@ function WalletCreating() {
 function WalletCreationFailed() {
   const { gotBack } = useFlow();
   return (
-    <div className="w-full flex flex-col items-center justify-center">
-      <p className="font-medium text-lg text-center">Wallet creation failed</p>
+    <div className="w-full flex flex-col items-center justify-center text-center">
+      <p className="font-display text-xl font-extrabold tracking-[-0.02em] text-ink">Wallet creation failed</p>
 
-      <p className="text-muted-foreground text-center">
+      <p className="text-ink-3">
         Sorry, an unexpected error occurred...
       </p>
 
       <button
         onClick={() => gotBack()}
-        className="font-medium text-accent-secondary cursor-pointer active:scale-95 mt-4"
+        className="font-semibold text-accent-primary cursor-pointer active:scale-95 mt-4"
       >
-        Go back & try again
+        Go back &amp; try again
       </button>
     </div>
   );

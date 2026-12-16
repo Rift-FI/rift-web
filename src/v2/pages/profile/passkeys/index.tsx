@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Page, PageHeader } from "@/v2/ui";
+import { Button, Card, Page, PageHeader, SkeletonRows, StatusPill } from "@/v2/ui";
+import { MicroLabel } from "@/v2/ui/brand";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Fingerprint, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
-import ActionButton from "@/components/ui/action-button";
+import { AlertTriangle, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
 import { addPasskey, listPasskeys, removePasskey, resumeAddPasskey, type PasskeyRecord } from "@/lib/passkeyWallet";
 import { WALLET_STATUS_KEY } from "@/hooks/wallet/use-wallet-status";
 import { ConfirmPasskeyPrompt, useGestureConfirm } from "@/components/passkey/confirm-passkey";
@@ -122,123 +122,132 @@ export default function Passkeys() {
 
   return (
     <Page width="narrow">
-      <PageHeader
-        back="/app/settings"
-        eyebrow="Settings · Security"
-        title="Passkeys"
-        description="Passkeys are the only keys to your wallet. Any of them can approve transactions."
-      />
-      <div>
-        <div className="space-y-4">
-          <p className="text-[13px] text-ink-3 leading-relaxed">
-            Keep at least two, on different devices.
+      <PageHeader back="/app/settings" title="Passkeys" />
+
+      <div className="space-y-5">
+        <div className="space-y-1.5">
+          <MicroLabel>Settings · Security</MicroLabel>
+          <p className="text-[15px] leading-relaxed text-ink-2">
+            Passkeys are the only keys to your wallet. Any of them can approve transactions — keep at least
+            two, on different devices.
           </p>
-
-          {!isLoading && onlyOne && passkeys.length === 1 && (
-            <div className="rounded-lg border border-warning/35 bg-tint-pending px-4 py-3 flex gap-3" role="status" data-testid="single-passkey-warning">
-              <AlertTriangle className="w-4 h-4 text-pending flex-shrink-0 mt-0.5" />
-              <p className="text-[13px] leading-snug text-ink">
-                You have only one passkey. If you lose this device and it isn't synced, you'll lose
-                access to your wallet. Add a passkey on another device or a security key.
-              </p>
-            </div>
-          )}
-
-          <div className="rounded-lg bg-card border border-hairline overflow-hidden">
-            {isLoading ? (
-              <div className="py-8 flex justify-center text-text-subtle text-sm gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" /> Loading…
-              </div>
-            ) : error ? (
-              <p className="px-4 py-6 text-sm text-danger">{(error as Error).message || "Couldn't load passkeys"}</p>
-            ) : passkeys.length === 0 ? (
-              <p className="px-4 py-6 text-sm text-text-subtle">No passkeys yet.</p>
-            ) : (
-              <ul aria-label="Passkeys">
-                {passkeys.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 px-5 py-4 border-b border-hairline last:border-b-0" data-testid="passkey-row">
-                    <div className="w-9 h-9 rounded-md border border-border bg-surface-subtle flex items-center justify-center">
-                      <KeyRound className="w-4 h-4 text-accent-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-text-default truncate">{p.label || "Passkey"}</p>
-                      <p className="text-xs text-text-subtle">
-                        Added {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—"}
-                        {p.lastUsedAt ? ` · Last used ${new Date(p.lastUsedAt).toLocaleDateString()}` : ""}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setConfirmRemove(p)}
-                      disabled={!!removingId || !!adding}
-                      title={onlyOne ? "You can't remove your only passkey" : "Remove passkey"}
-                      aria-label={`Remove ${p.label || "passkey"}`}
-                      className="p-2 rounded-lg text-text-subtle hover:text-danger hover:bg-danger/5 disabled:opacity-40"
-                    >
-                      {removingId === p.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/*
-            Finishing is its own action. "Add it again" registered a brand-new
-            credential and abandoned this one, which stays a Safe owner on
-            whichever networks already confirmed while being unable to sign.
-            Resume completes THIS credential, working out what is outstanding
-            from the networks themselves.
-          */}
-          {pending.map((p) => (
-            <div key={p.id} className="flex items-center justify-between gap-3 text-[12px] text-text-subtle">
-              <span>
-                {p.label || "Passkey"} is waiting for approval on some networks — it can&apos;t be used until they confirm.
-              </span>
-              <button
-                type="button"
-                onClick={() => onResume(p)}
-                disabled={!!adding || passkeys.length === 0}
-                className="shrink-0 underline underline-offset-2 disabled:opacity-50"
-              >
-                Finish
-              </button>
-            </div>
-          ))}
-
-          {gesture.waiting && <ConfirmPasskeyPrompt onConfirm={gesture.confirm} onCancel={gesture.cancel} />}
-          <ActionButton onClick={onAdd} disabled={!!adding || isLoading || passkeys.length === 0}>
-            {adding ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> {adding}
-              </>
-            ) : (
-              <>
-                <Plus className="w-4 h-4" /> Add a passkey
-              </>
-            )}
-          </ActionButton>
         </div>
+
+        {!isLoading && onlyOne && passkeys.length === 1 && (
+          <div
+            className="flex gap-3 rounded-3xl border border-pending/30 bg-tint-pending px-4 py-3.5"
+            role="status"
+            data-testid="single-passkey-warning"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-pending" aria-hidden="true" />
+            <p className="text-[13px] leading-snug text-ink">
+              You have only one passkey. If you lose this device and it isn't synced, you'll lose access to
+              your wallet. Add a passkey on another device or a security key.
+            </p>
+          </div>
+        )}
+
+        <Card className="overflow-hidden">
+          {isLoading ? (
+            <SkeletonRows rows={2} />
+          ) : error ? (
+            <p className="px-5 py-6 text-[14px] text-danger">{(error as Error).message || "Couldn't load passkeys"}</p>
+          ) : passkeys.length === 0 ? (
+            <p className="px-5 py-10 text-center text-[14px] text-ink-3">No passkeys yet.</p>
+          ) : (
+            <ul aria-label="Passkeys" className="divide-y divide-hairline">
+              {passkeys.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 px-5 py-4" data-testid="passkey-row">
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-subtle text-accent-primary">
+                    <KeyRound className="h-[18px] w-[18px]" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14.5px] font-semibold text-ink">{p.label || "Passkey"}</p>
+                    <p className="text-[12.5px] text-ink-3">
+                      Added {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—"}
+                      {p.lastUsedAt ? ` · Last used ${new Date(p.lastUsedAt).toLocaleDateString()}` : ""}
+                    </p>
+                  </div>
+                  <StatusPill status="completed" label="Active" />
+                  <button
+                    onClick={() => setConfirmRemove(p)}
+                    disabled={!!removingId || !!adding}
+                    title={onlyOne ? "You can't remove your only passkey" : "Remove passkey"}
+                    aria-label={`Remove ${p.label || "passkey"}`}
+                    className="rounded-lg p-2 text-ink-3 transition-colors hover:bg-tint-danger hover:text-danger disabled:opacity-40 cursor-pointer"
+                  >
+                    {removingId === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {/*
+          Finishing is its own action. "Add it again" registered a brand-new
+          credential and abandoned this one, which stays a Safe owner on
+          whichever networks already confirmed while being unable to sign.
+          Resume completes THIS credential, working out what is outstanding
+          from the networks themselves.
+        */}
+        {pending.map((p) => (
+          <div
+            key={p.id}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-hairline bg-surface-subtle px-4 py-3 text-[12.5px] text-ink-2"
+          >
+            <span>
+              {p.label || "Passkey"} is waiting for approval on some networks — it can&apos;t be used until they confirm.
+            </span>
+            <button
+              type="button"
+              onClick={() => onResume(p)}
+              disabled={!!adding || passkeys.length === 0}
+              className="shrink-0 font-semibold text-accent-primary underline underline-offset-2 disabled:opacity-50 cursor-pointer"
+            >
+              Finish
+            </button>
+          </div>
+        ))}
+
+        {gesture.waiting && <ConfirmPasskeyPrompt onConfirm={gesture.confirm} onCancel={gesture.cancel} />}
+
+        <Button block size="lg" onClick={onAdd} disabled={!!adding || isLoading || passkeys.length === 0}>
+          {adding ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> {adding}
+            </>
+          ) : (
+            <>
+              <Plus className="h-4 w-4" /> Add a passkey
+            </>
+          )}
+        </Button>
       </div>
 
       {confirmRemove && (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#0F2A38]/55 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-sm bg-card rounded-lg border border-hairline shadow-modal p-6">
-            <h3 className="text-[17px] font-semibold text-text-default">
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-midnight/70 p-4 backdrop-blur-[8px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-hairline bg-card p-6 shadow-modal">
+            <h3 className="text-[18px] font-semibold text-ink">
               {onlyOne ? "Can't remove your only passkey" : `Remove "${confirmRemove.label || "Passkey"}"?`}
             </h3>
-            <p className="text-[13px] text-text-subtle mt-1.5">
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
               {onlyOne
                 ? "Your wallet needs at least one passkey. Add another passkey first, then remove this one."
                 : "This passkey will no longer be able to approve transactions. You'll confirm with one of your remaining passkeys."}
             </p>
             <div className="mt-5 flex gap-3">
-              <ActionButton variant="ghost" className="flex-1 w-auto" onClick={() => setConfirmRemove(null)}>
+              <Button variant="secondary" block onClick={() => setConfirmRemove(null)}>
                 {onlyOne ? "OK" : "Cancel"}
-              </ActionButton>
+              </Button>
               {!onlyOne && (
-                <ActionButton variant="danger" className="flex-1 w-auto" onClick={() => onRemove(confirmRemove)}>
+                <Button variant="danger" block onClick={() => onRemove(confirmRemove)}>
                   Remove
-                </ActionButton>
+                </Button>
               )}
             </div>
           </div>

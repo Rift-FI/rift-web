@@ -90,7 +90,7 @@ export default function AccountRecoveryStart() {
         initial={{ x: 4, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.2, ease: "easeInOut" }}
-        className="w-full h-full bg-app-background"
+        className="w-full h-full bg-canvas"
       >
         <LinkSentConfirmation
           method={selectedMethod}
@@ -106,7 +106,7 @@ export default function AccountRecoveryStart() {
       initial={{ x: 4, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.2, ease: "easeInOut" }}
-      className="w-full h-full bg-app-background"
+      className="w-full h-full bg-canvas"
     >
       <div
         className={`h-full overflow-y-auto overscroll-contain flex flex-col ${
@@ -119,13 +119,13 @@ export default function AccountRecoveryStart() {
             onClick={handleBack}
             className="p-2 rounded-xl hover:bg-surface-subtle transition-colors"
           >
-            <FiArrowLeft className="w-5 h-5 text-text-default" />
+            <FiArrowLeft className="w-5 h-5 text-ink" />
           </button>
           <div>
-            <h1 className={`${isDesktop ? "text-2xl" : "text-lg"} font-semibold text-text-default`}>
-              Account Recovery
+            <h1 className={`font-display font-extrabold tracking-[-0.02em] text-ink ${isDesktop ? "text-[28px]" : "text-[22px]"}`}>
+              Account recovery
             </h1>
-            <p className="text-sm text-text-subtle">
+            <p className="text-sm text-ink-3">
               {step === "enter-identifier"
                 ? "Enter the phone or email you lost access to"
                 : "Choose how to receive your recovery link"}
@@ -145,7 +145,7 @@ export default function AccountRecoveryStart() {
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   identifierType === "email"
                     ? "bg-card text-accent-primary shadow-sm"
-                    : "text-text-subtle"
+                    : "text-ink-3"
                 }`}
               >
                 <FiMail className="w-4 h-4" />
@@ -159,7 +159,7 @@ export default function AccountRecoveryStart() {
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   identifierType === "phone"
                     ? "bg-card text-accent-primary shadow-sm"
-                    : "text-text-subtle"
+                    : "text-ink-3"
                 }`}
               >
                 <FiSmartphone className="w-4 h-4" />
@@ -169,14 +169,14 @@ export default function AccountRecoveryStart() {
 
             {/* Input */}
             <div className="mb-6">
-              <label className="text-sm font-medium text-text-default mb-1.5 block">
+              <label className="text-sm font-medium text-ink-2 mb-1.5 block">
                 {identifierType === "email" ? "Email Address" : "Phone Number"}
               </label>
-              <div className="flex items-center rounded-2xl px-4 py-3.5 bg-card border-2 border-hairline focus-within:border-accent-primary/40 transition-colors">
+              <div className="flex h-14 items-center rounded-lg px-4 bg-surface-subtle border border-hairline-strong transition-colors focus-within:border-accent-solid focus-within:ring-2 focus-within:ring-accent-solid">
                 {identifierType === "email" ? (
-                  <FiMail className="w-4 h-4 text-text-subtle mr-3" />
+                  <FiMail className="w-4 h-4 text-ink-3 mr-3" />
                 ) : (
-                  <FiSmartphone className="w-4 h-4 text-text-subtle mr-3" />
+                  <FiSmartphone className="w-4 h-4 text-ink-3 mr-3" />
                 )}
                 <input
                   type={identifierType === "email" ? "email" : "tel"}
@@ -188,12 +188,12 @@ export default function AccountRecoveryStart() {
                       ? "your-email@example.com"
                       : "+254712345678"
                   }
-                  className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                  className="flex-1 bg-transparent border-none outline-none text-[15px] text-ink placeholder:text-ink-3/70"
                   autoFocus
                   onKeyDown={(e) => e.key === "Enter" && handleContinue()}
                 />
               </div>
-              <p className="text-xs text-text-subtle mt-2">
+              <p className="text-xs text-ink-3 mt-2">
                 Enter the {identifierType} you used to create your account
               </p>
             </div>
@@ -207,8 +207,7 @@ export default function AccountRecoveryStart() {
                   getRecoveryOptionsByIdentifierMutation.isPending
                 }
                 loading={getRecoveryOptionsByIdentifierMutation.isPending}
-                variant="secondary"
-                className="w-full rounded-2xl"
+                className="w-full"
               >
                 Continue
               </ActionButton>
@@ -218,7 +217,7 @@ export default function AccountRecoveryStart() {
 
         {step === "choose-method" && (
           <div className="flex-1 flex flex-col">
-            <p className="text-sm text-text-subtle mb-4">
+            <p className="text-sm text-ink-3 mb-4">
               We'll send a recovery link to your backup contact
             </p>
 
@@ -227,14 +226,14 @@ export default function AccountRecoveryStart() {
                 <button
                   onClick={() => handleSelectMethod("emailRecovery")}
                   disabled={requestAccountRecoveryLinkMutation.isPending}
-                  className="w-full flex items-center gap-4 p-4 bg-card rounded-2xl border-2 border-hairline hover:border-accent-primary/30 transition-all text-left disabled:opacity-50"
+                  className="w-full flex items-center gap-4 p-4 bg-card rounded-3xl border border-hairline-strong hover:bg-surface-subtle transition-all text-left disabled:opacity-50"
                 >
-                  <div className="w-10 h-10 bg-accent-primary/10 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 bg-violet-soft rounded-xl flex items-center justify-center flex-shrink-0">
                     <MdAlternateEmail className="w-5 h-5 text-accent-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-text-default">Email</p>
-                    <p className="text-xs text-text-subtle truncate">
+                    <p className="text-sm font-semibold text-ink">Email</p>
+                    <p className="text-xs text-ink-3 truncate">
                       {recoveryOptions.email}
                     </p>
                   </div>
@@ -247,14 +246,14 @@ export default function AccountRecoveryStart() {
                 <button
                   onClick={() => handleSelectMethod("phoneRecovery")}
                   disabled={requestAccountRecoveryLinkMutation.isPending}
-                  className="w-full flex items-center gap-4 p-4 bg-card rounded-2xl border-2 border-hairline hover:border-accent-primary/30 transition-all text-left disabled:opacity-50"
+                  className="w-full flex items-center gap-4 p-4 bg-card rounded-3xl border border-hairline-strong hover:bg-surface-subtle transition-all text-left disabled:opacity-50"
                 >
-                  <div className="w-10 h-10 bg-accent-primary/10 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 bg-violet-soft rounded-xl flex items-center justify-center flex-shrink-0">
                     <HiPhone className="w-5 h-5 text-accent-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-text-default">Phone</p>
-                    <p className="text-xs text-text-subtle truncate">
+                    <p className="text-sm font-semibold text-ink">Phone</p>
+                    <p className="text-xs text-ink-3 truncate">
                       {recoveryOptions.phone}
                     </p>
                   </div>

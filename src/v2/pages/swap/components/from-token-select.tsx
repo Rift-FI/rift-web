@@ -55,7 +55,7 @@ export default function FromTokenSelect(props: Props) {
               <div className="flex flex-row items-center justify-between p-2 px-0">
                 <input
                   {...field}
-                  className="w-full h-full tex-white placeholder:text-muted-foreground outline-none border-none text-sm font-medium text-white"
+                  className="w-full h-full placeholder:text-muted-foreground outline-none border-none text-sm font-medium text-ink"
                   placeholder="Search..."
                 />
                 <Search className="cursor-pointer text-text-subtle" />

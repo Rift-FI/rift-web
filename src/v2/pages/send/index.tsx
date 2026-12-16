@@ -4,7 +4,8 @@ import { AtSign, Building2, Receipt, Smartphone, Store, Wallet } from "lucide-re
 import Pay from "@/features/pay";
 import useAnalytics from "@/hooks/use-analytics";
 import { cn } from "@/lib/utils";
-import { Page, PageHeader } from "@/v2/ui";
+import { Page } from "@/v2/ui";
+import { MicroLabel, PosterTitle } from "@/v2/ui/brand";
 import SendRift from "./send-rift";
 import SendWallet from "./send-wallet";
 
@@ -60,17 +61,22 @@ export default function Send() {
 
   return (
     <Page>
-      <PageHeader title="Send" />
+      {/* Loud header, calm content: a poster title + a mono micro-label. */}
+      <header className="mb-6 max-w-[760px]">
+        <MicroLabel className="text-ink-3">MOVE MONEY</MicroLabel>
+        <PosterTitle size="display-xl" emphasis="Send." emphasisColor="lime" className="mt-2 text-ink">
+          Send.
+        </PosterTitle>
+      </header>
       {/*
         A rail, not a grid of cards. Six ringed boxes stacked icon-over-label
         put six borders and ~72px of chrome above the thing people came to do,
-        and gave every rail the same weight. One scrollable line of pills is
-        half the height, carries no borders at all, and scales past six.
+        and gave every rail the same weight. One scrollable line of tiles is
+        half the height and scales past six.
 
-        Selected is INK, not teal: teal is this app's single accent and it
-        belongs to the action (Continue / Send). A teal selector competes with
-        the button underneath it. The one accent kept is the "No fee" tag on
-        Rift, the only thing here a person cannot read off the label.
+        The active tile is lime (brand-v2): exactly one lime item on screen at
+        a time, midnight text on it. The "No fee" tag on Rift is the only other
+        accent — the one thing here a person cannot read off the label.
 
         It says "No fee", not "Free". Rift takes nothing on a Rift-to-Rift
         transfer, which is the real difference from every other rail here -
@@ -96,15 +102,15 @@ export default function Send() {
               data-testid={`method-${d.value}`}
               onClick={() => selectMethod(d.value)}
               className={cn(
-                "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-semibold transition-colors",
+                "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-1",
-                active ? "bg-ink text-card" : "text-ink-3 hover:bg-surface-subtle hover:text-ink"
+                active ? "bg-accent-solid text-on-accent" : "bg-card text-ink-2 ring-1 ring-hairline hover:text-ink hover:ring-hairline-strong"
               )}
             >
               <d.icon className="h-[15px] w-[15px]" aria-hidden="true" />
               {d.label}
               {d.value === "rift" && !active ? (
-                <span className="rounded-full bg-teal-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-accent-primary">
+                <span className="rounded-full bg-lime-soft px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-accent-primary">
                   No fee
                 </span>
               ) : null}

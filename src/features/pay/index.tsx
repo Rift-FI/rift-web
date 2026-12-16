@@ -36,7 +36,7 @@ function beneficiaryDraft(r: RecipientData, currency: string, country?: string):
     ...(name ? { accountName: name } : {}),
   };
 }
-import { AmountStep, COUNTRY_NAMES, OfframpSourceStep, QuoteRows, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
+import { AmountStep, COUNTRY_NAMES, OfframpSourceStep, QuoteRows, SuccessTakeover, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
 
 type SectionKey = "destination" | "recipient" | "source" | "amount" | "review";
 const SECTION_OF: Record<PayStep, SectionKey> = {
@@ -177,46 +177,52 @@ function PayFlow() {
 
   if (receipt) {
     return (
-      <div className="mx-auto w-full max-w-[520px]">
-        <ReceiptCard
-          title={live.status === "completed" ? "Payout completed" : "Payout submitted"}
-          amount={money(receipt.currency, receipt.amount)}
-          status={live.status}
-          date={receipt.at}
-          from={receipt.source}
-          toText={receipt.recipient}
-          reference={receipt.reference}
-          to={
-            <>
-              {receipt.recipient}
-              {receipt.institution && <span className="block text-[12px] font-normal text-ink-3">via {receipt.institution}</span>}
-            </>
-          }
-          lines={[
-            { label: "Recipient gets", value: money(receipt.currency, receipt.amount) },
-            { label: "Fees", value: money(receipt.currency, receipt.fee) },
-            { label: "Total deducted", value: money(receipt.currency, receipt.totalDeducted), strong: true },
-            ...(receipt.reference ? [{ label: "Reference", value: <span className="font-mono text-[13px]">{receipt.reference}</span>, text: receipt.reference }] : []),
-          ]}
-          shareText={`Rift payout: ${money(receipt.currency, receipt.amount)} to ${receipt.recipient}${receipt.reference ? ` (ref ${receipt.reference})` : ""}`}
-        />
-        <SaveBeneficiaryOffer draft={receipt.draft ?? null} alreadySavedId={receipt.beneficiaryId} />
-        <p className="mt-3 text-center text-[12.5px] text-ink-3">Most payouts arrive within a few minutes. Track it in Activity.</p>
-        <div className="mt-4 flex gap-2">
-          <Button variant="secondary" block onClick={() => navigate("/app/payments")}>
-            View payments
-          </Button>
-          <Button
-            block
-            onClick={() => {
-              setReceipt(null);
-              resetPayment();
-            }}
-          >
-            New payout
-          </Button>
-        </div>
-      </div>
+      <SuccessTakeover
+        title={live.status === "completed" ? "Done." : "Sent."}
+        amount={money(receipt.currency, receipt.amount)}
+        detail={
+          <>
+            to {receipt.recipient}
+            {receipt.institution ? ` · ${receipt.institution}` : ""}
+          </>
+        }
+        note="Most payouts arrive within a few minutes. Track it in Activity."
+        receipt={
+          <>
+            <ReceiptCard
+              title={live.status === "completed" ? "Payout completed" : "Payout submitted"}
+              amount={money(receipt.currency, receipt.amount)}
+              status={live.status}
+              date={receipt.at}
+              from={receipt.source}
+              toText={receipt.recipient}
+              reference={receipt.reference}
+              to={
+                <>
+                  {receipt.recipient}
+                  {receipt.institution && <span className="block text-[12px] font-normal text-ink-3">via {receipt.institution}</span>}
+                </>
+              }
+              lines={[
+                { label: "Recipient gets", value: money(receipt.currency, receipt.amount) },
+                { label: "Fees", value: money(receipt.currency, receipt.fee) },
+                { label: "Total deducted", value: money(receipt.currency, receipt.totalDeducted), strong: true },
+                ...(receipt.reference ? [{ label: "Reference", value: <span className="font-mono text-[13px]">{receipt.reference}</span>, text: receipt.reference }] : []),
+              ]}
+              shareText={`Rift payout: ${money(receipt.currency, receipt.amount)} to ${receipt.recipient}${receipt.reference ? ` (ref ${receipt.reference})` : ""}`}
+            />
+            <SaveBeneficiaryOffer draft={receipt.draft ?? null} alreadySavedId={receipt.beneficiaryId} />
+          </>
+        }
+        secondary={{ label: "View payments", onClick: () => navigate("/app/payments") }}
+        primary={{
+          label: "New payout",
+          onClick: () => {
+            setReceipt(null);
+            resetPayment();
+          },
+        }}
+      />
     );
   }
 
@@ -228,6 +234,7 @@ function PayFlow() {
     <div className="space-y-3" data-testid="payout-flow">
       <FlowSection
         step={1}
+        total={5}
         title="Country"
         testId="section-destination"
         description={
@@ -242,6 +249,7 @@ function PayFlow() {
 
       <FlowSection
         step={2}
+        total={5}
         title="Recipient"
         testId="section-recipient"
         description="Who receives the payout"
@@ -261,6 +269,7 @@ function PayFlow() {
 
       <FlowSection
         step={3}
+        total={5}
         title="Amount"
         testId="section-amount"
         state={stateOf("amount")}
@@ -280,6 +289,7 @@ function PayFlow() {
 
       <FlowSection
         step={4}
+        total={5}
         title="Pay from"
         testId="section-source"
         state={stateOf("source")}
@@ -297,7 +307,7 @@ function PayFlow() {
         />
       </FlowSection>
 
-      <FlowSection step={5} title="Review and confirm" testId="section-review" description="Check the details. Payouts can't be reversed." state={stateOf("review")}>
+      <FlowSection step={5} total={5} title="Review and confirm" testId="section-review" description="Check the details. Payouts can't be reversed." state={stateOf("review")}>
         <QuoteRows
           quote={quote}
           currency={currency}
@@ -311,6 +321,7 @@ function PayFlow() {
               {paymentData.type && currency === "KES" && <Row label="Payment type">{TYPE_LABEL[paymentData.type]}</Row>}
             </>
           }
+          footer={<Row label="Arrival">Usually within a few minutes</Row>}
         />
         {quote.balanceInsufficient && quote.sourceConfig && (
           <p role="alert" className="mt-3 flex gap-2 text-[13px] text-danger">

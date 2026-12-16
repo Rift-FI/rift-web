@@ -41,7 +41,7 @@ export default function RenderToken(props: Props) {
           )}
         </div>
         <div className="flex flex-col ">
-          <p className="text-sm font-medium text-white">
+          <p className="text-sm font-medium text-ink">
             {token.name}
           </p>
           {balanceQuery?.isLoading ? (

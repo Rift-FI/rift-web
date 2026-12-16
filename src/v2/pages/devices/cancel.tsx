@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { cancelDevice } from "@/v2/lib/devices";
 import { Button } from "@/v2/ui";
+import { Blob, MicroLabel } from "@/v2/ui/brand";
 
 /**
  * /devices/cancel?d=<deviceId>&t=<token>: the "Not you? Cancel" link from
@@ -27,28 +28,36 @@ export default function CancelDevice() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-4 py-10 text-ink">
-      <div className="w-full max-w-[420px] rounded-[28px] bg-card p-7 ring-1 ring-hairline" data-testid="device-cancel">
-        <img src="/rift.png" alt="Rift" className="mb-6 h-8 w-8" onError={(e) => (e.currentTarget.style.display = "none")} />
+    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-canvas px-4 py-10 text-ink">
+      <Blob color="violet" variant={2} size={320} className="absolute -left-24 -top-24" opacity={0.14} />
+      <Blob color="lime" variant={3} size={280} className="absolute -bottom-24 -right-24" opacity={0.14} />
+      <div className="relative w-full max-w-[420px] rounded-hero border border-hairline bg-card p-7 shadow-modal" data-testid="device-cancel">
+        <MicroLabel className="mb-4 block">Account security</MicroLabel>
         {state === "done" ? (
           <>
-            <CheckCircle2 className="h-10 w-10 text-success" aria-hidden="true" />
-            <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">Device blocked</h1>
-            <p className="mt-2 text-[15px] text-ink-3">It can't move money from your account. Your other devices aren't affected.</p>
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-lime-soft text-success">
+              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <h1 className="mt-5 font-display text-[26px] font-bold tracking-[-0.02em]">Device blocked</h1>
+            <p className="mt-2 text-[15px] leading-relaxed text-ink-3">It can't move money from your account. Your other devices aren't affected.</p>
           </>
         ) : state === "error" ? (
           <>
-            <ShieldAlert className="h-10 w-10 text-ink-3" aria-hidden="true" />
-            <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">Link not valid</h1>
-            <p className="mt-2 text-[15px] text-ink-3" role="status">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-hairline bg-surface-subtle text-ink-3">
+              <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <h1 className="mt-5 font-display text-[26px] font-bold tracking-[-0.02em]">Link not valid</h1>
+            <p className="mt-2 text-[15px] leading-relaxed text-ink-3" role="status">
               {message}
             </p>
           </>
         ) : (
           <>
-            <ShieldAlert className="h-10 w-10 text-accent-primary" aria-hidden="true" />
-            <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">Block this new device?</h1>
-            <p className="mt-2 text-[15px] text-ink-3">A new device is being added to your Rift account. If this wasn't you, block it now. Nothing else changes.</p>
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-soft text-accent-primary">
+              <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <h1 className="mt-5 font-display text-[26px] font-bold tracking-[-0.02em]">Block this new device?</h1>
+            <p className="mt-2 text-[15px] leading-relaxed text-ink-3">A new device is being added to your Rift account. If this wasn't you, block it now. Nothing else changes.</p>
             <Button size="lg" block className="mt-6" onClick={cancel} disabled={state === "busy"} data-testid="device-cancel-confirm">
               {state === "busy" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               Block device

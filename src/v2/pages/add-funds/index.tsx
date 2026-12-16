@@ -44,13 +44,13 @@ export default function AddFunds() {
         </div>
       )}
       {tab === "buy" && buyOn && (
-        <div className="rounded-2xl bg-card p-5 ring-1 ring-hairline">
+        <div className="rounded-3xl border border-hairline bg-card p-5">
           <BuyPanel countries={countries} onDisabled={() => setDisabled(true)} />
         </div>
       )}
       {tab === "link" && <PaymentLinkPanel />}
       {tab === "address" && (
-        <div className="rounded-2xl bg-card p-6 ring-1 ring-hairline">
+        <div className="rounded-3xl border border-hairline bg-card p-6">
           <AddressPanel />
         </div>
       )}

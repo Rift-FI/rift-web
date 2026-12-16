@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { FiSmartphone, FiCreditCard, FiShoppingBag, FiX } from "react-icons/fi";
+import { FiSmartphone, FiCreditCard, FiShoppingBag, FiGlobe, FiX } from "react-icons/fi";
 import { toast } from "sonner";
 import ActionButton from "./action-button";
 import useCountryDetection, { SupportedCurrency } from "@/hooks/data/use-country-detection";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
+import { INPUT_CLASS } from "@/v2/ui";
 
 export type PaymentAccountType = "MOBILE" | "PAYBILL" | "BUY_GOODS" | "BANK";
 
@@ -373,18 +374,18 @@ export default function PaymentAccountSetup({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onClose}
-              className="absolute inset-0 bg-black/50"
+              className="absolute inset-0 bg-midnight/70 backdrop-blur-[8px]"
             />
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 500 }}
-              className="relative w-full max-w-md bg-card border border-hairline shadow-modal rounded-t-xl md:rounded-lg p-6"
+              className="relative w-full max-w-md bg-card border border-hairline shadow-modal rounded-t-hero md:rounded-3xl p-6"
             >
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold">Setup Withdrawal Account</h2>
-                <button onClick={onClose} className="p-2 hover:bg-surface-subtle rounded-full transition-colors">
+                <h2 className="font-display text-[22px] font-extrabold tracking-[-0.02em] text-ink">Setup withdrawal account</h2>
+                <button onClick={onClose} aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer">
                   <FiX className="w-5 h-5" />
                 </button>
               </div>
@@ -410,7 +411,7 @@ export default function PaymentAccountSetup({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-midnight/70 backdrop-blur-[8px]"
           />
 
           <motion.div
@@ -418,13 +419,13 @@ export default function PaymentAccountSetup({
             animate={isDesktop ? { opacity: 1, scale: 1 } : { y: 0 }}
             exit={isDesktop ? { opacity: 0, scale: 0.95 } : { y: "100%" }}
             transition={{ type: "spring", damping: 25, stiffness: 500 }}
-            className={`relative w-full max-w-md bg-card border border-hairline shadow-modal ${isDesktop ? "rounded-lg" : "rounded-t-xl"} p-6 max-h-[80vh] overflow-y-auto ${isDesktop ? "" : "pb-24"} shadow-2xl`}
+            className={`relative w-full max-w-md bg-card border border-hairline shadow-modal ${isDesktop ? "rounded-3xl" : "rounded-t-hero"} p-6 max-h-[80vh] overflow-y-auto ${isDesktop ? "" : "pb-24"}`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold">Setup Withdrawal Account</h2>
-              <button onClick={onClose} className="p-2 hover:bg-surface-subtle rounded-full transition-colors">
+              <h2 className="font-display text-[22px] font-extrabold tracking-[-0.02em] text-ink">Setup withdrawal account</h2>
+              <button onClick={onClose} aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer">
                 <FiX className="w-5 h-5" />
               </button>
             </div>
@@ -434,10 +435,12 @@ export default function PaymentAccountSetup({
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4 mb-6"
+                className="bg-violet-soft border border-hairline rounded-2xl p-4 mb-6"
               >
                 <div className="flex items-start gap-3">
-                  <div className="text-2xl">🌍</div>
+                  <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-card text-accent-primary" aria-hidden="true">
+                    <FiGlobe className="w-5 h-5" />
+                  </span>
                   <div className="flex-1">
                     <h3 className="font-medium mb-2">
                       {homepageSelectedCurrency && homepageSelectedCurrency === suggestedCurrency
@@ -466,7 +469,7 @@ export default function PaymentAccountSetup({
                           setIsSwitchingAccount(false);
                           onClose();
                         }}
-                        className="flex-1 py-2 text-sm bg-surface-subtle hover:bg-surface rounded-lg transition-colors"
+                        className="flex-1 py-2 text-sm font-semibold text-ink bg-surface-subtle hover:bg-surface rounded-full border border-hairline-strong transition-colors cursor-pointer"
                       >
                         Keep {currentAccount.currency}
                       </button>
@@ -478,10 +481,12 @@ export default function PaymentAccountSetup({
 
             {/* Current Account Display */}
             {currentAccount && !showCountryMismatchPrompt && !isSwitchingAccount && (
-              <div className="bg-surface-subtle rounded-lg p-4 mb-6">
-                <p className="text-sm text-text-subtle mb-2">Current Withdrawal Account</p>
+              <div className="bg-surface-subtle rounded-2xl border border-hairline p-4 mb-6">
+                <p className="text-sm text-text-subtle mb-2">Current withdrawal account</p>
                 <div className="flex items-center gap-3">
-                  <FiSmartphone className="w-5 h-5" />
+                  <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-accent-primary" aria-hidden="true">
+                    <FiSmartphone className="w-5 h-5" />
+                  </span>
                   <div>
                     <p className="font-medium">{currentAccount.institution}</p>
                     <p className="text-sm text-text-subtle">
@@ -513,13 +518,13 @@ export default function PaymentAccountSetup({
                             setAccountNumber("");
                             setAccountName("");
                           }}
-                          className={`p-3 rounded-lg border transition-colors text-left ${
+                          className={`p-3 rounded-2xl border transition-colors text-left cursor-pointer ${
                             localSelectedCurrency === currency
-                              ? "bg-accent-primary/10 border-accent-primary"
-                              : "bg-surface-subtle border-surface hover:bg-surface"
+                              ? "bg-teal-50 border-accent-primary ring-1 ring-accent-primary"
+                              : "bg-surface-subtle border-hairline hover:bg-surface"
                           }`}
                         >
-                          <span className="font-medium">{CURRENCY_COUNTRY[currency]}</span>
+                          <span className="font-semibold text-ink">{CURRENCY_COUNTRY[currency]}</span>
                           <span className="text-xs text-text-subtle ml-1">({currency})</span>
                         </button>
                       ))}
@@ -535,9 +540,9 @@ export default function PaymentAccountSetup({
                       <button
                         key={type}
                         onClick={() => setSelectedType(type)}
-                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-lg transition-colors flex items-center gap-4 text-left"
+                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-2xl border border-hairline transition-colors flex items-center gap-4 text-left cursor-pointer"
                       >
-                        <div className="w-10 h-10 bg-accent-primary/10 rounded-full flex items-center justify-center">
+                        <div className="w-10 h-10 bg-teal-50 text-accent-primary rounded-2xl flex items-center justify-center flex-shrink-0">
                           {getTypeIcon(type)}
                         </div>
                         <div>
@@ -570,7 +575,7 @@ export default function PaymentAccountSetup({
                         value={accountIdentifier}
                         onChange={(e) => setAccountIdentifier(e.target.value)}
                         placeholder="email, CPF, phone, or random key"
-                        className="w-full p-3 bg-surface-subtle border border-surface rounded-lg focus:outline-none focus:ring-2 focus:ring-accent-primary"
+                        className={INPUT_CLASS}
                       />
                       <p className="text-xs text-text-subtle mt-1">Your PIX key can be an email, CPF, phone number, or random key</p>
                     </div>
@@ -590,9 +595,9 @@ export default function PaymentAccountSetup({
                       <button
                         key={provider.name}
                         onClick={() => setSelectedInstitution(provider.name)}
-                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-lg transition-colors flex items-center gap-4 text-left"
+                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-2xl border border-hairline transition-colors flex items-center gap-4 text-left cursor-pointer"
                       >
-                        <div className="w-10 h-10 bg-accent-primary/10 rounded-full flex items-center justify-center">
+                        <div className="w-10 h-10 bg-teal-50 text-accent-primary rounded-2xl flex items-center justify-center flex-shrink-0">
                           {provider.type === "bank" ? <FiCreditCard className="w-5 h-5" /> : <FiSmartphone className="w-5 h-5" />}
                         </div>
                         <div>
@@ -617,9 +622,9 @@ export default function PaymentAccountSetup({
                       <button
                         key={provider.name}
                         onClick={() => setSelectedInstitution(provider.name)}
-                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-lg transition-colors flex items-center gap-4 text-left"
+                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-2xl border border-hairline transition-colors flex items-center gap-4 text-left cursor-pointer"
                       >
-                        <div className="w-10 h-10 bg-accent-primary/10 rounded-full flex items-center justify-center">
+                        <div className="w-10 h-10 bg-teal-50 text-accent-primary rounded-2xl flex items-center justify-center flex-shrink-0">
                           <FiSmartphone className="w-5 h-5" />
                         </div>
                         <div>
@@ -642,9 +647,9 @@ export default function PaymentAccountSetup({
                       <button
                         key={provider.name}
                         onClick={() => setSelectedInstitution(provider.name)}
-                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-lg transition-colors flex items-center gap-4 text-left"
+                        className="w-full p-4 bg-surface-subtle hover:bg-surface rounded-2xl border border-hairline transition-colors flex items-center gap-4 text-left cursor-pointer"
                       >
-                        <div className="w-10 h-10 bg-accent-primary/10 rounded-full flex items-center justify-center">
+                        <div className="w-10 h-10 bg-teal-50 text-accent-primary rounded-2xl flex items-center justify-center flex-shrink-0">
                           <FiCreditCard className="w-5 h-5" />
                         </div>
                         <div>
@@ -688,7 +693,7 @@ export default function PaymentAccountSetup({
                         value={accountIdentifier}
                         onChange={(e) => setAccountIdentifier(e.target.value)}
                         placeholder={labels.primaryPlaceholder}
-                        className="w-full p-3 bg-surface-subtle border border-surface rounded-lg focus:outline-none focus:ring-2 focus:ring-accent-primary"
+                        className={INPUT_CLASS}
                       />
                     </div>
 
@@ -703,7 +708,7 @@ export default function PaymentAccountSetup({
                           value={accountNumber}
                           onChange={(e) => setAccountNumber(e.target.value)}
                           placeholder="Account number"
-                          className="w-full p-3 bg-surface-subtle border border-surface rounded-lg focus:outline-none focus:ring-2 focus:ring-accent-primary"
+                          className={INPUT_CLASS}
                         />
                       </div>
                     )}
@@ -723,7 +728,7 @@ export default function PaymentAccountSetup({
                         value={accountName}
                         onChange={(e) => setAccountName(e.target.value)}
                         placeholder="e.g., John Doe"
-                        className="w-full p-3 bg-surface-subtle border border-surface rounded-lg focus:outline-none focus:ring-2 focus:ring-accent-primary"
+                        className={INPUT_CLASS}
                       />
                     </div>
 

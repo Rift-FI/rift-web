@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router";
+import { Blob, MascotSlot, MicroLabel } from "@/v2/ui/brand";
 
 /**
  * Smart invite link: wallet.riftfi.com/r/:code
@@ -60,8 +61,14 @@ export default function Invite() {
   }, [code, navigate]);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-surface px-6 text-center">
-      <p className="text-[14px] text-ink-3">Taking you to Rift…</p>
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-canvas px-6 text-center">
+      <Blob color="lime" variant={1} size={340} className="absolute -left-24 -top-24" opacity={0.16} />
+      <Blob color="violet" variant={3} size={300} className="absolute -bottom-24 -right-24" opacity={0.16} />
+      <div className="relative z-10 flex flex-col items-center gap-4">
+        <MascotSlot pose="loading" size={112} />
+        <MicroLabel>You're invited</MicroLabel>
+        <p className="text-[15px] font-medium text-ink-2">Taking you to Rift…</p>
+      </div>
     </div>
   );
 }

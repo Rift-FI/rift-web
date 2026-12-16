@@ -35,8 +35,8 @@ export function useGestureConfirm() {
 
 export function ConfirmPasskeyPrompt(props: { onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="mt-5 rounded-xl border border-accent-primary/20 bg-accent-primary/5 p-4" data-testid="confirm-passkey">
-      <p className="text-[13px] text-text-default">
+    <div className="mt-5 rounded-2xl border border-accent-primary/20 bg-violet-soft p-4" data-testid="confirm-passkey">
+      <p className="text-[13px] text-ink">
         Passkey created. Tap once more so your device can confirm it works.
       </p>
       <div className="mt-3 flex gap-3">

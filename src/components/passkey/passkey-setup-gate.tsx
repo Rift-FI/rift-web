@@ -48,7 +48,7 @@ export default function PasskeySetupGate() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0F2A38]/60 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-midnight/70 backdrop-blur-[8px] p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Secure your wallet with a passkey"
@@ -69,11 +69,11 @@ export default function PasskeySetupGate() {
                 deferPasskeySetup();
                 setDeferred(true);
               }}
-              className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/20"
+              className="rounded-full border border-hairline-strong bg-surface-subtle px-4 py-2 text-[14px] font-semibold text-ink transition-colors hover:bg-surface"
             >
               View my account for now
             </button>
-            <p className="text-center text-xs text-white/70">
+            <p className="text-center text-[12px] text-cream/70">
               You can look around, but you will not be able to send money until a passkey is set up.
             </p>
           </div>

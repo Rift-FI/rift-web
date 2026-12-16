@@ -17,6 +17,7 @@ import {
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { friendlyApiErrorMessage } from "@/lib/apiError";
 import ActionButton from "@/components/ui/action-button";
+import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
 import rift from "@/lib/rift";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 import DesktopPageLayout from "@/components/layouts/desktop-page-layout";
@@ -195,10 +196,11 @@ export default function EmailCode(props: Props) {
             className={`w-full h-full ${isDesktop ? "p-8" : "p-4 pb-0 flex flex-col"}`}
           >
             <div className={isDesktop ? "max-w-md mx-auto" : "flex-1 flex flex-col min-h-0 overflow-y-auto"}>
-              <h1 className={`font-semibold ${isDesktop ? "text-2xl mb-2" : "text-md"}`}>
-                Verification Code
-              </h1>
-              <p className={`${isDesktop ? "text-base mb-8" : "text-sm mb-6"} text-ink-3`}>
+              <MicroLabel>Verify</MicroLabel>
+              <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
+                Enter the <Emphasis mark="squiggle" color="lime">code.</Emphasis>
+              </PosterTitle>
+              <p className={`mt-3 ${isDesktop ? "text-base mb-8" : "text-sm mb-6"} text-ink-3`}>
                 We've sent a verification code to{" "}
                 <span className="font-medium text-accent-primary">{userEmail}</span>
               </p>
@@ -210,11 +212,11 @@ export default function EmailCode(props: Props) {
                   maxLength={6}
                   inputMode="text"
                 >
-                  <InputOTPGroup className={isDesktop ? "gap-4" : "gap-2"}>
-                    <InputOTPSlot index={0} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : ""} />
-                    <InputOTPSlot index={1} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : ""} />
-                    <InputOTPSlot index={2} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : ""} />
-                    <InputOTPSlot index={3} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : ""} />
+                  <InputOTPGroup className={isDesktop ? "gap-4" : "gap-2.5"}>
+                    <InputOTPSlot index={0} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : "!rounded-md"} />
+                    <InputOTPSlot index={1} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : "!rounded-md"} />
+                    <InputOTPSlot index={2} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : "!rounded-md"} />
+                    <InputOTPSlot index={3} className={isDesktop ? "!h-20 !w-20 !text-3xl !rounded-2xl" : "!rounded-md"} />
                   </InputOTPGroup>
                 </InputOTP>
               </div>
@@ -227,7 +229,7 @@ export default function EmailCode(props: Props) {
                 <button
                   onClick={handleSendOTP}
                   disabled={sendOTPMutation?.isPending}
-                  className={`${isDesktop ? "text-base" : "text-sm"} font-medium text-accent-secondary cursor-pointer hover:opacity-80 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed`}
+                  className={`${isDesktop ? "text-base" : "text-sm"} font-semibold text-accent-primary cursor-pointer hover:opacity-80 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed`}
                 >
                   Resend
                 </button>
@@ -236,10 +238,9 @@ export default function EmailCode(props: Props) {
                 )}
               </div>
 
-              <div className={`flex flex-row flex-nowrap gap-3 ${isDesktop ? "max-w-md mx-auto" : "sticky bottom-0 -mx-4 px-4 py-3 border-t border-border bg-app-background pb-[max(0.75rem,env(safe-area-inset-bottom))]"}`}>
+              <div className={`flex flex-row flex-nowrap gap-3 ${isDesktop ? "max-w-md mx-auto" : "sticky bottom-0 -mx-4 px-4 py-3 border-t border-hairline bg-canvas pb-[max(0.75rem,env(safe-area-inset-bottom))]"}`}>
                 <ActionButton
                   disabled={!ENABLED}
-                  variant="secondary"
                   loading={
                     (flowType == "login" && flow.signInMutation?.isPending) ||
                     (flowType != "login" &&

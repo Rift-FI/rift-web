@@ -15,6 +15,7 @@ import { AtSign, X } from "lucide-react";
 import { useMyHandle } from "@/hooks/data/use-username";
 import useWalletStatus from "@/hooks/wallet/use-wallet-status";
 import { passkeySetupDeferred } from "@/lib/passkeyBlocked";
+import { SpeechBubble } from "@/v2/ui/brand";
 import HandleClaimForm from "@/v2/pages/profile/handle-claim-form";
 import { dismissHandlePrompt, handlePromptDismissed, shouldPromptForHandle } from "./handle-prompt-state";
 
@@ -59,7 +60,7 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
 
   return (
     <div
-      className="fixed inset-0 z-[55] flex items-end justify-center overflow-y-auto overscroll-contain bg-[#0b1214]/50 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[55] flex items-end justify-center overflow-y-auto overscroll-contain bg-midnight/70 backdrop-blur-[8px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="handle-prompt-title"
@@ -70,16 +71,16 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
         if (e.target === e.currentTarget) close();
       }}
     >
-      <div className="my-auto w-full max-w-[420px] flex-shrink-0 rounded-t-2xl border border-hairline bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal sm:rounded-2xl sm:p-6 sm:pb-6">
+      <div className="my-auto w-full max-w-[420px] flex-shrink-0 rounded-t-[36px] border border-hairline bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal sm:rounded-3xl sm:p-6 sm:pb-6">
+        <span aria-hidden="true" className="mx-auto mb-4 block h-1 w-10 rounded-full bg-ink/20 sm:hidden" />
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-teal-50">
+          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-violet-soft">
             <AtSign className="h-4 w-4 text-accent-primary" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="handle-prompt-title" className="text-[16px] font-semibold text-ink">
+            <h2 id="handle-prompt-title" className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">
               Pick your username
             </h2>
-            <p className="mt-0.5 text-[13.5px] text-ink-3">People send you money with your username.</p>
           </div>
           <button
             type="button"
@@ -91,6 +92,10 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+
+        <SpeechBubble tail="top-left" className="mt-3">
+          People pay you by your @name.
+        </SpeechBubble>
 
         <div className="mt-4">
           {/*

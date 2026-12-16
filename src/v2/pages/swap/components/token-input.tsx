@@ -82,7 +82,7 @@ export default function TokenInput(props: Props) {
                   {...field}
                   className={cn(
                     "w-full text-4xl font-medium placeholder:text-muted-foreground placeholder:text-4xl border-none outline-none",
-                    IS_VALID_FROM_AMOUNT ? "text-white" : "text-danger"
+                    IS_VALID_FROM_AMOUNT ? "text-ink" : "text-danger"
                   )}
                   readOnly={position == "to" ? true : false}
                   type="number"

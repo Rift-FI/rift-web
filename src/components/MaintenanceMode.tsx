@@ -16,7 +16,7 @@ const MaintenanceMode: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <div className="w-full max-w-md text-center">
         {/* mono micro-label */}
         <p className="mb-5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-ink-3">
-          [ Rift &middot; Status ]
+          Rift &middot; Status
         </p>
 
         {/* Poster headline — one emphasized word (violet, never lime text) */}

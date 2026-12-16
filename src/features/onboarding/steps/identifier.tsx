@@ -17,6 +17,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import ActionButton from "@/components/ui/action-button";
+import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { friendlyApiErrorMessage } from "@/lib/apiError";
 import COUNTRY_PHONES from "@/lib/country-phones";
@@ -145,10 +146,13 @@ export default function Identifier(props: Props) {
       className={`w-full h-full ${isDesktop ? "p-8" : "p-4 pb-0 flex flex-col"}`}
     >
       <div className={isDesktop ? "max-w-md mx-auto" : "flex-1 flex flex-col min-h-0 overflow-y-auto"}>
-        <p className={`font-medium ${isDesktop ? "text-xl mb-2" : "text-md"}`}>Phone</p>
-        <p className={`${isDesktop ? "text-base mb-6" : "text-sm mb-4"}`}>Enter your phone number to continue</p>
+        <MicroLabel>Your number</MicroLabel>
+        <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
+          What&apos;s your <Emphasis mark="squiggle" color="lime">number?</Emphasis>
+        </PosterTitle>
+        <p className={`mt-3 text-ink-3 ${isDesktop ? "text-base mb-6" : "text-sm mb-4"}`}>We&apos;ll text you a code to verify it.</p>
 
-        <div className={`flex flex-row w-full gap-1 ${isDesktop ? "mt-6" : "mt-4"} border-2 border-accent-primary/20 rounded-2xl bg-card p-1`}>
+        <div className={`flex flex-row w-full items-stretch ${isDesktop ? "mt-6" : "mt-4"} overflow-hidden rounded-lg border border-hairline-strong bg-surface-subtle transition-colors focus-within:border-accent-solid focus-within:ring-2 focus-within:ring-accent-solid`}>
         <Controller
           control={form.control}
           name="country"
@@ -166,10 +170,10 @@ export default function Identifier(props: Props) {
                 }}
               >
                 <DrawerTrigger>
-                  <div className={`border-r-2 border-accent-primary/20 ${isDesktop ? "px-4 py-3" : "px-[0.75rem] py-2"} h-full rounded-l-2xl hover:bg-accent-primary/5 transition-colors`}>
-                    <div className="w-fit h-full flex flex-row gap-x-2 items-center justify-center">
+                  <div className="flex h-14 items-center border-r border-hairline-strong px-4 transition-colors hover:bg-surface">
+                    <div className="w-fit flex flex-row gap-x-2 items-center justify-center">
                       {countryDetails.flag}
-                      <span className={`${isDesktop ? "text-sm" : "text-xs"} font-semibold`}>
+                      <span className="text-[15px] font-semibold text-ink">
                         {countryDetails.code}
                       </span>
                     </div>
@@ -181,10 +185,10 @@ export default function Identifier(props: Props) {
                     <DrawerDescription>Phone contry-code</DrawerDescription>
                   </DrawerHeader>
 
-                  <div className="w-full flex flex-row items-center gap-x-2 px-3 py-3 bg-app-background border-b-1 border-border">
-                    <SearchIcon className="text-muted-foreground" size={18} />
+                  <div className="w-full flex flex-row items-center gap-x-2 px-3 py-3 bg-canvas border-b border-hairline">
+                    <SearchIcon className="text-ink-3" size={18} />
                     <input
-                      className="flex bg-transparent border-none outline-none h-full text-foreground placeholder:text-muted-foreground flex-1"
+                      className="flex bg-transparent border-none outline-none h-full text-ink placeholder:text-ink-3/70 flex-1"
                       placeholder="Search..."
                       value={PHONE_SEARCH_FILTER || ""}
                       onChange={(e) =>
@@ -206,12 +210,12 @@ export default function Identifier(props: Props) {
                             flow.stateControl.setValue("phonesearchfilter", "");
                           }}
                           key={country.code + idx}
-                          className="w-full flex flex-row items-center justify-between gap-x-2 py-3 cursor-pointer"
+                          className="w-full flex flex-row items-center justify-between gap-x-2 py-3 cursor-pointer rounded-xl px-2 hover:bg-surface-subtle transition-colors"
                         >
-                          <p className="text-sm">{country.countryname}</p>
+                          <p className="text-sm text-ink">{country.countryname}</p>
                           <div className="flex flex-row items-center gap-x-2 w-[15%]">
                             <p>{country.flag}</p>
-                            <p className="text-sm font-medium">
+                            <p className="text-sm font-medium text-ink-2">
                               {country.code}
                             </p>
                           </div>
@@ -231,8 +235,10 @@ export default function Identifier(props: Props) {
             return (
               <input
                 type="tel"
-                className={`w-full flex flex-row items-center ${isDesktop ? "text-base px-4 py-4" : "text-sm px-2 py-3.5"} outline-none rounded-r-2xl`}
-                placeholder="000 - 000 - 000"
+                inputMode="tel"
+                autoComplete="tel"
+                className="h-14 w-full flex-1 bg-transparent px-4 text-[15px] text-ink placeholder:text-ink-3/70 outline-none"
+                placeholder="000 000 000"
                 value={field.value || ""}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
@@ -243,25 +249,23 @@ export default function Identifier(props: Props) {
         />
       </div>
 
-        <div className={`flex flex-row flex-nowrap gap-3 ${isDesktop ? "mt-8 max-w-md mx-auto p-4 py-2" : "sticky bottom-0 -mx-4 px-4 py-3 border-t border-border bg-app-background pb-[max(0.75rem,env(safe-area-inset-bottom))]"}`}>
-          <button
+        <div className={`flex flex-row flex-nowrap gap-3 ${isDesktop ? "mt-8 max-w-md mx-auto p-4 py-2" : "sticky bottom-0 -mx-4 px-4 py-3 border-t border-hairline bg-canvas pb-[max(0.75rem,env(safe-area-inset-bottom))]"}`}>
+          <ActionButton
             onClick={() => flow.gotBack()}
-            className={`flex items-center justify-center ${isDesktop ? "flex-1 py-2.5 px-4" : "w-[48%] py-2.5 px-3"} rounded-2xl text-sm font-medium bg-accent-primary text-white hover:opacity-90 transition-opacity`}
+            variant="ghost"
+            className={isDesktop ? "flex-1" : "w-[48%]"}
           >
             Go Back
-          </button>
+          </ActionButton>
 
-          <button
-            disabled={!ENABLE_CONTINUE || sendOTPMutation.isPending}
+          <ActionButton
+            disabled={!ENABLE_CONTINUE}
+            loading={sendOTPMutation.isPending}
             onClick={form.handleSubmit(handleSubmit, handleError)}
-            className={`flex items-center justify-center ${isDesktop ? "flex-1 py-2.5 px-4" : "w-[48%] py-2.5 px-3"} rounded-2xl text-sm font-medium bg-accent-secondary text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed`}
+            className={isDesktop ? "flex-1" : "w-[48%]"}
           >
-            {sendOTPMutation.isPending ? (
-              <span className="opacity-70">Loading...</span>
-            ) : (
-              "Continue"
-            )}
-          </button>
+            Continue
+          </ActionButton>
         </div>
       </div>
     </motion.div>

@@ -150,7 +150,7 @@ export default function RecoverAccount() {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="w-full h-screen flex flex-col bg-app-background"
+      className="w-full h-screen flex flex-col bg-canvas"
     >
       <div
         className={`flex-1 flex flex-col items-center ${
@@ -160,7 +160,7 @@ export default function RecoverAccount() {
         <div className={`w-full ${isDesktop ? "max-w-md" : "max-w-sm"}`}>
           {/* Icon */}
           <div className="flex justify-center mb-6">
-            <div className="w-14 h-14 bg-accent-primary/10 rounded-full flex items-center justify-center">
+            <div className="w-14 h-14 bg-violet-soft rounded-full flex items-center justify-center">
               <FiUser className="w-7 h-7 text-accent-primary" />
             </div>
           </div>
@@ -170,13 +170,13 @@ export default function RecoverAccount() {
               {/* Heading */}
               <div className="text-center mb-6">
                 <h1
-                  className={`${
-                    isDesktop ? "text-2xl" : "text-xl"
-                  } font-semibold text-text-default mb-2`}
+                  className={`font-display font-extrabold tracking-[-0.02em] text-ink mb-2 ${
+                    isDesktop ? "text-[28px]" : "text-[22px]"
+                  }`}
                 >
                   Recover Your Account
                 </h1>
-                <p className="text-sm text-text-subtle">
+                <p className="text-sm text-ink-3">
                   Enter your new {identifierType === "email" ? "email address" : "phone number"} to regain access
                 </p>
               </div>
@@ -188,7 +188,7 @@ export default function RecoverAccount() {
                   className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all ${
                     identifierType === "email"
                       ? "bg-card text-accent-primary shadow-sm"
-                      : "text-text-subtle"
+                      : "text-ink-3"
                   }`}
                 >
                   <FiMail className="w-4 h-4" />
@@ -199,7 +199,7 @@ export default function RecoverAccount() {
                   className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all ${
                     identifierType === "phone"
                       ? "bg-card text-accent-primary shadow-sm"
-                      : "text-text-subtle"
+                      : "text-ink-3"
                   }`}
                 >
                   <FiSmartphone className="w-4 h-4" />
@@ -210,27 +210,27 @@ export default function RecoverAccount() {
               {/* Input */}
               {identifierType === "email" ? (
                 <div className="mb-6">
-                  <label className="text-sm font-medium text-text-default mb-1.5 block">
+                  <label className="text-sm font-medium text-ink mb-1.5 block">
                     New Email Address
                   </label>
-                  <div className="flex items-center rounded-2xl px-4 py-3.5 bg-card border-2 border-hairline focus-within:border-accent-primary/40 transition-colors">
-                    <FiMail className="w-4 h-4 text-text-subtle mr-3" />
+                  <div className="flex h-14 items-center rounded-lg px-4 bg-surface-subtle border border-hairline-strong transition-colors focus-within:border-accent-solid focus-within:ring-2 focus-within:ring-accent-solid">
+                    <FiMail className="w-4 h-4 text-ink-3 mr-3" />
                     <input
                       type="email"
                       inputMode="email"
                       value={newIdentifier}
                       onChange={(e) => setNewIdentifier(e.target.value)}
                       placeholder="your-email@example.com"
-                      className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                      className="flex-1 bg-transparent border-none outline-none text-[15px] text-ink placeholder:text-ink-3/70"
                     />
                   </div>
                 </div>
               ) : (
                 <div className="mb-6">
-                  <label className="text-sm font-medium text-text-default mb-1.5 block">
+                  <label className="text-sm font-medium text-ink mb-1.5 block">
                     New Phone Number
                   </label>
-                  <div className="flex rounded-2xl border-2 border-hairline focus-within:border-accent-primary/40 transition-colors overflow-hidden bg-card">
+                  <div className="flex rounded-lg border border-hairline-strong transition-colors overflow-hidden bg-surface-subtle focus-within:border-accent-solid focus-within:ring-2 focus-within:ring-accent-solid">
                     <Drawer
                       open={countryDrawer.isOpen}
                       onClose={countryDrawer.onClose}
@@ -239,12 +239,12 @@ export default function RecoverAccount() {
                       }
                     >
                       <DrawerTrigger>
-                        <div className="border-r border-hairline px-3 py-3.5 flex items-center gap-1 cursor-pointer hover:bg-surface-subtle transition-colors">
+                        <div className="h-14 border-r border-hairline-strong px-3 flex items-center gap-1 cursor-pointer hover:bg-surface transition-colors">
                           <span className="text-base">{countryDetails.flag}</span>
-                          <span className="text-xs font-medium text-text-default">
+                          <span className="text-xs font-semibold text-ink">
                             {countryDetails.code}
                           </span>
-                          <ChevronDown className="w-3 h-3 text-text-subtle" />
+                          <ChevronDown className="w-3 h-3 text-ink-3" />
                         </div>
                       </DrawerTrigger>
                       <DrawerContent className="min-h-fit h-[60vh]">
@@ -253,10 +253,10 @@ export default function RecoverAccount() {
                           <DrawerDescription>Select country code</DrawerDescription>
                         </DrawerHeader>
 
-                        <div className="w-full flex items-center gap-2 px-3 py-3 bg-app-background border-b border-border">
-                          <SearchIcon className="text-muted-foreground" size={18} />
+                        <div className="w-full flex items-center gap-2 px-3 py-3 bg-canvas border-b border-hairline">
+                          <SearchIcon className="text-ink-3" size={18} />
                           <input
-                            className="flex-1 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                            className="flex-1 bg-transparent border-none outline-none text-ink placeholder:text-ink-3/70 text-sm"
                             placeholder="Search..."
                             value={phoneSearch}
                             onChange={(e) => setPhoneSearch(e.target.value)}
@@ -272,12 +272,12 @@ export default function RecoverAccount() {
                                 countryDrawer.onClose();
                                 setPhoneSearch("");
                               }}
-                              className="w-full flex items-center justify-between py-3 cursor-pointer"
+                              className="w-full flex items-center justify-between py-3 cursor-pointer rounded-xl px-2 hover:bg-surface-subtle transition-colors"
                             >
-                              <p className="text-sm">{country.countryname}</p>
+                              <p className="text-sm text-ink">{country.countryname}</p>
                               <div className="flex items-center gap-2">
                                 <p>{country.flag}</p>
-                                <p className="text-sm font-medium">{country.code}</p>
+                                <p className="text-sm font-medium text-ink-2">{country.code}</p>
                               </div>
                             </div>
                           ))}
@@ -290,7 +290,7 @@ export default function RecoverAccount() {
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
                       placeholder="Phone number"
-                      className="flex-1 px-3 py-3.5 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                      className="flex-1 h-14 px-3 bg-transparent border-none outline-none text-[15px] text-ink placeholder:text-ink-3/70"
                     />
                   </div>
                 </div>
@@ -306,15 +306,14 @@ export default function RecoverAccount() {
                     : !phoneNumber || phoneNumber.length < 6)
                 }
                 loading={isSendingOtp}
-                variant="secondary"
-                className="w-full rounded-2xl"
+                className="w-full"
               >
                 Send Verification Code
               </ActionButton>
 
               <button
                 onClick={() => navigate("/auth")}
-                className="w-full text-center text-sm text-text-subtle mt-4 hover:text-accent-primary transition-colors"
+                className="w-full text-center text-sm text-ink-3 mt-4 hover:text-accent-primary transition-colors"
               >
                 Back to Sign In
               </button>
@@ -326,15 +325,15 @@ export default function RecoverAccount() {
               {/* Heading */}
               <div className="text-center mb-6">
                 <h1
-                  className={`${
-                    isDesktop ? "text-2xl" : "text-xl"
-                  } font-semibold text-text-default mb-2`}
+                  className={`font-display font-extrabold tracking-[-0.02em] text-ink mb-2 ${
+                    isDesktop ? "text-[28px]" : "text-[22px]"
+                  }`}
                 >
                   Verify Your {identifierType === "email" ? "Email" : "Phone"}
                 </h1>
-                <p className="text-sm text-text-subtle">
+                <p className="text-sm text-ink-3">
                   Enter the code sent to{" "}
-                  <span className="font-medium text-text-default">
+                  <span className="font-medium text-ink">
                     {identifierType === "email"
                       ? newIdentifier
                       : `${countryCode}${phoneNumber}`}
@@ -350,15 +349,15 @@ export default function RecoverAccount() {
                   maxLength={identifierType === "phone" ? 6 : 4}
                   inputMode={identifierType === "email" ? "text" : "numeric"}
                 >
-                  <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                    <InputOTPSlot index={3} />
+                  <InputOTPGroup className="gap-2.5">
+                    <InputOTPSlot index={0} className="!rounded-md" />
+                    <InputOTPSlot index={1} className="!rounded-md" />
+                    <InputOTPSlot index={2} className="!rounded-md" />
+                    <InputOTPSlot index={3} className="!rounded-md" />
                     {identifierType === "phone" && (
                       <>
-                        <InputOTPSlot index={4} />
-                        <InputOTPSlot index={5} />
+                        <InputOTPSlot index={4} className="!rounded-md" />
+                        <InputOTPSlot index={5} className="!rounded-md" />
                       </>
                     )}
                   </InputOTPGroup>
@@ -382,15 +381,14 @@ export default function RecoverAccount() {
                   otpCode.length < (identifierType === "phone" ? 6 : 4)
                 }
                 loading={isSubmitting}
-                variant="secondary"
-                className="w-full rounded-2xl"
+                className="w-full"
               >
                 Verify & Recover Account
               </ActionButton>
 
               <button
                 onClick={() => setStep("new-identifier")}
-                className="w-full text-center text-sm text-text-subtle mt-4 hover:text-accent-primary transition-colors"
+                className="w-full text-center text-sm text-ink-3 mt-4 hover:text-accent-primary transition-colors"
               >
                 Go Back
               </button>

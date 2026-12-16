@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowRight, ArrowUpRight, Eye, EyeOff, Landmark, Loader2, Plus, RefreshCw, X, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Landmark, Loader2, MoreHorizontal, Plus, RefreshCw, X, Zap } from "lucide-react";
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import useCountryDetection from "@/hooks/data/use-country-detection";
@@ -15,17 +15,22 @@ import { usePlatformDetection } from "@/utils/platform";
 import { backButton } from "@telegram-apps/sdk-react";
 import RedirectLinks from "@/features/redirectlinks";
 import { usePayments, type Payment } from "@/v2/lib/payments";
-import { Skeleton, formatMoney } from "@/v2/ui";
+import { Button, Card, EmptyState, Skeleton, SkeletonRows, formatMoney } from "@/v2/ui";
+import {
+  Blob,
+  Doodle,
+  Emphasis,
+  HeroBalanceCard,
+  MascotSlot,
+  PosterTitle,
+  PromoBanner,
+  QuickActions,
+  type QuickActionItem,
+} from "@/v2/ui/brand";
 import { CurrencyPicker, Flag } from "@/v2/ui/currency-picker";
 import { PaymentDrawer, PaymentListItem } from "@/v2/pages/payments/components";
 
 type EventName = "SEND_BUTTON_CLICKED" | "RECEIVE_BUTTON_CLICKED" | "TOPUP_BUTTON_CLICKED" | "WITHDRAW_BUTTON_CLICKED";
-
-const ACTIONS: { id: string; label: string; icon: typeof ArrowUpRight; to: string; event: EventName }[] = [
-  { id: "send", label: "Send", icon: ArrowUpRight, to: "/app/send", event: "SEND_BUTTON_CLICKED" },
-  { id: "add-funds", label: "Add funds", icon: Plus, to: "/app/add-funds", event: "TOPUP_BUTTON_CLICKED" },
-  { id: "withdraw", label: "Withdraw", icon: Landmark, to: "/app/withdraw", event: "WITHDRAW_BUTTON_CLICKED" },
-];
 
 const CARDS = [
   { id: "receive", title: "Add USDC/USDT", body: "Your wallet address and QR to receive stablecoins.", cta: "Show address", to: "/app/add-funds?tab=address", tone: "brand" as const },
@@ -49,7 +54,7 @@ function RateChip({ code, iso }: { code: SupportedCurrency; iso: string }) {
   const { data, isLoading } = useOfframpFeePreview(code);
   const rate = data?.buying_rate || data?.rate;
   return (
-    <li className="flex flex-shrink-0 items-center gap-2.5 rounded-full bg-card px-3.5 py-2 ring-1 ring-hairline" data-testid={`rate-${code}`}>
+    <li className="flex flex-shrink-0 items-center gap-2.5 rounded-full border border-hairline bg-card px-3.5 py-2" data-testid={`rate-${code}`}>
       <Flag iso={iso} />
       <span className="text-[13px] font-semibold text-ink">{code}</span>
       <span className="text-[13px] text-ink-3 tabular-numeric">
@@ -80,30 +85,34 @@ function Carousel({ onGo }: { onGo: (to: string) => void }) {
         className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-testid="home-carousel"
       >
-        {CARDS.map((c, i) => (
-          <li key={c.id} className="w-full flex-none snap-start snap-always" aria-roledescription="slide" aria-label={`${i + 1} of ${CARDS.length}`}>
-            <button
-              type="button"
-              onClick={() => onGo(c.to)}
-              className={cn(
-                "flex h-full min-h-[148px] w-full flex-col items-start rounded-3xl p-5 text-left transition-transform active:scale-[0.99] cursor-pointer",
-                c.tone === "brand" ? "bg-accent-solid text-white" : "bg-card text-ink ring-1 ring-hairline"
-              )}
-            >
-              <span className="text-[18px] font-semibold tracking-[-0.01em]">{c.title}</span>
-              <span className={cn("mt-1 text-[14px] leading-snug", c.tone === "brand" ? "text-white/80" : "text-ink-3")}>{c.body}</span>
-              <span
+        {CARDS.map((c, i) => {
+          const brand = c.tone === "brand";
+          return (
+            <li key={c.id} className="w-full flex-none snap-start snap-always" aria-roledescription="slide" aria-label={`${i + 1} of ${CARDS.length}`}>
+              <button
+                type="button"
+                onClick={() => onGo(c.to)}
                 className={cn(
-                  "mt-4 inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold",
-                  c.tone === "brand" ? "bg-[#ffffff] text-[#1c6168]" : "bg-teal-50 text-accent-primary"
+                  "relative flex h-full min-h-[152px] w-full flex-col items-start overflow-hidden rounded-3xl p-5 text-left transition-transform active:scale-[0.99] cursor-pointer",
+                  brand ? "border-2 border-midnight bg-accent-solid text-on-accent shadow-hard" : "border border-hairline bg-card text-ink"
                 )}
               >
-                {c.cta}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            </button>
-          </li>
-        ))}
+                {brand && <Doodle kind="sparkle" color="cream" size={22} className="absolute right-4 top-4" />}
+                <span className="font-display text-[19px] font-extrabold tracking-[-0.01em]">{c.title}</span>
+                <span className={cn("mt-1 text-[14px] leading-snug", brand ? "text-midnight/70" : "text-ink-3")}>{c.body}</span>
+                <span
+                  className={cn(
+                    "mt-auto inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-bold",
+                    brand ? "bg-midnight text-cream" : "bg-violet-soft text-accent-primary"
+                  )}
+                >
+                  {c.cta}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <div className="mt-3 flex justify-center gap-1" data-testid="carousel-dots">
         {CARDS.map((c, i) => (
@@ -125,8 +134,8 @@ function Carousel({ onGo }: { onGo: (to: string) => void }) {
 
 function Notice({ icon, title, body, onClick, onDismiss }: { icon: React.ReactNode; title: string; body?: string; onClick?: () => void; onDismiss?: () => void }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-hairline">
-      <span className="text-accent-primary">{icon}</span>
+    <div className="flex items-center gap-3 rounded-3xl border border-hairline bg-card px-4 py-3">
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-violet-soft text-accent-primary">{icon}</span>
       <button type="button" onClick={onClick} disabled={!onClick} className="min-w-0 flex-1 text-left disabled:cursor-default">
         <span className="block truncate text-[13.5px] font-semibold text-ink">{title}</span>
         {body && <span className="block truncate text-[12.5px] text-ink-3">{body}</span>}
@@ -220,110 +229,118 @@ export default function Home() {
     return () => backButton.unmount();
   }, [isTelegram]);
 
+  // The onboarding tour locates the Add funds action by id
+  // (getElementById("topup-button")). The QuickActions primitive can't carry
+  // an element id, so tag the rendered node once mounted.
+  const actionsRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    actionsRef.current?.querySelector('[data-testid="home-action-add-funds"]')?.setAttribute("id", "topup-button");
+  }, []);
+
   const go = (to: string, event?: EventName) => {
     if (event) logEvent(event);
     navigate(to);
   };
 
+  const toggleHidden = () =>
+    setHidden((v) => {
+      localStorage.setItem("rift_hide_balance", v ? "0" : "1");
+      return !v;
+    });
+
+  // Hero balance number. Never renders a failed read or a loading state as
+  // "$0": a skeleton covers loading, "$—" covers a failed read. `reveal`
+  // carries the hide toggle (same node is used for the hidden placeholder).
+  const renderBalance = (reveal: boolean) => {
+    if (balanceLoading && !balance) return <Skeleton className="h-11 w-44" />;
+    if (!balance && balanceError)
+      return (
+        <span data-testid="balance-unavailable" className="text-midnight/40">
+          $—
+        </span>
+      );
+    return <span data-testid="balance-amount">{reveal ? formatMoney(balance?.totalUsd ?? 0, "USD") : "$•••••"}</span>;
+  };
+
+  const quickActions: QuickActionItem[] = [
+    { icon: <ArrowUpRight className="h-5 w-5" strokeWidth={2.25} />, label: "Send", onClick: () => go("/app/send", "SEND_BUTTON_CLICKED"), testId: "home-action-send", "aria-label": "Send" },
+    { icon: <Plus className="h-5 w-5" strokeWidth={2.25} />, label: "Add funds", onClick: () => go("/app/add-funds", "TOPUP_BUTTON_CLICKED"), testId: "home-action-add-funds", "aria-label": "Add funds" },
+    { icon: <Landmark className="h-5 w-5" strokeWidth={2.25} />, label: "Withdraw", onClick: () => go("/app/withdraw", "WITHDRAW_BUTTON_CLICKED"), testId: "home-action-withdraw", "aria-label": "Withdraw" },
+    // Rendered as a link (not a button) → the "more" hub, and keeps the
+    // Send/Add funds/Withdraw action count unchanged.
+    { icon: <MoreHorizontal className="h-5 w-5" strokeWidth={2.25} />, label: "More", href: "/app/advanced", testId: "home-action-more", "aria-label": "More options" },
+  ];
+
   return (
-    <div className="mx-auto w-full max-w-[560px] px-4 pb-12 pt-6 sm:pt-10 lg:pt-14">
-      <h1 className="sr-only">Home</h1>
-      {/* Balance */}
-      <section id="balance-section" aria-label="Balance" className="text-center">
-        <div className="flex items-center justify-center gap-1">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3">Balance</p>
-          <button
-            type="button"
-            onClick={() => {
-              setHidden((v) => {
-                localStorage.setItem("rift_hide_balance", v ? "0" : "1");
-                return !v;
-              });
-            }}
-            aria-label={hidden ? "Show balance" : "Hide balance"}
-            aria-pressed={hidden}
-            className="rounded-full p-1.5 text-ink-3 hover:bg-surface-subtle hover:text-ink cursor-pointer"
-          >
-            {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              setRefreshing(true);
-              await refetch();
-              setRefreshing(false);
-            }}
-            aria-label="Refresh balance"
-            className="rounded-full p-1.5 text-ink-3 hover:bg-surface-subtle hover:text-ink cursor-pointer"
-          >
-            <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
-          </button>
+    <div className="relative mx-auto w-full max-w-[560px] px-4 pb-16 pt-6 sm:pt-10 lg:pt-14">
+      {/* Loud header */}
+      <header className="relative z-10 mb-5 flex items-start justify-between gap-3">
+        <div className="relative min-w-0">
+          <PosterTitle as="h1" size="display-l" emphasis="money" mark="squiggle" emphasisColor="lime" className="text-ink">
+            Your money.
+          </PosterTitle>
+          <Doodle kind="sparkle" color="lime" size={20} className="absolute -right-5 top-1" />
         </div>
-        <div className="mt-2" data-testid="balance-amount">
-          {balanceLoading && !balance ? (
-            <Skeleton className="mx-auto h-12 w-56" />
-          ) : !balance && balanceError ? (
-            // Never render a failed read as "$0".
-            <p className="text-[46px] font-semibold leading-none tracking-[-0.035em] text-ink-3 sm:text-[52px]" data-testid="balance-unavailable">
-              $—
-            </p>
-          ) : (
-            <p className="text-[46px] font-semibold leading-none tracking-[-0.035em] text-ink tabular-numeric sm:text-[52px]">
-              {hidden ? "$•••••" : formatMoney(balance?.totalUsd ?? 0, "USD")}
-            </p>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            setRefreshing(true);
+            await refetch();
+            setRefreshing(false);
+          }}
+          aria-label="Refresh balance"
+          className="mt-1 inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink-2 transition-colors hover:text-ink cursor-pointer"
+        >
+          <RefreshCw className={cn("h-[18px] w-[18px]", refreshing && "animate-spin")} />
+        </button>
+      </header>
+
+      {/* Balance hero */}
+      <div id="balance-section" className="relative z-10">
+        <HeroBalanceCard
+          label="Balance"
+          hidden={hidden}
+          onToggleHidden={toggleHidden}
+          balance={renderBalance(true)}
+          hiddenPlaceholder={renderBalance(false)}
+          secondary={
+            balance && displayCurrency !== "USD" && !hidden ? (
+              <span>&asymp; {formatMoney(balance.localAmount, displayCurrency)}</span>
+            ) : undefined
+          }
+          currencyPill={
+            <CurrencyPicker
+              variant="chip"
+              label="Balance currency"
+              value={displayCurrency}
+              codes={DISPLAY_CURRENCIES}
+              testId="balance-currency"
+              onChange={(code) => {
+                const c = code as SupportedCurrency;
+                setDisplayCurrency(c);
+                localStorage.setItem("selected_currency", c);
+                logEvent("CURRENCY_CHANGED", { currency: c });
+              }}
+            />
+          }
+          mascot={<MascotSlot pose="home" size={64} />}
+        />
         {(balanceStale || (!balance && balanceError)) && (
-          <p className="mt-2 text-[12.5px] text-ink-3" data-testid="balance-stale">
-            {balance ? `Couldn't refresh · as of ${new Date(balance.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Couldn't load your balance"}
+          <p className="mt-3 text-center text-[12.5px] text-ink-3" data-testid="balance-stale">
+            {balance
+              ? `Couldn't refresh · as of ${new Date(balance.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+              : "Couldn't load your balance"}
             {" · "}
-            <button type="button" onClick={() => refetch()} className="cursor-pointer font-medium text-accent-primary hover:underline">
+            <button type="button" onClick={() => refetch()} className="cursor-pointer font-semibold text-accent-primary hover:underline">
               Retry
             </button>
           </p>
         )}
-        <div className="mt-3 inline-flex items-center gap-2 text-[13.5px] text-ink-3">
-          {balance && displayCurrency !== "USD" && !hidden && (
-            <span className="tabular-numeric">&asymp; {formatMoney(balance.localAmount, displayCurrency)}</span>
-          )}
-          <CurrencyPicker
-            variant="chip"
-            label="Balance currency"
-            value={displayCurrency}
-            codes={DISPLAY_CURRENCIES}
-            testId="balance-currency"
-            onChange={(code) => {
-              const c = code as SupportedCurrency;
-              setDisplayCurrency(c);
-              localStorage.setItem("selected_currency", c);
-              logEvent("CURRENCY_CHANGED", { currency: c });
-            }}
-          />
-        </div>
-      </section>
+      </div>
 
-      {/* Actions */}
-      <nav aria-label="Wallet actions" data-testid="home-actions" className="mx-auto mt-8 grid max-w-[360px] grid-cols-3 gap-2">
-        {ACTIONS.map((a, i) => (
-          <button
-            key={a.id}
-            id={a.id === "add-funds" ? "topup-button" : `action-${a.id}`}
-            type="button"
-            data-testid={`home-action-${a.id}`}
-            onClick={() => go(a.to, a.event)}
-            className="group flex min-w-0 flex-col items-center gap-2 rounded-xl py-1 cursor-pointer"
-          >
-            <span
-              className={cn(
-                "flex h-14 w-14 items-center justify-center rounded-full transition-colors",
-                i === 0 ? "bg-accent-solid text-white group-hover:bg-accent-solid-hover" : "bg-card text-ink ring-1 ring-hairline group-hover:ring-hairline-strong"
-              )}
-            >
-              <a.icon className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
-            </span>
-            <span className="truncate text-[12.5px] font-medium text-ink-2">{a.label}</span>
-          </button>
-        ))}
+      {/* Quick actions */}
+      <nav ref={actionsRef} aria-label="Wallet actions" data-testid="home-actions" className="relative z-10 mt-6">
+        <QuickActions items={quickActions} />
       </nav>
 
       {(zeroBalance || firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0) && (
@@ -375,7 +392,7 @@ export default function Home() {
       {/* Rates */}
       <section aria-label="Rates" className="mt-8">
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-[15px] font-semibold text-ink">Rates</h2>
+          <h2 className="font-display text-[18px] font-extrabold tracking-[-0.01em] text-ink">Rates</h2>
           <span className="text-[12.5px] text-ink-3">1 USD</span>
         </div>
         <ul
@@ -390,37 +407,65 @@ export default function Home() {
 
       {/* Activity */}
       <section aria-label="Recent activity" className="mt-8">
-        <div className="mb-1 flex items-baseline justify-between">
-          <h2 className="text-[15px] font-semibold text-ink">Activity</h2>
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="font-display text-[18px] font-extrabold tracking-[-0.01em] text-ink">Activity</h2>
           {payments.length > 0 && (
-            <button type="button" onClick={() => navigate("/app/payments")} className="text-[13.5px] font-medium text-accent-primary hover:underline cursor-pointer">
+            <button type="button" onClick={() => navigate("/app/payments")} className="text-[13.5px] font-semibold text-accent-primary hover:underline cursor-pointer">
               See all
             </button>
           )}
         </div>
         {paymentsLoading && payments.length === 0 ? (
-          <div className="space-y-3 py-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-12 w-full" />
-            ))}
-          </div>
+          <Card className="overflow-hidden">
+            <SkeletonRows rows={3} />
+          </Card>
         ) : paymentsError && payments.length === 0 ? (
-          <p className="py-8 text-center text-[14px] text-ink-3" data-testid="activity-error">
-            Couldn{"’"}t load activity.{" "}
-            <button type="button" onClick={() => refetchPayments()} className="cursor-pointer font-medium text-accent-primary hover:underline">
-              Retry
-            </button>
-          </p>
+          <Card className="overflow-hidden">
+            <p className="px-6 py-10 text-center text-[14px] text-ink-3" data-testid="activity-error">
+              Couldn{"’"}t load activity.{" "}
+              <button type="button" onClick={() => refetchPayments()} className="cursor-pointer font-semibold text-accent-primary hover:underline">
+                Retry
+              </button>
+            </p>
+          </Card>
         ) : payments.length === 0 ? (
-          <p className="py-8 text-center text-[14px] text-ink-3">No payments yet.</p>
+          <Card className="overflow-hidden">
+            <EmptyState
+              icon={<Plus className="h-5 w-5" />}
+              title="No moves yet."
+              description="Your payments show up here. Add money to get started."
+              action={
+                <Button onClick={() => go("/app/add-funds", "TOPUP_BUTTON_CLICKED")}>
+                  Add money
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              }
+            />
+          </Card>
         ) : (
-          <ul className="-mx-4 divide-y divide-hairline">
-            {payments.slice(0, 5).map((p) => (
-              <PaymentListItem key={p.id} payment={p} onOpen={setOpenPayment} />
-            ))}
-          </ul>
+          <Card className="overflow-hidden">
+            <ul className="divide-y divide-hairline">
+              {payments.slice(0, 5).map((p) => (
+                <PaymentListItem key={p.id} payment={p} onOpen={setOpenPayment} />
+              ))}
+            </ul>
+          </Card>
         )}
       </section>
+
+      {/* Promo */}
+      <PromoBanner
+        className="mt-8"
+        variant="violet"
+        headline={
+          <>
+            Get paid, <Emphasis mark="squiggle" color="lime">anywhere.</Emphasis>
+          </>
+        }
+        description="One link. Any wallet. Straight to you."
+        cta={{ label: "Create a link", onClick: () => navigate("/app/add-funds?tab=link"), "aria-label": "Create a payment link" }}
+        art={<Blob color="lime" variant={3} size={220} opacity={0.9} className="translate-x-12 translate-y-2" />}
+      />
 
       <PaymentDrawer payment={openPayment} onClose={() => setOpenPayment(null)} />
       <RedirectLinks isOpen={redirectOpen} onClose={() => setRedirectOpen(false)} redirectType={redirectType} />

@@ -221,7 +221,7 @@ export function AddMoneySheet({
                 className={cn(
                   "h-9 flex-1 cursor-pointer rounded-lg text-[13.5px] font-semibold transition-colors duration-150",
                   Number(amount) === p
-                    ? "bg-accent-solid text-white"
+                    ? "bg-accent-solid text-on-accent"
                     : "border border-hairline bg-card text-ink-2 hover:text-ink",
                 )}
               >

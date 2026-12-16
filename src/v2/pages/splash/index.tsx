@@ -118,5 +118,7 @@ export default function Splash() {
     }
   }, [isTelegram]);
 
-  return <div />;
+  // Redirect-only shim: no interactive UI. Render a full-bleed brand surface
+  // (not a bare white div) so there is no unstyled flash before navigate().
+  return <div className="h-[100dvh] w-full bg-canvas" aria-hidden="true" />;
 }

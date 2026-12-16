@@ -14,6 +14,7 @@ import {
 } from "@/lib/device";
 import { effectiveStatus, formatWhen, startRecovery, useCountdownTo, useDevicePolicy, useDevices, useThisDevice, verifyRecovery } from "@/v2/lib/devices";
 import { Button, INPUT_CLASS } from "@/v2/ui";
+import { MicroLabel } from "@/v2/ui/brand";
 
 /* A blocked money action already shows the calm panel: drop its error toast. */
 const originalError = toast.error;
@@ -75,7 +76,7 @@ function DeviceStrip({ status, coolingOffUntil, onOpen }: { status: string; cool
       type="button"
       onClick={onOpen}
       data-testid="device-strip"
-      className="flex w-full flex-shrink-0 items-center gap-2.5 border-b border-hairline bg-surface-subtle px-4 py-2.5 text-left text-[13.5px] text-ink transition-colors hover:bg-teal-50 sm:px-6 cursor-pointer"
+      className="flex w-full flex-shrink-0 items-center gap-2.5 border-b border-hairline bg-surface-subtle px-4 py-2.5 text-left text-[13.5px] text-ink transition-colors hover:bg-violet-soft sm:px-6 cursor-pointer"
     >
       <ShieldCheck className="h-4 w-4 flex-shrink-0 text-accent-primary" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">
@@ -110,7 +111,7 @@ export function ApproveDevicePanel({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div className="fixed inset-0 z-[85] flex items-end justify-center sm:items-center sm:p-6">
-      <div className="rift-fade-in absolute inset-0 bg-[#0b1214]/50" onClick={onClose} aria-hidden="true" />
+      <div className="rift-fade-in absolute inset-0 bg-midnight/70 backdrop-blur-[8px]" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
         tabIndex={-1}
@@ -118,7 +119,7 @@ export function ApproveDevicePanel({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="device-panel-title"
         data-testid="device-panel"
-        className="rift-sheet-in relative flex h-[100dvh] w-full flex-col overflow-y-auto bg-card text-ink focus:outline-none sm:h-auto sm:max-h-[90dvh] sm:max-w-[460px] sm:rounded-[28px] sm:shadow-modal"
+        className="rift-sheet-in relative flex h-[100dvh] w-full flex-col overflow-y-auto bg-card text-ink focus:outline-none sm:h-auto sm:max-h-[90dvh] sm:max-w-[460px] sm:rounded-hero sm:border sm:border-hairline sm:shadow-modal"
       >
         <div className="flex items-center justify-between px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-5">
           {stage === "otp" ? (
@@ -145,11 +146,12 @@ export function ApproveDevicePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Heading({ icon, title, body }: { icon: React.ReactNode; title: string; body?: React.ReactNode }) {
+function Heading({ icon, eyebrow, title, body }: { icon: React.ReactNode; eyebrow?: string; title: string; body?: React.ReactNode }) {
   return (
     <div>
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-accent-primary">{icon}</span>
-      <h2 id="device-panel-title" className="mt-5 text-[24px] font-semibold tracking-[-0.02em]">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-soft text-accent-primary">{icon}</span>
+      {eyebrow && <MicroLabel className="mt-5 block">{eyebrow}</MicroLabel>}
+      <h2 id="device-panel-title" className={cn("font-display text-[26px] font-bold leading-[1.05] tracking-[-0.02em]", eyebrow ? "mt-1.5" : "mt-5")}>
         {title}
       </h2>
       {body && <p className="mt-2 text-[15px] leading-relaxed text-ink-3">{body}</p>}
@@ -161,8 +163,8 @@ function Choose({ onLost }: { onLost: () => void }) {
   const { label } = deviceLabel();
   return (
     <>
-      <Heading icon={<ShieldCheck className="h-6 w-6" />} title="Approve this device" body="Money only moves from devices you've approved. You can still see your balance and activity here." />
-      <div className="mt-6 rounded-2xl bg-surface-subtle p-5" data-testid="approve-elsewhere">
+      <Heading icon={<ShieldCheck className="h-6 w-6" />} eyebrow="This device" title="Approve this device" body="Money only moves from devices you've approved. You can still see your balance and activity here." />
+      <div className="mt-6 rounded-3xl bg-surface-subtle p-5" data-testid="approve-elsewhere">
         <p className="text-[15px] font-semibold">Approve from your other device</p>
         <ol className="mt-3 space-y-2.5 text-[14.5px] text-ink-2">
           {["Open Rift on your other device", "Go to Settings → Devices", `Approve “${label}”`].map((t, i) => (
@@ -227,6 +229,7 @@ function Otp({ deviceId, onDone }: { deviceId: string; onDone: () => void }) {
     <form onSubmit={verify} className="flex flex-1 flex-col">
       <Heading
         icon={<Smartphone className="h-6 w-6" />}
+        eyebrow="Verify it's you"
         title="Enter the code"
         body={sending ? "Sending a code…" : sentTo ? <>We sent a code to <span className="font-medium text-ink">{sentTo}</span>.</> : "We sent you a code."}
       />
@@ -267,10 +270,10 @@ function Cooling({ until, onClose }: { until?: string; onClose: () => void }) {
   const cd = useCountdownTo(until);
   return (
     <>
-      <Heading icon={<Clock3 className="h-6 w-6" />} title="Almost there" body={<>This device can move money after <span className="font-medium text-ink">{formatWhen(until)}</span>.</>} />
-      <div className="mt-6 rounded-2xl bg-surface-subtle px-5 py-6 text-center" data-testid="device-cooling">
+      <Heading icon={<Clock3 className="h-6 w-6" />} eyebrow="Almost done" title="Almost there" body={<>This device can move money after <span className="font-medium text-ink">{formatWhen(until)}</span>.</>} />
+      <div className="mt-6 rounded-3xl bg-surface-subtle px-5 py-6 text-center" data-testid="device-cooling">
         <p className="text-[13px] text-ink-3">Time left</p>
-        <p className="mt-1 text-[36px] font-semibold tracking-[-0.02em] tabular-numeric" data-testid="device-countdown">
+        <p className="mt-1 font-display text-[40px] font-bold tracking-[-0.02em] tabular-numeric" data-testid="device-countdown">
           {cd?.text ?? "—"}
         </p>
       </div>
@@ -287,7 +290,7 @@ function Cooling({ until, onClose }: { until?: string; onClose: () => void }) {
 function Approved({ onClose }: { onClose: () => void }) {
   return (
     <>
-      <Heading icon={<CheckCircle2 className="h-6 w-6" />} title="This device is approved" body="You can send money from here now." />
+      <Heading icon={<CheckCircle2 className="h-6 w-6" />} eyebrow="All set" title="This device is approved" body="You can send money from here now." />
       <div className="mt-auto pt-6">
         <Button size="lg" block onClick={onClose} data-testid="device-approved-continue">
           Continue
@@ -301,7 +304,7 @@ function Revoked() {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <Heading icon={<ShieldCheck className="h-6 w-6" />} title="This device was removed" body="Set it up again to ask for approval. Your balance and activity stay visible." />
+      <Heading icon={<ShieldCheck className="h-6 w-6" />} eyebrow="This device" title="This device was removed" body="Set it up again to ask for approval. Your balance and activity stay visible." />
       <div className="mt-auto pt-6">
         <Button
           size="lg"

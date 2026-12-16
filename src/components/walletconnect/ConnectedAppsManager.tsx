@@ -5,7 +5,8 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/v2/ui";
+import { MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 import { useWalletConnect } from "@/hooks/walletconnect/use-walletconnect";
 import { CHAIN_ID_NAMES, type ActiveSession } from "@/lib/walletconnect";
 import { toast } from "sonner";
@@ -42,31 +43,32 @@ function SessionItem({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
-      className="rounded-lg bg-card border border-hairline p-4"
+      className="rounded-3xl border border-hairline bg-card p-4"
     >
       <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-full bg-accent-primary/10 flex items-center justify-center flex-shrink-0">
-          <Globe className="w-5 h-5 text-accent-primary" />
+        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-violet-soft text-accent-primary">
+          <Globe className="h-5 w-5" />
         </div>
 
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-text-default truncate">
+            <h3 className="truncate text-[15px] font-semibold text-ink">
               {session.peerName}
             </h3>
             {session.peerUrl && (
               <button
                 onClick={() => window.open(session.peerUrl, "_blank")}
-                className="p-0.5 hover:bg-surface-subtle rounded transition-colors flex-shrink-0"
+                className="flex-shrink-0 rounded-md p-0.5 text-ink-3 transition-colors hover:bg-surface-subtle hover:text-ink cursor-pointer"
+                aria-label="Open app site"
               >
-                <ExternalLink className="w-3 h-3 text-text-subtle" />
+                <ExternalLink className="h-3 w-3" />
               </button>
             )}
           </div>
-          <p className="text-xs text-text-subtle mt-0.5">{chainName}</p>
+          <p className="mt-0.5 text-[13px] text-ink-3">{chainName}</p>
           {session.smartWalletAddress && (
-            <p className="text-xs text-text-subtle font-mono mt-0.5">
-              {session.smartWalletAddress.slice(0, 6)}...
+            <p className="mt-0.5 font-mono text-[12px] text-ink-3">
+              {session.smartWalletAddress.slice(0, 6)}…
               {session.smartWalletAddress.slice(-4)}
             </p>
           )}
@@ -75,13 +77,13 @@ function SessionItem({
         <button
           onClick={handleDisconnect}
           disabled={isDisconnecting}
-          className="p-2 hover:bg-danger/10 rounded-lg transition-colors disabled:opacity-50"
+          className="rounded-lg p-2 text-danger transition-colors hover:bg-danger/10 disabled:opacity-50 cursor-pointer"
           title="Disconnect"
         >
           {isDisconnecting ? (
-            <Loader2 className="w-4 h-4 text-danger animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Trash2 className="w-4 h-4 text-danger" />
+            <Trash2 className="h-4 w-4" />
           )}
         </button>
       </div>
@@ -125,12 +127,10 @@ export default function ConnectedAppsManager() {
   return (
     <div className="w-full">
       {/* Header */}
-      <div className="flex items-center justify-between mb-5 mt-2">
+      <div className="mb-5 mt-2 flex items-center justify-between">
         <div>
-          <h2 className="text-[15px] font-semibold text-ink">
-            Connected Apps
-          </h2>
-          <p className="text-sm text-text-subtle">
+          <h2 className="text-[15px] font-semibold text-ink">Connected apps</h2>
+          <p className="text-[13px] text-ink-3">
             {sessions.length} active connection
             {sessions.length !== 1 ? "s" : ""}
           </p>
@@ -140,10 +140,11 @@ export default function ConnectedAppsManager() {
             refreshSessions();
             toast.success("Refreshed");
           }}
-          variant="outline"
+          variant="secondary"
           size="sm"
+          aria-label="Refresh connections"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className="h-4 w-4" />
         </Button>
       </div>
 
@@ -152,23 +153,21 @@ export default function ConnectedAppsManager() {
         <AnimatePresence mode="popLayout">
           {sessionsLoading ? (
             <div className="flex justify-center py-12">
-              <Loader2 className="w-6 h-6 text-text-subtle animate-spin" />
+              <Loader2 className="h-6 w-6 animate-spin text-ink-3" />
             </div>
           ) : sessions.length === 0 ? (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="text-center py-16"
+              className="flex flex-col items-center py-12 text-center"
             >
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-surface-subtle flex items-center justify-center">
-                <Globe className="w-8 h-8 text-text-subtle" />
-              </div>
-              <h3 className="text-base font-semibold text-text-default mb-2">
-                No Connected Apps
-              </h3>
-              <p className="text-sm text-text-subtle max-w-xs mx-auto">
-                Connect to DApps like Uniswap, OpenSea, and Aave using
-                WalletConnect. Tap the scan button to get started.
+              <MascotSlot pose="empty" size={120} className="mb-5" />
+              <PosterTitle as="p" size="display-m">
+                No apps yet.
+              </PosterTitle>
+              <p className="mx-auto mt-2 max-w-xs text-[14px] leading-relaxed text-ink-3">
+                Connect to apps like Uniswap, OpenSea and Aave with WalletConnect. Tap New connection to
+                get started.
               </p>
             </motion.div>
           ) : (
@@ -188,17 +187,13 @@ export default function ConnectedAppsManager() {
 
       {/* Security tips */}
       {sessions.length > 0 && (
-        <div className="mt-5 p-4 bg-teal-50 rounded-lg border border-accent-primary/20">
+        <div className="mt-5 rounded-3xl border border-accent-primary/20 bg-violet-soft p-4">
           <div className="flex items-start gap-3">
-            <Shield className="w-5 h-5 text-accent-primary mt-0.5 flex-shrink-0" />
+            <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-accent-primary" />
             <div>
-              <h4 className="text-sm font-medium text-text-default mb-1">
-                How it works
-              </h4>
-              <ul className="text-xs text-text-subtle space-y-1">
-                <li>
-                  Transactions from connected DApps are signed automatically
-                </li>
+              <MicroLabel className="mb-1 block">How it works</MicroLabel>
+              <ul className="space-y-1 text-[13px] text-ink-2">
+                <li>Transactions from connected apps are signed automatically</li>
                 <li>Each connection is tied to one network</li>
                 <li>Disconnect apps you no longer use</li>
               </ul>

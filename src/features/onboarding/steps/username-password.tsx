@@ -7,6 +7,8 @@ import { useNavigate } from "react-router";
 import { useFlow } from "../context";
 import useWalletAuth from "@/hooks/wallet/use-wallet-auth";
 import ActionButton from "@/components/ui/action-button";
+import { Field, INPUT_CLASS } from "@/v2/ui";
+import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { usePlatformDetection } from "@/utils/platform";
 import { shortenString } from "@/lib/utils";
@@ -152,34 +154,45 @@ export default function UsernamePassword(props: Props) {
       className={`w-full h-full ${isDesktop ? "p-8" : "p-4 pb-0 flex flex-col"}`}
     >
       <div className={isDesktop ? "max-w-lg mx-auto w-full" : "flex-1 flex flex-col min-h-0 overflow-y-auto"}>
-        <p className={`font-medium ${isDesktop ? "text-xl mb-2" : "text-md"}`}>Username & Password</p>
-        <p className={`${isDesktop ? "text-base mb-6" : "text-sm mb-4"}`}>
+        <MicroLabel>{flowType === "login" ? "Sign in" : "Create account"}</MicroLabel>
+        <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
+          {flowType === "login" ? (
+            <>
+              Welcome <Emphasis mark="squiggle" color="lime">back.</Emphasis>
+            </>
+          ) : (
+            <>
+              Pick a <Emphasis mark="squiggle" color="lime">username.</Emphasis>
+            </>
+          )}
+        </PosterTitle>
+        <p className={`mt-3 text-ink-3 ${isDesktop ? "text-base mb-6" : "text-sm mb-4"}`}>
           {flowType === "login"
-            ? "Enter your username and password to login"
-            : "Choose a username and password for your account"}
+            ? "Enter your username and password to sign in."
+            : "Choose a username and password for your account."}
         </p>
 
-        <div className={`flex flex-col w-full gap-2 ${isDesktop ? "mt-6" : "mt-4"}`}>
-          <Controller
-            control={form.control}
-            name="externalId"
-            render={({ field }) => {
-              return (
-                <div className={`w-full rounded-2xl ${isDesktop ? "px-4 py-4" : "px-3 py-4"} bg-card border-2 border-accent-primary/20`}>
+        <div className={`flex flex-col w-full gap-4 ${isDesktop ? "mt-6" : "mt-4"}`}>
+          <Field label="Username">
+            <Controller
+              control={form.control}
+              name="externalId"
+              render={({ field }) => {
+                return (
                   <input
                     {...field}
                     type="text"
                     inputMode="text"
                     placeholder="Username"
-                    className={`flex bg-transparent border-none outline-none w-full h-full text-foreground placeholder:text-muted-foreground flex-1 ${isDesktop ? "text-base" : "text-sm"}`}
+                    className={INPUT_CLASS}
                   />
-                </div>
-              );
-            }}
-          />
+                );
+              }}
+            />
+          </Field>
 
           {isTelegram && (
-            <div>
+            <div className="-mt-1">
               <p
                 className="w-full text-sm text-accent-primary cursor-pointer active:scale-95"
                 onClick={() =>
@@ -202,23 +215,23 @@ export default function UsernamePassword(props: Props) {
             </div>
           )}
 
-          <Controller
-            control={form.control}
-            name="password"
-            render={({ field }) => {
-              return (
-                <div className={`w-full rounded-2xl ${isDesktop ? "px-4 py-4" : "px-3 py-4"} bg-card border-2 border-accent-primary/20`}>
+          <Field label="Password">
+            <Controller
+              control={form.control}
+              name="password"
+              render={({ field }) => {
+                return (
                   <input
                     {...field}
                     type="password"
                     inputMode="text"
                     placeholder="Password"
-                    className={`flex bg-transparent border-none outline-none w-full h-full text-foreground placeholder:text-muted-foreground flex-1 ${isDesktop ? "text-base" : "text-sm"}`}
+                    className={INPUT_CLASS}
                   />
-                </div>
-              );
-            }}
-          />
+                );
+              }}
+            />
+          </Field>
         </div>
 
         {flowType == "login" && (
@@ -230,11 +243,11 @@ export default function UsernamePassword(props: Props) {
           </p>
         )}
 
-        <div className={`flex flex-row flex-nowrap gap-3 ${isDesktop ? "mt-8 p-4 py-2" : "sticky bottom-0 -mx-4 px-4 py-3 border-t border-border bg-app-background pb-[max(0.75rem,env(safe-area-inset-bottom))]"}`}>
+        <div className={`flex flex-row flex-nowrap gap-3 ${isDesktop ? "mt-8 p-4 py-2" : "sticky bottom-0 -mx-4 px-4 py-3 border-t border-hairline bg-canvas pb-[max(0.75rem,env(safe-area-inset-bottom))]"}`}>
           <ActionButton
             onClick={() => flow.gotBack()}
             variant="ghost"
-            className={`border-0 bg-accent ${isDesktop ? "flex-1" : "w-[48%]"} rounded-2xl`}
+            className={isDesktop ? "flex-1" : "w-[48%]"}
           >
             Go Back
           </ActionButton>
@@ -242,9 +255,8 @@ export default function UsernamePassword(props: Props) {
           <ActionButton
             disabled={!ENABLE_CONTINUE}
             loading={isLoading}
-            variant={"secondary"}
             onClick={form.handleSubmit(handleSubmit, handleError)}
-            className={`${isDesktop ? "flex-1" : ""} rounded-2xl`}
+            className={isDesktop ? "flex-1" : ""}
           >
             {flowType === "login" ? "Login" : "Continue"}
           </ActionButton>

@@ -3,7 +3,8 @@ import { Share2 } from "lucide-react";
 import { toast } from "sonner";
 import useUser from "@/hooks/data/use-user";
 import useAnalytics from "@/hooks/use-analytics";
-import { Button, Card, CopyButton } from "@/v2/ui";
+import { Button, CopyButton } from "@/v2/ui";
+import { Blob, Doodle, MicroLabel } from "@/v2/ui/brand";
 
 /**
  * Invite friends. Every user already has a unique referralCode (generated on
@@ -52,28 +53,41 @@ export function ReferralCard() {
   if (!code) return null;
 
   return (
-    <Card aria-labelledby="settings-invite-title">
-      <div className="border-b border-hairline px-5 py-4">
-        <h2 id="settings-invite-title" className="text-[15px] font-semibold text-ink">
-          Invite friends
+    <section
+      aria-labelledby="settings-invite-title"
+      className="relative overflow-hidden rounded-hero border-2 border-midnight bg-violet p-5 text-cream shadow-hard sm:p-6"
+    >
+      {/* Promo art bleeding off the top-right (original CSS/SVG, no stock). */}
+      <Blob color="lime" variant={1} size={220} opacity={0.9} className="absolute -right-12 -top-16 z-0" />
+      <Doodle kind="sparkle" color="cream" size={24} className="absolute right-6 top-5 z-0" />
+      <Doodle kind="burst" color="cream" size={26} strokeWidth={2.5} className="absolute right-24 top-9 z-0 hidden sm:block" />
+
+      <div className="relative z-10">
+        <MicroLabel className="text-cream/70">INVITE</MicroLabel>
+        <h2
+          id="settings-invite-title"
+          className="mt-1 font-display text-[28px] font-extrabold leading-[30px] tracking-[-0.02em] text-cream"
+        >
+          Invite friends.
         </h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
+        <p className="mt-2 max-w-md text-[13.5px] font-medium text-cream/80">
           Share your link. Whoever joins — on Android, iPhone or the web — is linked to you automatically.
         </p>
-      </div>
-      <div className="flex flex-col gap-3 px-5 py-4">
-        <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface-subtle px-3 py-2.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{link}</span>
-          <span onClick={() => logEvent("REFERRAL_LINK_COPIED")}>
-            <CopyButton value={link} label="Copy invite link" />
-          </span>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-pill border border-hairline bg-card px-3.5 py-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{link}</span>
+            <span onClick={() => logEvent("REFERRAL_LINK_COPIED")}>
+              <CopyButton value={link} label="Copy invite link" />
+            </span>
+          </div>
+          <Button onClick={share} className="flex-shrink-0">
+            <Share2 className="h-4 w-4" />
+            Share invite
+          </Button>
         </div>
-        <Button onClick={share} className="w-full sm:w-auto">
-          <Share2 className="h-4 w-4" />
-          Share invite
-        </Button>
       </div>
-    </Card>
+    </section>
   );
 }
 

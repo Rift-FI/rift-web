@@ -32,7 +32,7 @@ interface AppleAuthResponse {
  *   <AppleSignInButton redirectTo="/app" />
  *
  * The wrapper styles Apple's button to match Rift's other auth buttons
- * (h-12, rounded-2xl, soft border) and overlays a spinner with "Signing in…"
+ * (h-12, rounded-full pill, hairline border) and overlays a spinner with "Signing in…"
  * while the network round-trip is in flight so the user sees feedback.
  */
 export default function AppleSignInButton({ redirectTo = "/app" }: Props) {
@@ -62,13 +62,13 @@ export default function AppleSignInButton({ redirectTo = "/app" }: Props) {
 
   return (
     <div
-      className={`relative w-full h-12 rounded-2xl overflow-hidden border border-hairline bg-black shadow-sm transition-shadow ${
+      className={`relative w-full h-12 rounded-full overflow-hidden border border-hairline-strong bg-black shadow-sm transition-shadow ${
         isLoading ? "" : "hover:shadow-md"
       }`}
       aria-busy={isLoading}
     >
       <div
-        className={`absolute inset-0 [&>div]:!w-full [&>div]:!h-full [&_button]:!w-full [&_button]:!h-full [&_button]:!rounded-2xl [&_button]:!border-0 [&_*]:!font-semibold ${
+        className={`absolute inset-0 [&>div]:!w-full [&>div]:!h-full [&_button]:!w-full [&_button]:!h-full [&_button]:!rounded-full [&_button]:!border-0 [&_*]:!font-semibold ${
           isLoading ? "pointer-events-none opacity-0" : ""
         }`}
       >
@@ -109,7 +109,7 @@ export default function AppleSignInButton({ redirectTo = "/app" }: Props) {
           }}
           uiType="dark"
           buttonExtraChildren="Continue with Apple"
-          className="!w-full !h-full !rounded-2xl !border-0"
+          className="!w-full !h-full !rounded-full !border-0"
         />
       </div>
 

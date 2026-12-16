@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useFlow } from "../context";
 import useWalletRecovery from "@/hooks/wallet/use-wallet-recovery";
 import ActionButton from "@/components/ui/action-button";
+import { INPUT_CLASS } from "@/v2/ui";
 import { LinkSentConfirmation } from "@/features/recovery/shared";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 import RiftLoader from "@/components/ui/rift-loader";
@@ -92,7 +93,7 @@ export default function ForgotPassword() {
         initial={{ x: 4, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.2, ease: "easeInOut" }}
-        className="w-full h-full bg-app-background"
+        className="w-full h-full bg-canvas"
       >
         <LinkSentConfirmation
           method={selectedMethod}
@@ -108,7 +109,7 @@ export default function ForgotPassword() {
       initial={{ x: 4, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.2, ease: "easeInOut" }}
-      className="w-full h-full bg-app-background"
+      className="w-full h-full bg-canvas"
     >
       <div
         className={`h-full overflow-y-auto overscroll-contain flex flex-col ${
@@ -121,13 +122,13 @@ export default function ForgotPassword() {
             onClick={handleBack}
             className="p-2 rounded-xl hover:bg-surface-subtle transition-colors"
           >
-            <FiArrowLeft className="w-5 h-5 text-text-default" />
+            <FiArrowLeft className="w-5 h-5 text-ink" />
           </button>
           <div>
-            <h1 className={`${isDesktop ? "text-2xl" : "text-lg"} font-semibold text-text-default`}>
-              Forgot Password
+            <h1 className={`font-display font-extrabold tracking-[-0.02em] text-ink ${isDesktop ? "text-[28px]" : "text-[22px]"}`}>
+              Forgot password
             </h1>
-            <p className="text-sm text-text-subtle">
+            <p className="text-sm text-ink-3">
               {step === "enter-username"
                 ? "Enter your username to get started"
                 : "Choose how to receive your reset link"}
@@ -139,21 +140,19 @@ export default function ForgotPassword() {
           <div className="flex-1 flex flex-col">
             {/* Username Input */}
             <div className="mb-6">
-              <label className="text-sm font-medium text-text-default mb-1.5 block">
+              <label className="text-sm font-medium text-ink-2 mb-1.5 block">
                 Username
               </label>
-              <div className="flex items-center rounded-2xl px-4 py-3.5 bg-card border-2 border-hairline focus-within:border-accent-primary/40 transition-colors">
-                <input
-                  type="text"
-                  inputMode="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter your username"
-                  className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
-                  autoFocus
-                  onKeyDown={(e) => e.key === "Enter" && handleContinue()}
-                />
-              </div>
+              <input
+                type="text"
+                inputMode="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your username"
+                className={INPUT_CLASS}
+                autoFocus
+                onKeyDown={(e) => e.key === "Enter" && handleContinue()}
+              />
             </div>
 
             {/* Continue Button */}
@@ -162,8 +161,7 @@ export default function ForgotPassword() {
                 onClick={handleContinue}
                 disabled={!username.trim() || isLoadingOptions}
                 loading={isLoadingOptions}
-                variant="secondary"
-                className="w-full rounded-2xl"
+                className="w-full"
               >
                 Continue
               </ActionButton>
@@ -173,7 +171,7 @@ export default function ForgotPassword() {
 
         {step === "choose-method" && (
           <div className="flex-1 flex flex-col">
-            <p className="text-sm text-text-subtle mb-4">
+            <p className="text-sm text-ink-3 mb-4">
               We'll send a password reset link to your recovery contact
             </p>
 
@@ -183,16 +181,16 @@ export default function ForgotPassword() {
                 <button
                   onClick={() => handleSelectMethod("emailRecovery")}
                   disabled={requestRecoveryMutation.isPending}
-                  className="w-full flex items-center gap-4 p-4 bg-card rounded-2xl border-2 border-hairline hover:border-accent-primary/30 transition-all text-left disabled:opacity-50"
+                  className="w-full flex items-center gap-4 p-4 bg-card rounded-3xl border border-hairline-strong hover:bg-surface-subtle transition-all text-left disabled:opacity-50"
                 >
-                  <div className="w-10 h-10 bg-accent-primary/10 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 bg-violet-soft rounded-xl flex items-center justify-center flex-shrink-0">
                     <MdAlternateEmail className="w-5 h-5 text-accent-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-text-default">
+                    <p className="text-sm font-semibold text-ink">
                       Email
                     </p>
-                    <p className="text-xs text-text-subtle truncate">
+                    <p className="text-xs text-ink-3 truncate">
                       {recoveryOptions.email}
                     </p>
                   </div>
@@ -206,16 +204,16 @@ export default function ForgotPassword() {
                 <button
                   onClick={() => handleSelectMethod("phoneRecovery")}
                   disabled={requestRecoveryMutation.isPending}
-                  className="w-full flex items-center gap-4 p-4 bg-card rounded-2xl border-2 border-hairline hover:border-accent-primary/30 transition-all text-left disabled:opacity-50"
+                  className="w-full flex items-center gap-4 p-4 bg-card rounded-3xl border border-hairline-strong hover:bg-surface-subtle transition-all text-left disabled:opacity-50"
                 >
-                  <div className="w-10 h-10 bg-accent-primary/10 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 bg-violet-soft rounded-xl flex items-center justify-center flex-shrink-0">
                     <HiPhone className="w-5 h-5 text-accent-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-text-default">
+                    <p className="text-sm font-semibold text-ink">
                       Phone
                     </p>
-                    <p className="text-xs text-text-subtle truncate">
+                    <p className="text-xs text-ink-3 truncate">
                       {recoveryOptions.phone}
                     </p>
                   </div>

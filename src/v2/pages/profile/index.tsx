@@ -14,7 +14,8 @@ import useUpdateUser from "@/hooks/data/use-update-user";
 import useAnalytics from "@/hooks/use-analytics";
 import PaymentAccountSetup from "@/components/ui/payment-account-setup";
 import { APP_VERSION } from "@/utils/auto-update";
-import { Button, Card, CopyButton, INPUT_CLASS, Page, PageHeader, StatusPill } from "@/v2/ui";
+import { Button, INPUT_CLASS, Page, PageHeader, StatusPill } from "@/v2/ui";
+import { AddressDisplay, Blob, MascotSlot, MicroLabel } from "@/v2/ui/brand";
 import { clearStorageForSignOut } from "@/v2/lib/sign-out";
 
 /**
@@ -100,15 +101,24 @@ export default function Settings() {
     <Page width="default">
       <PageHeader title="Settings" />
 
-      <div className="space-y-6">
-        {/* ── Profile hero ───────────────────────────────────────────── */}
-        <Card className="p-5 sm:p-6">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-[22px] font-bold text-accent-primary">
+      <div className="space-y-8">
+        {/* ── Profile hero (cream takeover) ──────────────────────────── */}
+        <section className="relative overflow-hidden rounded-hero border-2 border-midnight bg-cream p-5 text-midnight shadow-hard sm:p-6">
+          {/* Decorative lime blob bleeding off the right, behind the mascot. */}
+          <Blob color="lime" variant={2} size={280} opacity={0.5} className="absolute -right-12 -top-20 z-0" />
+          {/* Crown mascot breaking out top-right (settings pose, smug). */}
+          <div className="pointer-events-none absolute right-4 top-4 z-10 hidden sm:block">
+            <MascotSlot pose="settings" size={104} />
+          </div>
+
+          <div className="relative z-10 sm:pr-32">
+            <MicroLabel className="text-midnight/60">YOUR ACCOUNT</MicroLabel>
+
+            <div className="mt-3 flex min-w-0 items-start gap-4">
+              <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl border border-midnight/10 bg-violet-soft text-[22px] font-bold text-midnight">
                 {avatarLetter}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 {isEditingName ? (
                   <div className="flex items-center gap-2">
                     <input
@@ -137,76 +147,85 @@ export default function Settings() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-2">
-                      <h2 className="truncate text-[19px] font-semibold leading-tight text-ink">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate font-display text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-midnight">
                         {userLoading ? "…" : userDisplayName || "Your business"}
                       </h2>
                       <button
                         type="button"
                         aria-label="Edit business name"
                         onClick={() => setIsEditingName(true)}
-                        className="flex-shrink-0 rounded-md p-1 text-ink-3 transition-colors hover:bg-surface-subtle hover:text-ink cursor-pointer"
+                        className="flex-shrink-0 rounded-full p-1 text-midnight/40 transition-colors hover:bg-midnight/5 hover:text-midnight cursor-pointer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
+                      {kycBadge}
                     </div>
-                    <p className="mt-0.5 truncate text-[13px] text-ink-3">{signInContact || "No sign-in on file"}</p>
+                    <p className="mt-0.5 truncate text-[13px] text-midnight/60">{signInContact || "No sign-in on file"}</p>
                   </>
+                )}
+
+                {walletAddress && (
+                  <div className="mt-3">
+                    <AddressDisplay address={walletAddress} label="account address" />
+                  </div>
                 )}
               </div>
             </div>
-
-            {walletAddress && (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-subtle px-3.5 py-2.5 sm:justify-start">
-                <span className="text-[12px] font-medium uppercase tracking-wide text-ink-3">Account</span>
-                <span className="font-mono text-[13px] text-ink">{`${walletAddress.slice(0, 6)}…${walletAddress.slice(-4)}`}</span>
-                <CopyButton value={walletAddress} label="Copy account address" />
-              </div>
-            )}
           </div>
-        </Card>
+        </section>
 
-        {/* ── Quick actions ──────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <ActionTile
-            icon={<Wallet className="h-[18px] w-[18px]" />}
-            title="Payout account"
-            description={paymentAccountLabel || "Add where you cash out"}
-            onClick={() => setShowPaymentSetup(true)}
-            badge={paymentAccountLabel ? undefined : <StatusPill status="pending" label="Not set" />}
-          />
-          <ActionTile
-            icon={<BadgeCheck className="h-[18px] w-[18px]" />}
-            title="Identity"
-            description={kycLabel}
-            onClick={() => !kyc.isKYCVerified && !kyc.isUnderReview && setIdentityOpen(true)}
-            badge={kycBadge}
-          />
-          <ActionTile
-            icon={<Store className="h-[18px] w-[18px]" />}
-            title="Partner dashboard"
-            description="Earn 0.30% of everything referrals move"
-            onClick={() => navigate("/link-partner")}
-          />
-          <ActionTile
-            icon={<KeyRound className="h-[18px] w-[18px]" />}
-            title="Passkeys"
-            description="Approve payments and recover your wallet"
-            onClick={() => navigate("/app/settings/security/passkeys")}
-          />
-          <ActionTile
-            icon={<MonitorSmartphone className="h-[18px] w-[18px]" />}
-            title="Devices"
-            description="Phones and computers that can move money"
-            onClick={() => navigate("/app/settings/devices")}
-          />
-          <ActionTile
-            icon={<FileDown className="h-[18px] w-[18px]" />}
-            title="Statements"
-            description="PDF or CSV, by email or download"
-            onClick={() => setStatementOpen(true)}
-          />
-        </div>
+        {/* ── Payouts & identity ─────────────────────────────────────── */}
+        <section>
+          <MicroLabel as="p" className="mb-3 block px-1">PAYOUTS &amp; IDENTITY</MicroLabel>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ActionTile
+              icon={<Wallet className="h-[18px] w-[18px]" />}
+              title="Payout account"
+              description={paymentAccountLabel || "Add where you cash out"}
+              onClick={() => setShowPaymentSetup(true)}
+              badge={paymentAccountLabel ? undefined : <StatusPill status="pending" label="Not set" />}
+            />
+            <ActionTile
+              icon={<BadgeCheck className="h-[18px] w-[18px]" />}
+              title="Identity"
+              description={kycLabel}
+              onClick={() => !kyc.isKYCVerified && !kyc.isUnderReview && setIdentityOpen(true)}
+              badge={kycBadge}
+            />
+            <ActionTile
+              icon={<Store className="h-[18px] w-[18px]" />}
+              title="Partner dashboard"
+              description="Earn 0.30% of everything referrals move"
+              onClick={() => navigate("/link-partner")}
+            />
+          </div>
+        </section>
+
+        {/* ── Security & records ─────────────────────────────────────── */}
+        <section>
+          <MicroLabel as="p" className="mb-3 block px-1">SECURITY &amp; RECORDS</MicroLabel>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ActionTile
+              icon={<KeyRound className="h-[18px] w-[18px]" />}
+              title="Passkeys"
+              description="Approve payments and recover your wallet"
+              onClick={() => navigate("/app/settings/security/passkeys")}
+            />
+            <ActionTile
+              icon={<MonitorSmartphone className="h-[18px] w-[18px]" />}
+              title="Devices"
+              description="Phones and computers that can move money"
+              onClick={() => navigate("/app/settings/devices")}
+            />
+            <ActionTile
+              icon={<FileDown className="h-[18px] w-[18px]" />}
+              title="Statements"
+              description="PDF or CSV, by email or download"
+              onClick={() => setStatementOpen(true)}
+            />
+          </div>
+        </section>
 
         {/* ── Public @name ───────────────────────────────────────────── */}
         <HandleCard displayName={userDisplayName} />
@@ -217,12 +236,12 @@ export default function Settings() {
           <ReferralCard />
         </div>
 
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col items-start gap-3 border-t border-hairline pt-6 sm:flex-row sm:items-center sm:justify-between">
           <Button variant="secondary" onClick={onLogOut} className="!text-danger">
             <LogOut className="h-4 w-4" />
             Sign out
           </Button>
-          <p className="text-[12px] text-ink-3">Rift v{APP_VERSION}</p>
+          <MicroLabel brackets={false} className="text-ink-3">RIFT v{APP_VERSION}</MicroLabel>
         </div>
       </div>
 
@@ -255,9 +274,9 @@ function ActionTile({
     <button
       type="button"
       onClick={onClick}
-      className="group flex items-center gap-3 rounded-lg border border-hairline bg-card p-4 text-left transition-colors hover:bg-surface-subtle cursor-pointer"
+      className="group flex items-center gap-3 rounded-3xl border border-hairline bg-card p-4 text-left transition-[background-color,transform] duration-150 hover:bg-surface-subtle active:scale-[0.99] cursor-pointer"
     >
-      <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-subtle text-accent-primary">
+      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-accent-primary">
         {icon}
       </span>
       <span className="min-w-0 flex-1">

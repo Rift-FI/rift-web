@@ -113,8 +113,8 @@ function AmountSection() {
             type="button"
             onClick={() => setLocalAmount(String(v))}
             className={cn(
-              "h-8 rounded-full border px-3 text-[13px] font-medium tabular-numeric cursor-pointer",
-              localAmount === String(v) ? "border-accent-primary bg-teal-50 text-accent-primary" : "border-hairline text-ink-2 hover:border-hairline-strong"
+              "h-8 rounded-full border px-3 text-[13px] font-medium tabular-numeric cursor-pointer transition-colors",
+              localAmount === String(v) ? "border-midnight bg-accent-solid font-semibold text-on-accent" : "border-hairline text-ink-2 hover:border-hairline-strong"
             )}
           >
             {v.toLocaleString()}
@@ -226,15 +226,15 @@ function DetailsSection() {
             type="button"
             onClick={() => setDescription(o)}
             className={cn(
-              "h-8 rounded-full border px-3 text-[13px] font-medium cursor-pointer",
-              description === o ? "border-accent-primary bg-teal-50 text-accent-primary" : "border-hairline text-ink-2 hover:border-hairline-strong"
+              "h-8 rounded-full border px-3 text-[13px] font-medium cursor-pointer transition-colors",
+              description === o ? "border-midnight bg-accent-solid font-semibold text-on-accent" : "border-hairline text-ink-2 hover:border-hairline-strong"
             )}
           >
             {o}
           </button>
         ))}
       </div>
-      <Rows className="mt-4 rounded-md bg-surface-subtle px-4">
+      <Rows className="mt-4 rounded-3xl bg-surface-subtle px-4">
         <Row label="Requesting">{money(requestCurrency, requestData.amount || 0)}</Row>
         {requestCurrency !== "USD" && (
           <Row label="Exchange rate">{loadingRate ? "…" : sellingRate ? `1 USD = ${sellingRate.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${requestCurrency}` : "—"}</Row>
@@ -285,23 +285,29 @@ function ShareSection() {
 
   return (
     <div data-testid="payment-link-card">
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-        <div className="mx-auto flex-shrink-0 rounded-2xl bg-[#ffffff] p-3 ring-1 ring-hairline sm:mx-0">
-          <QRCodeSVG value={createdInvoice.url} size={148} level="M" fgColor="#10181a" bgColor="#ffffff" role="img" aria-label="Payment link QR code" />
-          <p className="mt-2 text-center text-[11.5px] font-medium text-[#5d6a6d]">Scan to pay</p>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-[30px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-numeric">{money(requestCurrency, Number(localAmount))}</p>
-          {createdInvoice.description && <p className="mt-2 text-[13.5px] text-ink-2">{createdInvoice.description}</p>}
-          <div className="mt-4 flex items-center gap-1 rounded-xl bg-surface-subtle px-3 py-2">
-            <a href={createdInvoice.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-accent-primary hover:underline">
-              {String(createdInvoice.url).replace(/^https?:\/\//, "")}
-            </a>
-            <CopyButton value={createdInvoice.url} label="Copy link" />
+      {/* Shareable payment card — cream sticker surface (always midnight text),
+          QR kept dark-on-white so it always scans. */}
+      <div className="overflow-hidden rounded-hero border-2 border-hairline-strong bg-cream p-5 text-midnight shadow-hard">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+          <div className="mx-auto flex-shrink-0 rounded-3xl bg-white p-3 ring-1 ring-midnight/10 sm:mx-0">
+            <QRCodeSVG value={createdInvoice.url} size={148} level="M" fgColor="#10181a" bgColor="#ffffff" role="img" aria-label="Payment link QR code" />
+            <p className="mt-2 text-center font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-midnight/50">Scan to pay</p>
+          </div>
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-midnight/50">Payment request</p>
+            <p className="mt-1 font-display text-[40px] font-extrabold leading-none tracking-[-0.03em] tabular-numeric">{money(requestCurrency, Number(localAmount))}</p>
+            {createdInvoice.description && <p className="mt-2 text-[13.5px] font-medium text-midnight/70">{createdInvoice.description}</p>}
           </div>
         </div>
       </div>
-      <div className="mt-5 grid grid-cols-2 gap-2">
+      {/* Link row sits on a theme-flipping surface (CopyButton reads in both modes). */}
+      <div className="mt-3 flex items-center gap-1 rounded-full bg-surface-subtle px-3 py-2 ring-1 ring-hairline">
+        <a href={createdInvoice.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-accent-primary hover:underline">
+          {String(createdInvoice.url).replace(/^https?:\/\//, "")}
+        </a>
+        <CopyButton value={createdInvoice.url} label="Copy link" />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
         <Button onClick={share}>
           <Share2 className="h-4 w-4" aria-hidden="true" />
           Share link

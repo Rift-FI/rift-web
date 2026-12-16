@@ -30,10 +30,12 @@ import { TOKEN_CURRENCY, formatApprox, formatMoney, localCurrency, maxInCurrency
 import { NOTE_MAX, normalizeHandle } from "@/lib/username";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { explorerTxUrl } from "@/v2/lib/payments";
-import { Button, Card, CardHeader, Field, INPUT_CLASS, Row, Rows, shortHash } from "@/v2/ui";
+import { Button, Card, CardHeader, Field, INPUT_CLASS, Row, Rows, SideSheet, shortHash } from "@/v2/ui";
+import { Keypad, MicroLabel, TYPE } from "@/v2/ui/brand";
 import { CurrencyPicker } from "@/v2/ui/currency-picker";
 import { HandleAvatar, HandleCard, HandleEmpty } from "@/v2/ui/handle";
 import { ReceiptCard } from "@/v2/ui/receipt";
+import { SuccessTakeover } from "./offramp";
 import { CHAIN_IDS, CHAIN_LABELS, SmartSourcePicker, sourceKey, useSources, type StableToken } from "./source-picker";
 import { cn } from "@/lib/utils";
 
@@ -279,58 +281,57 @@ export default function SendRift() {
 
   if (stage === "done" && result && person) {
     return (
-      <div className="max-w-[560px]">
-        <ReceiptCard
-          title="Sent"
-          amount={isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
-          date={result.at}
-          toText={`@${person.username}`}
-          reference={result.hash}
-          to={
-            <span className="inline-flex items-center gap-2">
-              <HandleAvatar username={person.username} displayName={person.displayName} size="sm" />
-              <span className="font-semibold">@{person.username}</span>
-            </span>
-          }
-          lines={[
-            ...(person.displayName ? [{ label: "Name", value: person.displayName }] : []),
-            ...(note.trim() ? [{ label: "Note", value: note.trim() }] : []),
-            // Both numbers when a currency was chosen: the one they typed and
-            // the one that moved. Either alone is a half answer months later.
-            ...(isFiat ? [{ label: `Amount in ${sendCcy}`, value: formatMoney(sendFiat, sendCcy) }] : []),
-            // Which balance it left. Months later "where did my Polygon USDC
-            // go" is answerable from the receipt alone.
-            { label: "Paid from", value: `${sendToken} on ${chainLabel(sendChain)}` },
-            ...(fee ? [{ label: "Network fee", value: fmt(fee.gasFeeInToken, sendToken) }] : []),
-            { label: "Total", value: fmt(total, sendToken), strong: true },
-            {
-              label: "Transaction",
-              value: result.hash ? (
-                <a
-                  href={explorerTxUrl(result.hash, sendChain)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-mono text-[13px] text-accent-primary hover:underline"
-                >
-                  {shortHash(result.hash, 8, 6)}
-                </a>
-              ) : (
-                "Submitted"
-              ),
-              text: result.hash || "Submitted",
-            },
-          ]}
-          shareText={`Sent ${isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
-        />
-        <div className="mt-4 flex gap-2">
-          <Button variant="secondary" block onClick={() => navigate("/app/payments")}>
-            View activity
-          </Button>
-          <Button block onClick={reset}>
-            Send again
-          </Button>
-        </div>
-      </div>
+      <SuccessTakeover
+        title="Sent."
+        amount={isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
+        detail={<>to @{person.username}</>}
+        receipt={
+          <ReceiptCard
+            title="Sent"
+            amount={isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
+            date={result.at}
+            toText={`@${person.username}`}
+            reference={result.hash}
+            to={
+              <span className="inline-flex items-center gap-2">
+                <HandleAvatar username={person.username} displayName={person.displayName} size="sm" />
+                <span className="font-semibold">@{person.username}</span>
+              </span>
+            }
+            lines={[
+              ...(person.displayName ? [{ label: "Name", value: person.displayName }] : []),
+              ...(note.trim() ? [{ label: "Note", value: note.trim() }] : []),
+              // Both numbers when a currency was chosen: the one they typed and
+              // the one that moved. Either alone is a half answer months later.
+              ...(isFiat ? [{ label: `Amount in ${sendCcy}`, value: formatMoney(sendFiat, sendCcy) }] : []),
+              // Which balance it left. Months later "where did my Polygon USDC
+              // go" is answerable from the receipt alone.
+              { label: "Paid from", value: `${sendToken} on ${chainLabel(sendChain)}` },
+              ...(fee ? [{ label: "Network fee", value: fmt(fee.gasFeeInToken, sendToken) }] : []),
+              { label: "Total", value: fmt(total, sendToken), strong: true },
+              {
+                label: "Transaction",
+                value: result.hash ? (
+                  <a
+                    href={explorerTxUrl(result.hash, sendChain)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-[13px] text-accent-primary hover:underline"
+                  >
+                    {shortHash(result.hash, 8, 6)}
+                  </a>
+                ) : (
+                  "Submitted"
+                ),
+                text: result.hash || "Submitted",
+              },
+            ]}
+            shareText={`Sent ${isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)} to @${person.username} on Rift${note.trim() ? `\n"${note.trim()}"` : ""}`}
+          />
+        }
+        secondary={{ label: "View activity", onClick: () => navigate("/app/payments") }}
+        primary={{ label: "Send again", onClick: reset }}
+      />
     );
   }
 
@@ -372,168 +373,133 @@ export default function SendRift() {
   const reviewing = stage === "review";
 
   return (
-    <div className="max-w-[560px] space-y-4">
-      <Card>
-        <CardHeader
-          step={1}
-          title="To"
-          /*
-            Not "Free and instant". Rift takes no cut of a Rift-to-Rift
-            transfer, but the network does: an ERC-20 transfer through the
-            paymaster pays its gas out of the same balance, which is why the
-            review screen quotes a fee and a total. Calling it free was the
-            kind of claim a person discovers is untrue by reading their
-            balance afterwards.
-          */
-          description={reviewing ? undefined : "Instant between Rift accounts. No Rift fee - the network fee comes out of your balance."}
-          action={reviewing && (
-            <Button variant="ghost" size="sm" onClick={() => backToForm()}>
-              Edit
-            </Button>
-          )}
-        />
-        <div className="space-y-3 p-5">
-          {reviewing && person ? (
-            <HandleCard username={person.username} displayName={person.displayName} />
-          ) : (
-            <>
-              <Field label="Rift username" error={touched.handle && handleError ? handleError : undefined} htmlFor="rift-handle">
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-ink-3">@</span>
-                  <input
-                    id="rift-handle"
-                    data-testid="rift-handle"
-                    className={cn(INPUT_CLASS, "pl-8 pr-10")}
-                    value={handle}
-                    onChange={(e) => setHandle(e.target.value.replace(/^@+/, ""))}
-                    onBlur={() => setTouched((t) => ({ ...t, handle: true }))}
-                    placeholder="cynthia"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    aria-invalid={!!(touched.handle && handleError)}
-                    inputMode="text"
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2">
-                    {looking ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-ink-3" aria-label="Looking up" />
-                    ) : person ? (
-                      <Check className="h-4 w-4 text-accent-primary" aria-label="Found" />
-                    ) : (
-                      <Search className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                    )}
-                  </span>
-                </div>
-              </Field>
-              {person ? (
-                <HandleCard username={person.username} displayName={person.displayName} />
-              ) : notFound && typed ? (
-                <div className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-subtle p-3 text-[13px] text-ink-3">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-                  <span>
-                    No Rift account uses <strong className="text-ink">@{typed}</strong>. Check the spelling, or send to a
-                    wallet address instead.
-                  </span>
-                </div>
-              ) : (
-                <HandleEmpty text={looking ? "Looking up…" : "Type a username to see who you're paying."} />
-              )}
-            </>
-          )}
-        </div>
-      </Card>
-
-      <Card>
-        <CardHeader
-          step={2}
-          title="Amount"
-          action={reviewing && (
-            <Button variant="ghost" size="sm" onClick={() => backToForm()}>
-              Edit
-            </Button>
-          )}
-        />
-        <div className="space-y-3 p-5">
-          {reviewing ? (
-            <div>
-              <p className="text-[22px] font-semibold text-ink" data-testid="rift-review-amount">
-                {isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
-              </p>
-              {isFiat ? (
-                // Never only the fiat figure: a stablecoin is what actually
-                // leaves the wallet, and the sender should see it before they
-                // approve.
-                <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-usdc">
-                  {fmt(sendUsdc, sendToken)} will be sent
-                </p>
-              ) : null}
-              <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-source">
-                from your {sendToken} on {chainLabel(sendChain)}
-              </p>
-            </div>
-          ) : (
-            <Field
-              label="Amount"
-              hint={
-                isFiat && maxInCcy !== null
-                  ? `${formatMoney(maxInCcy, ccy)} available`
-                  : `${fmt(largestMax, token)} available`
-              }
-              error={touched.amount && fieldError ? fieldError : undefined}
-              htmlFor="rift-amount"
-            >
+    <div className="mx-auto max-w-[560px] space-y-5">
+      {/* Step 1 · To */}
+      <div>
+        <MicroLabel className="mb-2 ml-1 text-ink-3">STEP 1 / 2</MicroLabel>
+        <Card>
+          <CardHeader
+            title="To"
+            /*
+              Not "Free and instant". Rift takes no cut of a Rift-to-Rift
+              transfer, but the network does: an ERC-20 transfer through the
+              paymaster pays its gas out of the same balance, which is why the
+              review screen quotes a fee and a total. Calling it free was the
+              kind of claim a person discovers is untrue by reading their
+              balance afterwards.
+            */
+            description="Instant between Rift accounts. No Rift fee — the network fee comes out of your balance."
+          />
+          <div className="space-y-3 p-5">
+            <Field label="Rift username" error={touched.handle && handleError ? handleError : undefined} htmlFor="rift-handle">
               <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-ink-3">@</span>
                 <input
-                  id="rift-amount"
-                  data-testid="rift-amount"
-                  className={cn(INPUT_CLASS, "pr-[8.5rem]")}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-                  onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
-                  placeholder="0.00"
-                  inputMode="decimal"
-                  aria-invalid={!!(touched.amount && fieldError)}
+                  id="rift-handle"
+                  data-testid="rift-handle"
+                  className={cn(INPUT_CLASS, "pl-8 pr-10")}
+                  value={handle}
+                  onChange={(e) => setHandle(e.target.value.replace(/^@+/, ""))}
+                  onBlur={() => setTouched((t) => ({ ...t, handle: true }))}
+                  placeholder="cynthia"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-invalid={!!(touched.handle && handleError)}
+                  inputMode="text"
                 />
-                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setAmount(String(isFiat && maxInCcy !== null ? maxInCcy : largestMax))}
-                    disabled={!(largestMax > 0)}
-                    className="rounded px-1.5 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 disabled:opacity-40"
-                  >
-                    Max
-                  </button>
-                  {/*
-                    The shared picker, not a native <select>. rift-ui.spec.ts enforces
-                    "no native control on a main screen" and /app/send is on the list --
-                    but only under ?method=wallet and ?method=till, so this one hid in a
-                    gap for two releases. The route is pinned in that spec now.
-                  */}
-                  <CurrencyPicker
-                    value={isFiat ? ccy : token}
-                    codes={options}
-                    variant="chip"
-                    compact
-                    testId="rift-currency"
-                    onChange={(next) => {
-                      // The stablecoin row is labelled with the token being
-                      // sent; the rates layer knows it as one dollar unit.
-                      const code = next === token ? TOKEN_CURRENCY : next;
-                      // The number must follow the unit -- see redenominate.
-                      setAmount((prev) => redenominate(prev, ccy, code, rates));
-                      setCurrency(code);
-                      setCurrencyTouched(true);
-                    }}
-                  />
-                </div>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2">
+                  {looking ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-ink-3" aria-label="Looking up" />
+                  ) : person ? (
+                    <Check className="h-4 w-4 text-accent-primary" aria-label="Found" />
+                  ) : (
+                    <Search className="h-4 w-4 text-ink-3" aria-hidden="true" />
+                  )}
+                </span>
               </div>
+            </Field>
+            {person ? (
+              <HandleCard username={person.username} displayName={person.displayName} />
+            ) : notFound && typed ? (
+              <div className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-subtle p-3 text-[13px] text-ink-3">
+                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+                <span>
+                  No Rift account uses <strong className="text-ink">@{typed}</strong>. Check the spelling, or send to a
+                  wallet address instead.
+                </span>
+              </div>
+            ) : (
+              <HandleEmpty text={looking ? "Looking up…" : "Type a username to see who you're paying."} />
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {/* Step 2 · Amount — keypad-forward (brand §5): big figure + currency
+          toggle + Max/balance + a Keypad writing the same amount state. */}
+      <div>
+        <MicroLabel className="mb-2 ml-1 text-ink-3">STEP 2 / 2</MicroLabel>
+        <Card>
+          <CardHeader title="Amount" />
+          <div className="space-y-4 p-5">
+            <div className="flex flex-col items-center">
+              <input
+                id="rift-amount"
+                data-testid="rift-amount"
+                aria-label="Amount"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
+                placeholder="0"
+                inputMode="decimal"
+                aria-invalid={!!(touched.amount && fieldError)}
+                className={cn(
+                  "w-full min-w-0 bg-transparent text-center tabular-numeric outline-none placeholder:text-ink-3/40",
+                  touched.amount && fieldError ? "text-danger" : "text-ink",
+                )}
+                style={{ ...TYPE["amount-xl"] }}
+              />
+              <div className="mt-3 flex items-center gap-2">
+                {/*
+                  The shared picker, not a native <select>. rift-ui.spec.ts enforces
+                  "no native control on a main screen" and /app/send is on the list.
+                */}
+                <CurrencyPicker
+                  value={isFiat ? ccy : token}
+                  codes={options}
+                  variant="chip"
+                  compact
+                  testId="rift-currency"
+                  onChange={(next) => {
+                    // The stablecoin row is labelled with the token being
+                    // sent; the rates layer knows it as one dollar unit.
+                    const code = next === token ? TOKEN_CURRENCY : next;
+                    // The number must follow the unit -- see redenominate.
+                    setAmount((prev) => redenominate(prev, ccy, code, rates));
+                    setCurrency(code);
+                    setCurrencyTouched(true);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setAmount(String(isFiat && maxInCcy !== null ? maxInCcy : largestMax))}
+                  disabled={!(largestMax > 0)}
+                  className="rounded-full bg-surface-subtle px-3 py-1 text-[12px] font-bold text-accent-primary hover:bg-surface disabled:opacity-40 cursor-pointer"
+                >
+                  Max
+                </button>
+              </div>
+              <p className="mt-2 text-[13px] text-ink-3 tabular-numeric">
+                {isFiat && maxInCcy !== null ? `${formatMoney(maxInCcy, ccy)} available` : `${fmt(largestMax, token)} available`}
+              </p>
               {/*
                 Shown the moment a fiat currency is picked, not only once an
                 amount is typed: the rate is the thing a person wants to check
                 before they commit to a number.
               */}
               {isFiat ? (
-                <p className="mt-1.5 text-[12.5px] text-ink-3" data-testid="rift-conversion">
+                <p className="mt-1 text-[12.5px] text-ink-3" data-testid="rift-conversion">
                   {usdc !== null ? (
                     <>
                       <span className="font-medium text-ink-2">≈ {formatApprox(usdc)}</span>
@@ -546,17 +512,22 @@ export default function SendRift() {
                   )}
                 </p>
               ) : null}
-            </Field>
-          )}
+              {touched.amount && fieldError ? (
+                <p role="alert" className="mt-1 text-[13px] font-medium text-danger">
+                  {fieldError}
+                </p>
+              ) : null}
+            </div>
 
-          {/*
-            Pay from. The same picker the wallet send uses, and the reason this
-            screen is no longer blind to four fifths of some people's money: it
-            lists every stablecoin balance, selects one that covers the amount
-            on its own (Base USDC first), and when none does but the total
-            would, offers the single bridge or swap that fixes it.
-          */}
-          {!reviewing && (
+            <Keypad value={amount} onChange={setAmount} className="mx-auto max-w-[320px]" testId="rift-keypad" />
+
+            {/*
+              Pay from. The same picker the wallet send uses, and the reason this
+              screen is no longer blind to four fifths of some people's money: it
+              lists every stablecoin balance, selects one that covers the amount
+              on its own (Base USDC first), and when none does but the total
+              would, offers the single bridge or swap that fixes it.
+            */}
             <div>
               <p className="mb-2 text-[13px] font-medium text-ink-2">Pay from</p>
               <SmartSourcePicker
@@ -574,33 +545,7 @@ export default function SendRift() {
                 onRefresh={() => refetchSources()}
               />
             </div>
-          )}
 
-          {reviewing ? (
-            <>
-              <Rows>
-                <Row label="Network fee">
-                  {feeQuery.isLoading ? (
-                    <Loader2 className="ml-auto h-4 w-4 animate-spin text-ink-3" aria-label="Calculating fee" />
-                  ) : fee ? (
-                    `${fmt(fee.gasFeeInToken, sendToken)}${fee.degraded ? " (approx.)" : ""}`
-                  ) : (
-                    <span className="text-ink-3">Unavailable</span>
-                  )}
-                </Row>
-                <Row label="Total" strong>
-                  {fmt(total, sendToken)}
-                </Row>
-              </Rows>
-              {insufficient && (
-                <p role="alert" className="flex gap-2 text-[13px] text-danger">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
-                  You need {fmt(fee!.deficit, sendToken)} more on {chainLabel(sendChain)} to cover the network fee.
-                </p>
-              )}
-              {note.trim() ? <p className="text-[13.5px] text-ink-3">“{note.trim()}”</p> : null}
-            </>
-          ) : (
             <Field label="Note (optional)" hint={`${note.length}/${NOTE_MAX}`} htmlFor="rift-note">
               <input
                 id="rift-note"
@@ -612,37 +557,91 @@ export default function SendRift() {
                 maxLength={NOTE_MAX}
               />
             </Field>
-          )}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      </div>
 
-      {reviewing ? (
-        <div className="flex gap-2">
-          <Button variant="secondary" block onClick={() => backToForm()}>
-            Back
-          </Button>
-          <Button block onClick={approve} disabled={insufficient} data-testid="rift-confirm">
-            Send {fmt(sendUsdc, sendToken)}
-          </Button>
+      <Button
+        block
+        size="lg"
+        disabled={!ready}
+        data-testid="rift-review"
+        onClick={() => {
+          setTouched({ handle: true, amount: true });
+          if (!ready) return;
+          // Freeze before the stage flips: everything the review sheet shows
+          // and sends comes from this snapshot.
+          setQuote({ usdc: amountNum, fiat: typedNum, ccy, token, chain: network });
+          setStage("review");
+        }}
+      >
+        Review
+      </Button>
+
+      {/* Review = bottom sheet (brand §5). The confirm is the existing passkey
+          ceremony — tapping it opens the device biometric; no PIN, no retry. */}
+      <SideSheet
+        open={reviewing}
+        onClose={backToForm}
+        title="Review and confirm"
+        testId="rift-review-sheet"
+        footer={
+          <div className="space-y-2">
+            <Button block size="lg" onClick={approve} disabled={insufficient} data-testid="rift-confirm">
+              Send {fmt(sendUsdc, sendToken)}
+            </Button>
+            <Button variant="secondary" block onClick={backToForm}>
+              Edit
+            </Button>
+          </div>
+        }
+      >
+        {person && <HandleCard username={person.username} displayName={person.displayName} />}
+        <div className="mt-4 text-center">
+          <p className="font-extrabold tabular-numeric text-ink" data-testid="rift-review-amount" style={{ ...TYPE["display-m"] }}>
+            {isFiat ? formatMoney(sendFiat, sendCcy) : fmt(sendUsdc, sendToken)}
+          </p>
+          {isFiat ? (
+            // Never only the fiat figure: a stablecoin is what actually
+            // leaves the wallet, and the sender should see it before approving.
+            <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-usdc">
+              {fmt(sendUsdc, sendToken)} will be sent
+            </p>
+          ) : null}
+          <p className="mt-0.5 text-[13px] text-ink-3" data-testid="rift-review-source">
+            from your {sendToken} on {chainLabel(sendChain)}
+          </p>
         </div>
-      ) : (
-        <Button
-          block
-          size="lg"
-          disabled={!ready}
-          data-testid="rift-review"
-          onClick={() => {
-            setTouched({ handle: true, amount: true });
-            if (!ready) return;
-            // Freeze before the stage flips: everything the next screen shows
-            // and sends comes from this snapshot.
-            setQuote({ usdc: amountNum, fiat: typedNum, ccy, token, chain: network });
-            setStage("review");
-          }}
-        >
-          Review
-        </Button>
-      )}
+        <Rows className="mt-4">
+          <Row label="To">@{person?.username}</Row>
+          <Row label="Network">{chainLabel(sendChain)}</Row>
+          {isFiat && rate ? (
+            <Row label="Rate">
+              1 {TOKEN_CURRENCY} = {formatMoney(rate, sendCcy)}
+            </Row>
+          ) : null}
+          <Row label="Network fee">
+            {feeQuery.isLoading ? (
+              <Loader2 className="ml-auto h-4 w-4 animate-spin text-ink-3" aria-label="Calculating fee" />
+            ) : fee ? (
+              `${fmt(fee.gasFeeInToken, sendToken)}${fee.degraded ? " (approx.)" : ""}`
+            ) : (
+              <span className="text-ink-3">Unavailable</span>
+            )}
+          </Row>
+          <Row label="Total" strong>
+            {fmt(total, sendToken)}
+          </Row>
+        </Rows>
+        {insufficient && (
+          <p role="alert" className="mt-3 flex gap-2 text-[13px] text-danger">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            You need {fmt(fee!.deficit, sendToken)} more on {chainLabel(sendChain)} to cover the network fee.
+          </p>
+        )}
+        {note.trim() ? <p className="mt-3 text-[13.5px] text-ink-3">“{note.trim()}”</p> : null}
+        <p className="mt-3 text-[12.5px] text-ink-3">Sent on-chain — it can’t be reversed. Check the username.</p>
+      </SideSheet>
     </div>
   );
 }

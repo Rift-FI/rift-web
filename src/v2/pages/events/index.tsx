@@ -672,17 +672,18 @@ function EventsScreen() {
               className={cn(
                 "inline-flex h-9 flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-medium transition-colors duration-150",
                 on
-                  ? "bg-accent-solid text-white"
+                  ? "bg-accent-solid text-on-accent"
                   : "border border-hairline bg-card text-ink-2 hover:text-ink",
               )}
             >
               {/* The glyph keeps its category's hue when the pill is off,
                   which is what makes the row scannable; on the selected
-                  pill it goes white, because there the fill is the
-                  signal and a second colour would compete with it. */}
+                  pill it flips to the on-accent ink (midnight on lime),
+                  because there the fill is the signal and a second colour
+                  would compete with it. */}
               {look && (
                 <look.Icon
-                  className={cn("h-[15px] w-[15px]", on ? "text-white" : look.fg)}
+                  className={cn("h-[15px] w-[15px]", on ? "text-on-accent" : look.fg)}
                   strokeWidth={1.9}
                   aria-hidden="true"
                 />

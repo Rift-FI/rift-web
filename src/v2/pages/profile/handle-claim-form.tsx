@@ -70,13 +70,14 @@ export function HandleClaimForm({
                 setTouched(true);
               }}
               className={cn(
-                "rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors",
+                "inline-flex items-center rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer",
                 typed === s
-                  ? "bg-teal-50 text-accent-primary ring-2 ring-accent-primary"
+                  ? "bg-teal-50 text-ink ring-2 ring-accent-primary"
                   : "bg-surface-subtle text-ink-2 ring-1 ring-hairline hover:ring-hairline-strong"
               )}
             >
-              @{s}
+              <span className="text-accent-primary">@</span>
+              {s}
             </button>
           ))}
         </div>
@@ -87,7 +88,7 @@ export function HandleClaimForm({
           Username
         </label>
         <div className="relative">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-ink-3">@</span>
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-accent-primary">@</span>
           <input
             id="handle-input"
             data-testid="handle-input"

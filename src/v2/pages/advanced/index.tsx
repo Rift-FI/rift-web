@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router";
 import { ArrowLeftRight, ChevronRight, Coins, Plug } from "lucide-react";
-import { Page, PageHeader } from "@/v2/ui";
+import { Page } from "@/v2/ui";
+import { Emphasis, MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 
 const ITEMS = [
   { id: "assets", label: "Assets", sub: "Your tokens on every network", icon: Coins, to: "/app/advanced/assets" },
@@ -17,24 +18,41 @@ export default function Advanced() {
   const items = ITEMS;
   return (
     <Page width="narrow">
-      <PageHeader title="Advanced" />
-      <ul className="overflow-hidden rounded-2xl bg-card ring-1 ring-hairline" data-testid="advanced-list">
-        {items.map((it, i) => (
-          <li key={it.id} className={i ? "border-t border-hairline" : ""}>
+      {/* Loud poster header. */}
+      <header className="mb-8 mt-1">
+        <MicroLabel className="mb-3">MORE THAN PAYMENTS</MicroLabel>
+        <div className="flex items-start justify-between gap-3">
+          <PosterTitle as="h1" size="display-l" className="flex-1">
+            Advanced.
+            <br />
+            More{" "}
+            <Emphasis mark="squiggle" color="lime">
+              power
+            </Emphasis>
+            .
+          </PosterTitle>
+          <MascotSlot pose="advanced" size={84} className="flex-shrink-0" />
+        </div>
+      </header>
+
+      {/* Settings-tile grid. */}
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="advanced-list">
+        {items.map((it) => (
+          <li key={it.id}>
             <button
               type="button"
               data-testid={`advanced-${it.id}`}
               onClick={() => navigate(it.to)}
-              className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-surface-subtle cursor-pointer"
+              className="group flex h-full w-full items-center gap-4 rounded-3xl border border-hairline bg-card p-5 text-left transition-colors hover:bg-surface-subtle cursor-pointer"
             >
-              <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-teal-50 text-accent-primary">
-                <it.icon className="h-5 w-5" aria-hidden="true" />
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-violet-soft text-accent-primary">
+                <it.icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-ink">{it.label}</span>
-                <span className="block truncate text-[13px] text-ink-3">{it.sub}</span>
+                <span className="block text-[18px] font-semibold tracking-[-0.01em] text-ink">{it.label}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-ink-3">{it.sub}</span>
               </span>
-              <ChevronRight className="h-4 w-4 text-ink-3" aria-hidden="true" />
+              <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3 transition-colors group-hover:text-ink-2" aria-hidden="true" />
             </button>
           </li>
         ))}

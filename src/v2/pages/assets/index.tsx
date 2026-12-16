@@ -1,12 +1,15 @@
 import { useEffect } from "react";
-import { Coins } from "lucide-react";
+import { useNavigate } from "react-router";
+import { ChevronLeft } from "lucide-react";
 import useOwnedTokens from "@/hooks/data/use-owned-tokens";
 import useAnalytics from "@/hooks/use-analytics";
-import { EmptyState, Page, PageHeader, Skeleton } from "@/v2/ui";
+import { Button, Page, Skeleton } from "@/v2/ui";
+import { MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 import AssetRow from "./asset-row";
 
 /** Every token the wallet holds, per chain (Advanced → Assets). */
 export default function Assets() {
+  const navigate = useNavigate();
   const { logEvent } = useAnalytics();
   const { data: tokens, isLoading } = useOwnedTokens();
 
@@ -16,11 +19,25 @@ export default function Assets() {
 
   return (
     <Page width="narrow">
-      <PageHeader back="/app/advanced" title="Assets" />
+      <header className="mb-7">
+        <button
+          type="button"
+          onClick={() => navigate("/app/advanced")}
+          className="-ml-1.5 mb-3 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[13px] font-medium text-ink-3 hover:bg-surface-subtle hover:text-ink cursor-pointer"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          Back
+        </button>
+        <MicroLabel className="mb-2">YOUR MONEY</MicroLabel>
+        <PosterTitle as="h1" size="display-l">
+          Assets
+        </PosterTitle>
+      </header>
+
       {isLoading ? (
-        <div className="space-y-2">
+        <div className="space-y-2" role="status" aria-label="Loading">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 w-full rounded-2xl" />
+            <Skeleton key={i} className="h-[72px] w-full rounded-3xl" />
           ))}
         </div>
       ) : tokens && tokens.length > 0 ? (
@@ -30,7 +47,18 @@ export default function Assets() {
           ))}
         </div>
       ) : (
-        <EmptyState icon={<Coins className="h-5 w-5" />} title="No tokens yet" />
+        <div className="flex flex-col items-center px-6 py-10 text-center">
+          <MascotSlot pose="empty" size={128} className="mb-5" />
+          <PosterTitle as="p" size="display-m">
+            No tokens yet.
+          </PosterTitle>
+          <p className="mt-2 max-w-xs text-[14px] leading-relaxed text-ink-3">
+            Every token you hold, on every network, shows up here once you add funds.
+          </p>
+          <Button size="lg" className="mt-6" onClick={() => navigate("/app/add-funds")}>
+            Add funds
+          </Button>
+        </div>
       )}
     </Page>
   );

@@ -214,16 +214,16 @@ export function PosterTitle({
 
 /* ── MicroLabel ────────────────────────────────────────────────────── */
 
-/** `[ YOUR MONEY ]` — uppercase mono micro-label. Muted by default. */
+/** `YOUR MONEY` — uppercase mono micro-label. Muted by default. */
 export function MicroLabel({
   children,
-  brackets = true,
+  brackets = false,
   as: Tag = "span",
   className,
   style,
 }: {
   children: ReactNode;
-  /** Wrap content in `[ … ]`. */
+  /** Opt-in `[ … ]` wrap (off by default). */
   brackets?: boolean;
   as?: "span" | "p" | "div";
   className?: string;
@@ -382,23 +382,24 @@ export type MascotPose =
   | "kyc";
 
 const POSE_HINT: Record<MascotPose, string> = {
-  home: "chin on hand, peeking out",
-  activity: "leaning back, arms crossed",
-  advanced: "thinking, finger on chin",
-  settings: "crown on head, smug",
-  send: "pointing at the amount",
-  success: "jumping, fists up",
-  error: "shades slipping, scratching head",
-  empty: "holding an empty box",
-  loading: "spinning a coin",
-  kyc: "holding an ID card",
+  home: "waving hello",
+  activity: "watching a pulse line",
+  advanced: "examining a cog, thinking",
+  settings: "holding a little gear",
+  send: "leaning forward, arm extended",
+  success: "arms up, cheering",
+  error: "worried, with a sweat bead",
+  empty: "shrugging",
+  loading: "glancing up, waiting",
+  kyc: "holding an ID shield",
 };
 
 /**
- * A clearly-marked slot for commissioned Rift-kid mascot art. Renders a
- * dashed placeholder frame (never fabricated/stock art, never emoji) with
- * the requested pose, so screen agents know what to drop in. The abstract
- * glyph only hints at the palette (lime beanie, violet skin, black shades).
+ * Riff — Rift's mascot, rendered from the brand illustration
+ * (public/mascot-riff.png): the goggled character with the rift-seam lenses,
+ * beanie and hoodie. The `pose` prop is kept for the API and the accessible
+ * label; the artwork is currently pose-independent. Any unknown pose falls
+ * through to "home".
  */
 export function MascotSlot({
   pose = "home",
@@ -411,26 +412,24 @@ export function MascotSlot({
   className?: string;
   style?: CSSProperties;
 }) {
+  const p: MascotPose = pose in POSE_HINT ? pose : "home";
   return (
     <div
       data-mascot-slot=""
       data-pose={pose}
       role="img"
-      aria-label={`Mascot art slot — ${pose} pose (${POSE_HINT[pose]})`}
-      className={cn(
-        "relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-3xl border-2 border-dashed border-midnight/40 text-center",
-        className,
-      )}
-      style={{ width: size, height: size, background: "var(--color-lime-soft)", ...style }}
+      aria-label={`Riff, the Rift mascot — ${p} pose (${POSE_HINT[p]})`}
+      className={cn("relative flex items-center justify-center overflow-hidden", className)}
+      style={{ width: size, height: size, ...style }}
     >
-      {/* Abstract palette hint — NOT finished mascot art. */}
-      <svg aria-hidden="true" focusable="false" viewBox="0 0 48 48" width={Math.round(size * 0.42)} height={Math.round(size * 0.42)}>
-        <rect x="12" y="18" width="24" height="24" rx="10" fill={VIOLET} />
-        <path d="M10 18a14 14 0 0 1 28 0Z" fill={LIME} />
-        <rect x="15" y="25" width="18" height="6" rx="3" fill={MIDNIGHT} />
-      </svg>
-      <span style={{ ...TYPE.micro, color: MIDNIGHT, opacity: 0.6 }}>Mascot</span>
-      <span style={{ ...TYPE.micro, color: MIDNIGHT, opacity: 0.4, fontSize: 9, letterSpacing: "0.06em" }}>{pose} · art slot</span>
+      <img
+        src="/mascot-riff.png"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="h-full w-full select-none"
+        style={{ objectFit: "contain", display: "block" }}
+      />
     </div>
   );
 }

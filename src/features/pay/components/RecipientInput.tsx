@@ -5,7 +5,8 @@ import { Monogram, Picker } from "@/v2/ui/picker";
 
 
 import { usePay } from "../context";
-import { Button } from "@/v2/ui";
+import { Button, INPUT_CLASS } from "@/v2/ui";
+import { cn } from "@/lib/utils";
 import { SectionActions } from "@/v2/ui/flow";
 import { useCountries } from "@/v2/lib/countries";
 import { BeneficiaryStatus, useBeneficiary } from "@/v2/pages/send/beneficiary";
@@ -369,11 +370,12 @@ export default function RecipientInput() {
                   key={inst.name}
                   type="button"
                   onClick={() => setSelectedInstitution(inst.name)}
-                  className={`h-12 flex items-center justify-center gap-2 rounded-xl border text-[14px] font-semibold transition-all cursor-pointer ${
+                  className={cn(
+                    "flex h-12 items-center justify-center gap-2 rounded-xl border text-[14px] font-semibold transition-colors cursor-pointer",
                     active
-                      ? "bg-accent-primary/10 border-accent-primary/60 text-accent-primary ring-1 ring-accent-primary/30"
-                      : "bg-card border-surface text-text-default hover:border-accent-primary/30"
-                  }`}
+                      ? "border-midnight bg-accent-solid text-on-accent"
+                      : "border-hairline bg-card text-ink-2 hover:border-hairline-strong hover:text-ink"
+                  )}
                 >
                   {inst.name}
                 </button>
@@ -393,7 +395,7 @@ export default function RecipientInput() {
           value={accountIdentifier}
           onChange={(e) => setAccountIdentifier(e.target.value)}
           placeholder={labels.primaryPlaceholder}
-          className="w-full h-11 px-3 bg-card border border-hairline-strong rounded-md focus:outline-none focus:ring-2 focus:ring-accent-primary/25 focus:border-accent-primary text-[15px] text-text-default placeholder:text-ink-3 transition-all tabular-numeric"
+          className={cn(INPUT_CLASS, "tabular-numeric")}
           autoFocus={isKenya || isBrazil}
         />
         {isBrazil && (
@@ -412,7 +414,7 @@ export default function RecipientInput() {
             value={accountNumber}
             onChange={(e) => setAccountNumber(e.target.value)}
             placeholder={labels.secondaryPlaceholder || ""}
-            className="w-full h-11 px-3 bg-card border border-hairline-strong rounded-md focus:outline-none focus:ring-2 focus:ring-accent-primary/25 focus:border-accent-primary text-[15px] text-text-default placeholder:text-ink-3 transition-all tabular-numeric"
+            className={cn(INPUT_CLASS, "tabular-numeric")}
           />
         </div>
       )}
@@ -433,7 +435,7 @@ export default function RecipientInput() {
             value={accountName}
             onChange={(e) => setAccountName(e.target.value)}
             placeholder="e.g., John Doe"
-            className="w-full h-11 px-3 bg-card border border-hairline-strong rounded-md focus:outline-none focus:ring-2 focus:ring-accent-primary/25 focus:border-accent-primary text-[15px] text-text-default placeholder:text-ink-3 transition-all"
+            className={INPUT_CLASS}
           />
         </div>
       )}

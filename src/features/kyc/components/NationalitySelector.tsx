@@ -4,6 +4,7 @@ import { FiChevronRight, FiSearch } from "react-icons/fi";
 import { COUNTRIES } from "../constants";
 import { Country } from "../types";
 import ActionButton from "@/components/ui/action-button";
+import { MascotSlot, MicroLabel } from "@/v2/ui/brand";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 
 interface Props {
@@ -39,34 +40,40 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
         transition={{ duration: 0.3 }}
         className="flex flex-col w-full h-full items-center justify-center p-8"
       >
-        <div className="w-full max-w-2xl flex flex-col bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden" style={{ maxHeight: "min(680px, 80vh)" }}>
+        <div className="w-full max-w-2xl flex flex-col bg-card rounded-3xl border border-hairline shadow-modal overflow-hidden" style={{ maxHeight: "min(680px, 80vh)" }}>
           {/* Header */}
           <div className="px-8 pt-8 pb-4">
             {onBack && (
               <button
                 onClick={onBack}
-                className="text-sm text-gray-500 hover:text-gray-900 mb-4 transition-colors"
+                className="text-[13px] font-medium text-ink-3 hover:text-ink mb-4 transition-colors cursor-pointer"
               >
                 &larr; Back
               </button>
             )}
-            <h1 className="text-2xl font-bold text-gray-900">Verify Your Identity</h1>
-            <p className="text-gray-500 mt-1">
-              Select your nationality to continue with identity verification
-            </p>
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <MicroLabel className="mb-2 block">Identity · Step 1 of 3</MicroLabel>
+                <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.025em] text-ink">Verify your identity</h1>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-ink-2">
+                  Choose where your ID is from. It takes about 2 minutes and unlocks payouts and higher limits.
+                </p>
+              </div>
+              <MascotSlot pose="kyc" size={96} className="flex-shrink-0" />
+            </div>
           </div>
 
           {/* Search */}
           <div className="px-8 pb-4">
             <div className="relative">
-              <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-3 w-5 h-5" />
               <input
                 type="text"
                 placeholder="Search for your country..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 autoFocus
-                className="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-200 bg-gray-50 focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 text-base transition-all"
+                className="w-full pl-12 pr-4 py-3 rounded-lg border border-hairline-strong bg-surface-subtle text-ink placeholder:text-ink-3/70 focus:outline-none focus:border-accent-solid focus:ring-2 focus:ring-accent-solid text-[15px] transition-colors"
               />
             </div>
           </div>
@@ -78,16 +85,16 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
                 <button
                   key={country.code}
                   onClick={() => setSelected(country)}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left ${
+                  className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left cursor-pointer ${
                     selected?.code === country.code
-                      ? "border-accent-primary bg-accent-primary/5 shadow-sm"
-                      : "border-gray-100 hover:border-gray-300 hover:bg-gray-50"
+                      ? "border-hairline-strong bg-violet-soft"
+                      : "border-hairline hover:border-hairline-strong hover:bg-surface-subtle"
                   }`}
                 >
                   <span className="text-2xl flex-shrink-0">{country.flag}</span>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm text-gray-900 truncate">{country.name}</p>
-                    <p className="text-xs text-gray-400">{country.code}</p>
+                    <p className="font-semibold text-[14px] text-ink truncate">{country.name}</p>
+                    <p className="text-[12px] text-ink-3">{country.code}</p>
                   </div>
                   {selected?.code === country.code && (
                     <div className="w-5 h-5 rounded-full bg-accent-primary flex items-center justify-center flex-shrink-0">
@@ -100,20 +107,20 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
               ))}
             </div>
             {filteredCountries.length === 0 && (
-              <div className="text-center py-12 text-gray-400">
-                <p className="text-lg mb-1">No countries found</p>
-                <p className="text-sm">Try a different search term</p>
+              <div className="text-center py-12 text-ink-3">
+                <p className="text-[17px] mb-1">No countries found</p>
+                <p className="text-[13px]">Try a different search term</p>
               </div>
             )}
           </div>
 
           {/* Footer */}
-          <div className="px-8 py-5 border-t border-gray-100 bg-gray-50/50">
+          <div className="px-8 py-5 border-t border-hairline bg-surface-subtle">
             <div className="max-w-xs mx-auto">
               <ActionButton
                 onClick={handleContinue}
                 disabled={!selected}
-                className="w-full p-[0.625rem] rounded-xl gap-1"
+                className="w-full p-[0.625rem] rounded-full gap-1"
               >
                 Continue <FiChevronRight className="text-lg" />
               </ActionButton>
@@ -137,27 +144,33 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
         {onBack && (
           <button
             onClick={onBack}
-            className="text-sm text-muted-foreground hover:text-text-default mb-4"
+            className="text-[13px] font-medium text-ink-3 hover:text-ink mb-4 cursor-pointer"
           >
             &larr; Back
           </button>
         )}
-        <h1 className="text-2xl font-bold mb-2">Verify Your Identity</h1>
-        <p className="text-muted-foreground text-sm">
-          Select your nationality to continue with identity verification
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <MicroLabel className="mb-2 block">Identity · Step 1 of 3</MicroLabel>
+            <h1 className="font-display text-[28px] font-bold leading-[1.02] tracking-[-0.02em] text-ink">Verify your identity</h1>
+            <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
+              Choose where your ID is from. Takes about 2 minutes.
+            </p>
+          </div>
+          <MascotSlot pose="kyc" size={76} className="flex-shrink-0" />
+        </div>
       </div>
 
       {/* Search */}
       <div className="px-5 pb-3">
         <div className="relative">
-          <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
             type="text"
             placeholder="Search country..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-3 rounded-lg border border-muted bg-transparent focus:outline-none focus:border-accent-primary"
+            className="w-full pl-10 pr-4 py-3 rounded-lg border border-hairline-strong bg-surface-subtle text-ink placeholder:text-ink-3/70 focus:outline-none focus:border-accent-solid focus:ring-2 focus:ring-accent-solid"
           />
         </div>
       </div>
@@ -169,16 +182,16 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
             <button
               key={country.code}
               onClick={() => setSelected(country)}
-              className={`w-full flex items-center gap-3 p-4 rounded-lg border transition-all ${
+              className={`w-full flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer ${
                 selected?.code === country.code
-                  ? "border-accent-primary bg-accent-primary/10"
-                  : "border-muted hover:border-accent-primary/50"
+                  ? "border-hairline-strong bg-violet-soft"
+                  : "border-hairline hover:border-hairline-strong"
               }`}
             >
               <span className="text-3xl">{country.flag}</span>
               <div className="flex-1 text-left">
-                <p className="font-medium">{country.name}</p>
-                <p className="text-xs text-muted-foreground">{country.code}</p>
+                <p className="font-semibold text-ink">{country.name}</p>
+                <p className="text-[12px] text-ink-3">{country.code}</p>
               </div>
               {selected?.code === country.code && (
                 <div className="w-5 h-5 rounded-full bg-accent-primary flex items-center justify-center">
@@ -190,7 +203,7 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
             </button>
           ))}
           {filteredCountries.length === 0 && (
-            <div className="text-center py-8 text-muted-foreground">
+            <div className="text-center py-8 text-ink-3">
               <p>No countries found</p>
             </div>
           )}
@@ -198,11 +211,11 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
       </div>
 
       {/* Fixed Bottom Button */}
-      <div className="flex-shrink-0 p-5 bg-app-background border-t border-muted safe-area-inset-bottom">
+      <div className="flex-shrink-0 p-5 bg-canvas border-t border-hairline safe-area-inset-bottom">
         <ActionButton
           onClick={handleContinue}
           disabled={!selected}
-          className="w-full p-[0.625rem] rounded-[0.75rem] gap-1"
+          className="w-full p-[0.625rem] rounded-full gap-1"
         >
           Continue <FiChevronRight className="text-lg" />
         </ActionButton>

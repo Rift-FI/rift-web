@@ -158,11 +158,7 @@ function Sidebar({ approvals }: { approvals: number }) {
       <div className="flex h-16 items-center px-6">
         <Brand />
       </div>
-      {/* mono micro-label — brand §0/§3 */}
-      <p className="px-6 pb-2 pt-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-ink-3" aria-hidden="true">
-        [ Menu ]
-      </p>
-      <nav aria-label="Primary" className="flex-1 space-y-1 px-3">
+      <nav aria-label="Primary" className="mt-3 flex-1 space-y-1 px-3">
         {navItems.map((item) => {
           const active = isActive(item, pathname);
           const Icon = item.icon;

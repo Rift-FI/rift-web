@@ -15,6 +15,7 @@ import {
   type DeviceRow,
 } from "@/v2/lib/devices";
 import { Button, Card, EmptyState, Page, PageHeader, SkeletonRows, StatusPill } from "@/v2/ui";
+import { HoldToConfirm, MicroLabel } from "@/v2/ui/brand";
 import { ApproveDevicePanel } from "./approve-panel";
 
 const PILL: Record<string, { status: "completed" | "awaiting_payment" | "processing" | "cancelled"; label: string }> = {
@@ -27,7 +28,7 @@ const PILL: Record<string, { status: "completed" | "awaiting_payment" | "process
 function PlatformIcon({ platform }: { platform?: string }) {
   const Icon = platform === "ios" || platform === "android" ? Smartphone : platform === "macos" ? Laptop : Monitor;
   return (
-    <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-ink-2">
+    <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-subtle text-accent-primary">
       <Icon className="h-5 w-5" aria-hidden="true" />
     </span>
   );
@@ -54,17 +55,26 @@ export default function Devices() {
 
   return (
     <Page width="narrow">
-      <button type="button" onClick={() => navigate("/app/settings")} className="mb-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-ink-3 hover:text-ink cursor-pointer">
+      <button
+        type="button"
+        onClick={() => navigate("/app/settings")}
+        className="mb-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-ink-3 hover:text-ink cursor-pointer"
+      >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Settings
       </button>
-      <PageHeader title="Devices" description="Money only moves from devices you trust." />
+      <PageHeader title="Devices" />
+
+      <div className="mb-5 space-y-1.5">
+        <MicroLabel>Settings · Security</MicroLabel>
+        <p className="text-[15px] leading-relaxed text-ink-2">Money only moves from devices you trust.</p>
+      </div>
 
       {current && !currentTrusted && (
         <button
           type="button"
           onClick={() => setPanel(true)}
-          className="mb-4 flex w-full items-center justify-between gap-3 rounded-2xl bg-teal-50 px-4 py-3.5 text-left text-[14px] text-ink cursor-pointer"
+          className="mb-4 flex w-full items-center justify-between gap-3 rounded-3xl bg-violet-soft px-4 py-3.5 text-left text-[14px] text-ink cursor-pointer"
           data-testid="this-device-callout"
         >
           <span>This device isn't approved yet.</span>
@@ -135,9 +145,9 @@ function DeviceItem({ d, canApprove, onOpenPanel }: { d: DeviceRow; canApprove: 
       <div className="flex items-center gap-3">
         <PlatformIcon platform={d.platform} />
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px] font-medium text-ink">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px] font-semibold text-ink">
             <span className="truncate">{d.label}</span>
-            {d.current && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11.5px] font-semibold text-accent-primary" data-testid="this-device">This device</span>}
+            {d.current && <span className="rounded-full bg-violet-soft px-2 py-0.5 text-[11.5px] font-semibold text-accent-primary" data-testid="this-device">This device</span>}
           </p>
           <p className="mt-0.5 truncate text-[12.5px] text-ink-3">
             {status === "cooling_off" && cd ? (
@@ -158,10 +168,18 @@ function DeviceItem({ d, canApprove, onOpenPanel }: { d: DeviceRow; canApprove: 
           <StatusPill status={pill.status} label={pill.label} />
         </span>
         {(status === "pending" || status === "cooling_off") && canApprove && (
-          <Button size="sm" onClick={approve} disabled={!!busy} data-testid="approve-device">
-            {busy === "approve" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-3.5 w-3.5" aria-hidden="true" />}
-            Approve
-          </Button>
+          <HoldToConfirm
+            testId="approve-device"
+            disabled={!!busy}
+            onConfirm={approve}
+            className="h-10 w-auto px-4 text-[13px]"
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <Fingerprint className="h-3.5 w-3.5" aria-hidden="true" />
+                Hold to approve
+              </span>
+            }
+          />
         )}
         {d.current && status !== "trusted" && (
           <Button size="sm" variant="secondary" onClick={onOpenPanel}>

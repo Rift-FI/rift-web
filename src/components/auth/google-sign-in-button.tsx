@@ -98,7 +98,7 @@ export default function GoogleSignInButton({
 
       {/* Rift-styled button — visible to the user, no pointer events. */}
       <div
-        className={`absolute inset-0 rounded-2xl bg-card shadow-sm flex items-center justify-center gap-3 select-none transition-shadow ${
+        className={`absolute inset-0 rounded-full border border-hairline-strong bg-card shadow-sm flex items-center justify-center gap-3 select-none transition-shadow ${
           isLoading ? "opacity-70" : "hover:shadow-md"
         } pointer-events-none`}
         aria-hidden

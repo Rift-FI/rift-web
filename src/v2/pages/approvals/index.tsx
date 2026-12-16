@@ -4,6 +4,7 @@ import { ChevronRight, Inbox } from "lucide-react";
 import { usePendingApprovals } from "@/hooks/data/use-approvals";
 import { chainLabel, summaryTitle } from "@/lib/passkeyUtils";
 import { Card, EmptyState, Page, PageHeader, SkeletonRows, StatusPill } from "@/v2/ui";
+import { MicroLabel } from "@/v2/ui/brand";
 import ApprovalCard from "./approval-card";
 
 /**
@@ -19,7 +20,11 @@ export default function Approvals() {
   if (openId) {
     return (
       <Page width="narrow">
-        <PageHeader back={() => setOpenId(null)} title="Review request" description="Check the details, then approve with your passkey or reject." />
+        <PageHeader back={() => setOpenId(null)} title="Review request" />
+        <div className="mb-5 space-y-1.5">
+          <MicroLabel>Approvals</MicroLabel>
+          <p className="text-[15px] leading-relaxed text-ink-2">Check the details, then approve with your passkey or reject.</p>
+        </div>
         <div className="flex justify-center">
           <ApprovalCard id={openId} />
         </div>
@@ -29,10 +34,13 @@ export default function Approvals() {
 
   return (
     <Page width="narrow">
-      <PageHeader
-        title="Approvals"
-        description="Requests from connected apps, the API and automations wait here until you approve them with a passkey."
-      />
+      <PageHeader title="Approvals" />
+      <div className="mb-5 space-y-1.5">
+        <MicroLabel>Settings · Security</MicroLabel>
+        <p className="text-[15px] leading-relaxed text-ink-2">
+          Requests from connected apps, the API and automations wait here until you approve them with a passkey.
+        </p>
+      </div>
       <Card>
         {isLoading ? (
           <SkeletonRows rows={3} />
@@ -49,10 +57,10 @@ export default function Approvals() {
                 <button
                   type="button"
                   onClick={() => setOpenId(a.id)}
-                  className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-surface-subtle cursor-pointer"
+                  className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-surface-subtle cursor-pointer"
                 >
-                  <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-teal-50 text-accent-primary">
-                    <Inbox className="h-4 w-4" aria-hidden="true" />
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-subtle text-accent-primary">
+                    <Inbox className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14.5px] font-semibold text-ink">{summaryTitle(a.summary)}</span>

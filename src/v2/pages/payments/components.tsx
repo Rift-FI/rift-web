@@ -16,7 +16,8 @@ export function DirectionIcon({ direction, className }: { direction: Payment["di
       aria-label={direction === "in" ? "Incoming" : "Outgoing"}
       className={cn(
         "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full",
-        direction === "in" ? "bg-tint-success text-success" : "bg-surface-subtle text-ink-2",
+        // Money semantics: incoming = lime/green, outgoing = violet on cream.
+        direction === "in" ? "bg-tint-success text-success" : "bg-tint-purple text-accent-primary",
         className
       )}
     >
@@ -57,11 +58,11 @@ export function PaymentListItem({ payment, onOpen }: { payment: Payment; onOpen:
       >
         <DirectionIcon direction={payment.direction} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-medium text-ink">{paymentTitle(payment)}</p>
+          <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{paymentTitle(payment)}</p>
           <p className={cn("truncate text-[12.5px]", payment.note ? "text-ink-2" : "text-ink-3")}>{subtitle(payment)}</p>
         </div>
         <div className="flex flex-shrink-0 flex-col items-end gap-1">
-          <span className={cn("whitespace-nowrap text-[14px] font-semibold tabular-numeric", payment.direction === "in" ? "text-success" : "text-ink")}>
+          <span className={cn("whitespace-nowrap text-[15px] font-bold tabular-numeric", payment.direction === "in" ? "text-success" : "text-ink")}>
             {paymentAmount(payment)}
           </span>
           {payment.status !== "completed" ? (
@@ -103,7 +104,7 @@ export function PaymentsTable({ payments, onOpen }: { payments: Payment[]; onOpe
             }}
             className="cursor-pointer transition-colors hover:bg-surface-subtle focus-visible:bg-surface-subtle focus-visible:outline-none"
           >
-            <td className={cn("whitespace-nowrap px-5 py-3 text-right font-semibold tabular-numeric", p.direction === "in" ? "text-success" : "text-ink")}>
+            <td className={cn("whitespace-nowrap px-5 py-3 text-right font-bold tabular-numeric", p.direction === "in" ? "text-success" : "text-ink")}>
               {paymentAmount(p)}
             </td>
             <td className="px-3 py-3">

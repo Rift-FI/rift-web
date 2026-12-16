@@ -162,7 +162,7 @@ export function OnrampOrderView({ initial, onNew }: { initial: OnrampOrderFull; 
       )}
 
       {status === "processing" && (
-        <div className="flex items-start gap-3 rounded-2xl bg-teal-50 px-4 py-4" role="status">
+        <div className="flex items-start gap-3 rounded-2xl bg-lime-soft px-4 py-4" role="status">
           <Loader2 className="mt-0.5 h-5 w-5 flex-shrink-0 animate-spin text-accent-primary" aria-hidden="true" />
           <div>
             <p className="text-[15px] font-semibold text-ink">{underReview ? "Payment received, under review" : "Payment received"}</p>
@@ -349,7 +349,7 @@ export function BuyPanel({ countries, onDisabled }: { countries: PayoutCountry[]
             />
           </div>}
           <Field label={needsNetwork ? "Phone number" : "M-Pesa number"} htmlFor="buy-phone">
-            <div className="flex h-11 items-center rounded-md border border-hairline-strong bg-card focus-within:ring-2 focus-within:ring-accent-primary/25">
+            <div className="flex h-14 items-center rounded-lg border border-hairline-strong bg-surface-subtle focus-within:ring-2 focus-within:ring-accent-solid">
               {country?.phoneCode && <span className="pl-3 pr-1 text-[15px] text-ink-3 tabular-numeric">{country.phoneCode}</span>}
               <input
                 id="buy-phone"

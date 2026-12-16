@@ -17,6 +17,7 @@ import { Button, EmptyState, Page, PageHeader, Row, Skeleton } from "@/v2/ui";
 import { FlowSection, SectionActions, type SectionState } from "@/v2/ui/flow";
 import { ReceiptCard } from "@/v2/ui/receipt";
 import { AmountStep, OfframpSourceStep, QuoteRows, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
+import { MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 
 type SectionKey = "account" | "source" | "amount" | "review";
 const SECTION_OF: Record<WithdrawStep, SectionKey> = { source: "source", amount: "amount", confirmation: "review", success: "review" };
@@ -26,12 +27,17 @@ function describeAccount(raw?: string) {
   if (!raw) return null;
   try {
     const a = JSON.parse(raw);
+    const digits = String(a.accountNumber || a.accountIdentifier || "").replace(/\s/g, "");
+    const last4 = digits.slice(-4);
     return {
       currency: (a.currency || "KES") as SupportedCurrency,
       label: `${a.institution}${a.type ? ` (${a.type})` : ""}: ${a.accountIdentifier}${a.accountNumber ? ` – ${a.accountNumber}` : ""}${a.accountName ? ` – ${a.accountName}` : ""}`,
+      // Masked, for display on the review/success surfaces (never the account
+      // summary, which keeps the full identifier).
+      masked: `${a.institution || "Account"}${last4 ? ` •••• ${last4}` : ""}`,
     };
   } catch {
-    return { currency: "KES" as SupportedCurrency, label: "Account configured" };
+    return { currency: "KES" as SupportedCurrency, label: "Account configured", masked: "Account configured" };
   }
 }
 
@@ -151,8 +157,24 @@ function WithdrawFlow() {
   };
 
   if (receipt) {
+    const settled = live.status === "completed";
     return (
-      <div className="mx-auto w-full max-w-[520px]">
+      <div className="mx-auto w-full max-w-[520px]" data-testid="withdraw-success">
+        {/* Local lime success takeover. Send's shared SuccessTakeover isn't
+            exported yet; this is the brand-v2 lime moment in the meantime —
+            lime fill, midnight text (lime is never text). */}
+        <section className="relative mb-4 flex items-center justify-between gap-4 overflow-hidden rounded-hero border-2 border-midnight bg-accent-solid p-6 text-on-accent shadow-hard">
+          <div className="min-w-0">
+            <MicroLabel className="!text-midnight/60">{settled ? "Withdrawal complete" : "Withdrawal sent"}</MicroLabel>
+            <PosterTitle size="display-l" as="p" className="mt-1.5 text-midnight">
+              {settled ? "Done." : "Sent."}
+            </PosterTitle>
+            <p className="mt-2 break-words text-[14px] font-semibold text-midnight/80 tabular-numeric">
+              {money(receipt.currency, receipt.amount)} · {account?.masked || receipt.source}
+            </p>
+          </div>
+          <MascotSlot pose="success" size={84} className="flex-shrink-0" />
+        </section>
         <ReceiptCard
           title={live.status === "completed" ? "Withdrawal completed" : "Withdrawal submitted"}
           amount={money(receipt.currency, receipt.amount)}
@@ -202,16 +224,19 @@ function WithdrawFlow() {
         summary={account?.label}
         onEdit={() => setSetupOpen(true)}
       >
-        <EmptyState
-          title="Add a withdrawal account"
-          description="Save the mobile money or bank account you want withdrawals sent to."
-          action={
-            <Button onClick={() => setSetupOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add withdrawal account
-            </Button>
-          }
-        />
+        <div className="flex flex-col items-center">
+          <MascotSlot pose="empty" size={96} />
+          <EmptyState
+            title="Add a withdrawal account"
+            description="Save the mobile money or bank account you want withdrawals sent to."
+            action={
+              <Button onClick={() => setSetupOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add withdrawal account
+              </Button>
+            }
+          />
+        </div>
       </FlowSection>
 
       <FlowSection
@@ -261,7 +286,27 @@ function WithdrawFlow() {
       </FlowSection>
 
       <FlowSection step={4} title="Review and confirm" testId="section-review" description="Check the details. Withdrawals can't be reversed." state={stateOf("review")}>
-        <QuoteRows quote={quote} currency={currency} receiveLabel="You receive" extra={<Row label="To">{account?.label}</Row>} />
+        <div className="mb-4 rounded-3xl bg-surface-subtle px-4 py-4">
+          <MicroLabel>You withdraw</MicroLabel>
+          <p className="mt-1.5 font-display text-[32px] font-extrabold leading-none tracking-[-0.02em] text-ink tabular-numeric">
+            {money(currency, withdrawData.amount || 0)}
+          </p>
+          <p className="mt-2 text-[13px] font-medium text-ink-3">to {account?.masked}</p>
+        </div>
+        <QuoteRows
+          quote={quote}
+          currency={currency}
+          receiveLabel="You receive"
+          extra={
+            <>
+              <Row label="To">{account?.masked}</Row>
+              <Row label="Arrives">Usually within minutes</Row>
+            </>
+          }
+        />
+        <p className="mt-3 rounded-2xl bg-tint-pending px-3 py-2 text-[12.5px] font-medium text-ink">
+          Withdrawals can't be reversed — check the details before you confirm.
+        </p>
         {quote.balanceInsufficient && quote.sourceConfig && (
           <p role="alert" className="mt-3 flex gap-2 text-[13px] text-danger">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />

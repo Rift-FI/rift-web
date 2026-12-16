@@ -3,8 +3,9 @@ import { kycAuthToken } from "@/v2/lib/kycHandoff";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { CgSpinner } from "react-icons/cg";
-import { FiExternalLink, FiMail } from "react-icons/fi";
+import { FiAlertTriangle, FiExternalLink, FiMail } from "react-icons/fi";
 import ActionButton from "@/components/ui/action-button";
+import { MicroLabel } from "@/v2/ui/brand";
 import { Country } from "../types";
 import useUser from "@/hooks/data/use-user";
 import useKYCStatus from "@/hooks/data/use-kyc-status";
@@ -138,10 +139,10 @@ export default function SumsubVerification({
         className="flex flex-col items-center justify-center w-full h-full p-5"
       >
         <CgSpinner className="text-accent-primary w-10 h-10 animate-spin mb-4" />
-        <p className="text-center font-medium">
+        <p className="text-center font-semibold text-ink">
           Setting up verification...
         </p>
-        <p className="text-center text-sm text-muted-foreground mt-2">
+        <p className="text-center text-[14px] text-ink-3 mt-2">
           Please wait while we prepare your identity verification
         </p>
       </motion.div>
@@ -156,13 +157,13 @@ export default function SumsubVerification({
         animate={{ opacity: 1, scale: 1 }}
         className="flex flex-col items-center justify-center w-full h-full p-5"
       >
-        <div className="w-20 h-20 rounded-full bg-red-100 flex items-center justify-center mb-6">
-          <span className="text-4xl">!</span>
+        <div className="w-20 h-20 rounded-2xl bg-tint-danger text-danger flex items-center justify-center mb-6">
+          <FiAlertTriangle className="h-9 w-9" aria-hidden="true" />
         </div>
-        <h2 className="text-2xl font-bold text-center mb-2">
-          Something Went Wrong
+        <h2 className="font-display text-[28px] font-bold tracking-[-0.02em] text-center mb-2 text-ink">
+          Something went wrong
         </h2>
-        <p className="text-muted-foreground text-center mb-6">
+        <p className="text-ink-2 text-center mb-6">
           {errorMessage}
         </p>
         <div className="flex gap-3 w-full max-w-sm">
@@ -190,13 +191,14 @@ export default function SumsubVerification({
         {onBack && (
           <button
             onClick={onBack}
-            className="text-sm text-muted-foreground hover:text-text-default mb-4"
+            className="text-[13px] font-medium text-ink-3 hover:text-ink mb-4 cursor-pointer"
           >
             &larr; Back
           </button>
         )}
-        <h1 className="text-2xl font-bold mb-2">Verify Your Identity</h1>
-        <p className="text-muted-foreground text-sm">
+        <MicroLabel className="mb-2 block">Identity · Step 2 of 2</MicroLabel>
+        <h1 className="font-display text-[28px] font-bold tracking-[-0.02em] mb-2 text-ink">Verify your identity</h1>
+        <p className="text-ink-2 text-[14px]">
           Complete verification for {country.flag} {country.name}
         </p>
       </div>
@@ -208,20 +210,20 @@ export default function SumsubVerification({
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-green-50 rounded-xl p-5 w-full max-w-sm"
+              className="bg-lime-soft rounded-2xl p-5 w-full max-w-sm"
             >
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-                  <FiMail className="w-5 h-5 text-green-700" />
+                <div className="w-10 h-10 rounded-xl bg-card flex items-center justify-center text-success">
+                  <FiMail className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="font-semibold text-green-900">Link Sent</p>
-                  <p className="text-xs text-green-700">
+                  <p className="font-semibold text-ink">Link sent</p>
+                  <p className="text-[12px] text-ink-2">
                     Check your email to complete verification
                   </p>
                 </div>
               </div>
-              <p className="text-sm text-green-800">
+              <p className="text-[14px] text-ink-2">
                 We've sent a verification link to your registered email. Please
                 check your inbox and complete the verification process.
               </p>
@@ -231,14 +233,14 @@ export default function SumsubVerification({
           {/* Open link button */}
           {verificationUrl && (
             <div className="w-full max-w-sm space-y-3">
-              <p className="text-sm text-center text-muted-foreground">
+              <p className="text-[14px] text-center text-ink-3">
                 {linkDelivered
                   ? "You can also open the verification link directly:"
                   : "Open the link below to complete your identity verification:"}
               </p>
               <ActionButton onClick={handleOpenLink}>
                 <FiExternalLink className="w-4 h-4" />
-                Open Verification Link
+                Open verification link
               </ActionButton>
             </div>
           )}
@@ -248,15 +250,15 @@ export default function SumsubVerification({
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-blue-50 rounded-xl p-4 w-full max-w-sm"
+              className="bg-surface-subtle border border-hairline rounded-2xl p-4 w-full max-w-sm"
             >
               <div className="flex items-center gap-3">
-                <CgSpinner className="w-5 h-5 animate-spin text-blue-600 flex-shrink-0" />
+                <CgSpinner className="w-5 h-5 animate-spin text-accent-primary flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-blue-900">
+                  <p className="text-[14px] font-semibold text-ink">
                     Waiting for verification...
                   </p>
-                  <p className="text-xs text-blue-700">
+                  <p className="text-[12px] text-ink-3">
                     We'll automatically detect when you complete the verification. You can close this and come back later.
                   </p>
                 </div>
@@ -265,42 +267,26 @@ export default function SumsubVerification({
           )}
 
           {/* Instructions */}
-          <div className="bg-surface-secondary rounded-xl p-4 w-full max-w-sm">
-            <p className="text-sm font-medium mb-3">How it works:</p>
+          <div className="bg-surface-subtle border border-hairline rounded-2xl p-4 w-full max-w-sm">
+            <p className="text-[14px] font-semibold text-ink mb-3">How it works:</p>
             <div className="space-y-3">
-              <div className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full bg-accent-primary/10 text-accent-primary text-xs font-bold flex items-center justify-center flex-shrink-0">
-                  1
-                </span>
-                <p className="text-sm text-muted-foreground">
-                  Open the verification link
-                </p>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full bg-accent-primary/10 text-accent-primary text-xs font-bold flex items-center justify-center flex-shrink-0">
-                  2
-                </span>
-                <p className="text-sm text-muted-foreground">
-                  Upload your ID document and take a selfie
-                </p>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full bg-accent-primary/10 text-accent-primary text-xs font-bold flex items-center justify-center flex-shrink-0">
-                  3
-                </span>
-                <p className="text-sm text-muted-foreground">
-                  Come back here — we'll detect it automatically
-                </p>
-              </div>
+              {["Open the verification link", "Upload your ID document and take a selfie", "Come back here — we'll detect it automatically"].map((t, i) => (
+                <div key={t} className="flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-violet-soft text-accent-primary text-[12px] font-bold flex items-center justify-center flex-shrink-0">
+                    {i + 1}
+                  </span>
+                  <p className="text-[14px] text-ink-2">{t}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </div>
 
       {/* Bottom action */}
-      <div className="flex-shrink-0 p-5 bg-app-background border-t border-muted safe-area-inset-bottom">
+      <div className="flex-shrink-0 p-5 bg-canvas border-t border-hairline safe-area-inset-bottom">
         <ActionButton onClick={onBack} variant="secondary">
-          Close & Verify Later
+          Close & verify later
         </ActionButton>
       </div>
     </motion.div>

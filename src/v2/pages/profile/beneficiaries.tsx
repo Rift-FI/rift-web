@@ -1,24 +1,47 @@
 import { useState } from "react";
-import { Check, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { Check, Loader2, Pencil, Trash2, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BENEFICIARY_TYPE_LABEL, maskIdentifier, useBeneficiaries, useDeleteBeneficiary, useRenameBeneficiary, type Beneficiary } from "@/v2/lib/beneficiaries";
 import { BeneficiaryAvatar } from "@/v2/pages/send/saved";
-import { Card, INPUT_CLASS } from "@/v2/ui";
+import { Card, INPUT_CLASS, Skeleton } from "@/v2/ui";
+import { MicroLabel } from "@/v2/ui/brand";
 
 /** Settings → Beneficiaries: rename or delete saved recipients. */
 export function BeneficiariesCard() {
   const { beneficiaries, isLoading } = useBeneficiaries();
   return (
     <Card aria-labelledby="settings-beneficiaries-title" data-testid="settings-beneficiaries">
-      <div className="border-b border-hairline px-5 py-4">
-        <h2 id="settings-beneficiaries-title" className="text-[15px] font-semibold text-ink">
-          Beneficiaries
-        </h2>
+      <div className="flex items-center gap-3 border-b border-hairline px-5 py-4">
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-accent-primary" aria-hidden="true">
+          <Users className="h-[18px] w-[18px]" />
+        </span>
+        <div className="min-w-0">
+          <MicroLabel className="text-ink-3">RECIPIENTS</MicroLabel>
+          <h2 id="settings-beneficiaries-title" className="text-[15px] font-semibold text-ink">
+            Beneficiaries
+          </h2>
+        </div>
       </div>
       {isLoading ? (
-        <p className="px-5 py-4 text-[13.5px] text-ink-3">Loading…</p>
+        <div className="divide-y divide-hairline" role="status" aria-label="Loading beneficiaries">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-5 py-3.5">
+              <Skeleton className="h-10 w-10 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3 w-1/3" />
+                <Skeleton className="h-2.5 w-1/4" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : beneficiaries.length === 0 ? (
-        <p className="px-5 py-4 text-[13.5px] text-ink-3">None saved yet. After a send, choose “Save as beneficiary”.</p>
+        <div className="flex flex-col items-center px-6 py-10 text-center">
+          <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-accent-primary" aria-hidden="true">
+            <Users className="h-5 w-5" />
+          </span>
+          <p className="font-display text-[18px] font-bold tracking-[-0.01em] text-ink">No recipients yet.</p>
+          <p className="mt-1 max-w-xs text-[13px] text-ink-3">After a send, choose “Save as beneficiary” and they’ll show up here.</p>
+        </div>
       ) : (
         <ul className="divide-y divide-hairline">
           {beneficiaries.map((b) => (

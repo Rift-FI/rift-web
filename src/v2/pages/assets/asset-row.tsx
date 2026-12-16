@@ -13,6 +13,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Button, Row, Rows } from "@/v2/ui";
+import { MicroLabel, TYPE } from "@/v2/ui/brand";
+import { BrandLineChart, CHART_RANGES, type ChartRange } from "@/v2/ui/chart";
 
 // Chains that support cross-chain convert (Lisk + Celo not supported here)
 const CHAIN_NAME_MAP: Record<string, string> = {
@@ -41,6 +44,7 @@ interface AssetRowProps {
 export default function AssetRow({ token }: AssetRowProps) {
   const navigate = useNavigate();
   const [actionOpen, setActionOpen] = useState(false);
+  const [range, setRange] = useState<ChartRange>("1M");
 
   const { data: balance, isLoading: balanceLoading } = useTokenBalance({
     token: token.id,
@@ -67,6 +71,8 @@ export default function AssetRow({ token }: AssetRowProps) {
     isStablecoin && FULLY_UNSUPPORTED_CHAINS.has(token.chain_id);
   const canOnchainSend = !fullyBlocked;
 
+  const networkName = chain?.name ?? chain?.description ?? token.description;
+
   const handleSend = () => {
     setActionOpen(false);
     const params = new URLSearchParams({
@@ -91,124 +97,150 @@ export default function AssetRow({ token }: AssetRowProps) {
 
   return (
     <>
+      {/* List row */}
       <div
         onClick={() => setActionOpen(true)}
-        className="flex items-center justify-between p-3 rounded-2xl bg-surface-subtle/60 hover:bg-surface-subtle transition-colors cursor-pointer active:scale-[0.98]"
+        className="flex items-center justify-between rounded-3xl border border-hairline bg-card p-3.5 transition-colors hover:bg-surface-subtle cursor-pointer active:scale-[0.99]"
       >
         <div className="flex items-center gap-3">
           <div className="relative">
-            <img
-              src={token.icon}
-              alt={token.name}
-              className="w-10 h-10 rounded-full"
-            />
+            <img src={token.icon} alt={token.name} className="h-10 w-10 rounded-full" />
             {chain && (
               <img
                 src={chain.icon}
                 alt={chain.name}
-                className="absolute -bottom-0.5 -right-0.5 w-4.5 h-4.5 rounded-full border-2 border-surface-subtle"
+                className="absolute -bottom-0.5 -right-0.5 h-[18px] w-[18px] rounded-full border-2 border-card"
               />
             )}
           </div>
           <div>
-            <p className="text-sm font-semibold text-text-default">
-              {token.name}
-            </p>
-            <p className="text-xs text-text-subtle">
-              {chain?.description ?? token.description}
-            </p>
+            <p className="text-[15px] font-semibold text-ink">{token.name}</p>
+            <p className="text-[13px] text-ink-3">{chain?.description ?? token.description}</p>
           </div>
         </div>
 
         <div className="text-right">
           {isLoading ? (
-            <Skeleton className="h-4 w-16 mb-1 ml-auto" />
+            <Skeleton className="mb-1 ml-auto h-4 w-16" />
           ) : (
-            <p className="text-sm font-semibold text-text-default">
+            <p className="text-[15px] font-semibold text-ink tabular-numeric">
               {formatFloatNumber(balance?.amount ?? 0)} {token.name}
             </p>
           )}
           {isLoading ? (
-            <Skeleton className="h-3 w-12 ml-auto" />
+            <Skeleton className="ml-auto h-3 w-12" />
           ) : (
-            <p className="text-xs text-text-subtle">
+            <p className="text-[13px] text-ink-3 tabular-numeric">
               {formatNumberUsd(formatFloatNumber(convertedAmount ?? 0))}
             </p>
           )}
         </div>
       </div>
 
+      {/* Asset detail */}
       <Drawer open={actionOpen} onClose={() => setActionOpen(false)} onOpenChange={(o) => !o && setActionOpen(false)}>
-        <DrawerContent className="bg-surface">
-          <DrawerHeader className="p-4 pb-2">
+        <DrawerContent className="bg-card">
+          <DrawerHeader className="px-5 pb-2 pt-4">
             <div className="flex items-center gap-3">
               <div className="relative">
-                <img src={token.icon} alt={token.name} className="w-10 h-10 rounded-full" />
+                <img src={token.icon} alt={token.name} className="h-10 w-10 rounded-full" />
                 {chain && (
                   <img
                     src={chain.icon}
                     alt={chain.name}
-                    className="absolute -bottom-0.5 -right-0.5 w-4.5 h-4.5 rounded-full border-2 border-surface"
+                    className="absolute -bottom-0.5 -right-0.5 h-[18px] w-[18px] rounded-full border-2 border-card"
                   />
                 )}
               </div>
-              <div>
-                <DrawerTitle className="text-base">{token.name}</DrawerTitle>
-                <p className="text-xs text-text-subtle">{chain?.description ?? token.description}</p>
+              <div className="min-w-0">
+                <DrawerTitle className="text-[22px]">{token.name}</DrawerTitle>
+                <p className="text-[13px] text-ink-3">{chain?.description ?? token.description}</p>
               </div>
             </div>
           </DrawerHeader>
-          <div className="px-4 pb-5 pt-2 space-y-2">
+
+          <div className="space-y-6 px-5 pb-6 pt-2">
+            {/* Balance hero */}
+            <div>
+              <MicroLabel>Balance</MicroLabel>
+              {isLoading ? (
+                <Skeleton className="mt-2 h-12 w-48" />
+              ) : (
+                <div className="mt-1 flex items-baseline gap-2 overflow-hidden text-ink">
+                  <span className="truncate tabular-numeric" style={TYPE["amount-xl"]}>
+                    {formatFloatNumber(balance?.amount ?? 0)}
+                  </span>
+                  <span className="flex-shrink-0 font-sans text-[26px] font-extrabold text-ink-3">{token.name}</span>
+                </div>
+              )}
+              <p className="mt-1 text-[14px] text-ink-3 tabular-numeric">
+                {isLoading ? "" : formatNumberUsd(formatFloatNumber(convertedAmount ?? 0))}
+              </p>
+            </div>
+
+            {/* Price history (one lime line; empty until history is available) */}
+            <BrandLineChart
+              data={[]}
+              range={range}
+              onRangeChange={setRange}
+              ranges={CHART_RANGES}
+              loading={isLoading}
+              ariaLabel={`${token.name} balance over time`}
+            />
+
+            {/* Network breakdown */}
+            <div>
+              <MicroLabel className="mb-1 block">Networks</MicroLabel>
+              <Rows>
+                <Row
+                  label={
+                    <span className="flex items-center gap-2">
+                      {chain && <img src={chain.icon} alt="" className="h-4 w-4 rounded-full" aria-hidden="true" />}
+                      {networkName}
+                    </span>
+                  }
+                >
+                  {formatFloatNumber(balance?.amount ?? 0)} {token.name}
+                </Row>
+              </Rows>
+            </div>
+
             {/* Lisk-only restriction notice — nothing works for it. */}
             {fullyBlocked && (
-              <div className="rounded-2xl border border-warning/35 bg-tint-pending p-3.5 mb-3">
+              <div className="rounded-3xl border border-warning/35 bg-tint-pending p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-tint-pending flex items-center justify-center">
-                    <AlertTriangle className="w-4 h-4 text-pending" />
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-tint-pending">
+                    <AlertTriangle className="h-4 w-4 text-pending" />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-semibold text-ink leading-tight">
-                      {token.name} on {CHAIN_LABEL[token.chain_id] || "this chain"} is not transferable
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold leading-tight text-ink">
+                      {token.name} on {CHAIN_LABEL[token.chain_id] || "this network"} is not transferable
                     </p>
-                    <p className="text-[12px] text-ink mt-1 leading-snug">
-                      On-chain sends, conversions, withdrawals to bank/mobile
-                      money, and cross-border transfers don't work for this
-                      token. Move funds via the issuing chain to access them.
+                    <p className="mt-1 text-[12px] leading-snug text-ink-2">
+                      On-chain sends, conversions, withdrawals to bank/mobile money, and cross-border
+                      transfers don't work for this token. Move funds via the issuing network to access them.
                     </p>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* On-chain send — supported on every chain except the fully blocked ones (Lisk). */}
-            {canOnchainSend && (
-              <button
-                onClick={handleSend}
-                className="flex items-center gap-3 w-full p-3.5 rounded-xl bg-accent-primary/10 hover:bg-accent-primary/15 transition-colors active:scale-[0.98]"
-              >
-                <div className="w-10 h-10 rounded-xl bg-accent-primary/20 flex items-center justify-center">
-                  <ArrowUpRight className="w-5 h-5 text-accent-primary" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-text-default">Send</p>
-                  <p className="text-xs text-text-subtle">Send to an address</p>
-                </div>
-              </button>
-            )}
-
-            {canConvert && (
-              <button
-                onClick={handleConvert}
-                className="flex items-center gap-3 w-full p-3.5 rounded-xl bg-accent-primary/10 hover:bg-accent-primary/15 transition-colors active:scale-[0.98]"
-              >
-                <div className="w-10 h-10 rounded-xl bg-accent-primary/20 flex items-center justify-center">
-                  <ArrowLeftRight className="w-5 h-5 text-accent-primary" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-text-default">Convert</p>
-                  <p className="text-xs text-text-subtle">Move to another chain</p>
-                </div>
-              </button>
+            {/* Actions */}
+            {(canOnchainSend || canConvert) && (
+              <div className="flex gap-3">
+                {canOnchainSend && (
+                  <Button block size="lg" onClick={handleSend}>
+                    <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
+                    Send
+                  </Button>
+                )}
+                {canConvert && (
+                  <Button block size="lg" variant="secondary" onClick={handleConvert}>
+                    <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+                    Convert
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </DrawerContent>

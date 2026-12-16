@@ -99,7 +99,7 @@ export default function ResetPassword() {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="w-full h-screen flex flex-col bg-app-background"
+      className="w-full h-screen flex flex-col bg-canvas"
     >
       <div
         className={`flex-1 flex flex-col items-center ${
@@ -109,7 +109,7 @@ export default function ResetPassword() {
         <div className={`w-full ${isDesktop ? "max-w-md" : "max-w-sm"}`}>
           {/* Icon */}
           <div className="flex justify-center mb-6">
-            <div className="w-14 h-14 bg-accent-primary/10 rounded-full flex items-center justify-center">
+            <div className="w-14 h-14 bg-violet-soft rounded-full flex items-center justify-center">
               <FiLock className="w-7 h-7 text-accent-primary" />
             </div>
           </div>
@@ -117,13 +117,13 @@ export default function ResetPassword() {
           {/* Heading */}
           <div className="text-center mb-8">
             <h1
-              className={`${
-                isDesktop ? "text-2xl" : "text-xl"
-              } font-semibold text-text-default mb-2`}
+              className={`font-display font-extrabold tracking-[-0.02em] text-ink mb-2 ${
+                isDesktop ? "text-[28px]" : "text-[22px]"
+              }`}
             >
               Reset Your Password
             </h1>
-            <p className="text-sm text-text-subtle">
+            <p className="text-sm text-ink-3">
               Create a new secure password for your account
             </p>
           </div>
@@ -132,7 +132,7 @@ export default function ResetPassword() {
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             {/* New Password */}
             <div>
-              <label className="text-sm font-medium text-text-default mb-1.5 block">
+              <label className="text-sm font-medium text-ink-2 mb-1.5 block">
                 New Password
               </label>
               <Controller
@@ -140,22 +140,22 @@ export default function ResetPassword() {
                 name="newPassword"
                 render={({ field, fieldState }) => (
                   <div
-                    className={`flex items-center rounded-2xl px-4 py-3.5 bg-card border-2 transition-colors ${
+                    className={`flex h-14 items-center rounded-lg px-4 bg-surface-subtle border transition-colors ${
                       fieldState.error
-                        ? "border-danger/30"
-                        : "border-hairline focus-within:border-accent-primary/40"
+                        ? "border-danger focus-within:ring-2 focus-within:ring-danger/40"
+                        : "border-hairline-strong focus-within:border-accent-solid focus-within:ring-2 focus-within:ring-accent-solid"
                     }`}
                   >
                     <input
                       {...field}
                       type={showPassword ? "text" : "password"}
                       placeholder="Min. 8 characters"
-                      className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                      className="flex-1 bg-transparent border-none outline-none text-[15px] text-ink placeholder:text-ink-3/70"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="ml-2 text-text-subtle"
+                      className="ml-2 text-ink-3"
                     >
                       {showPassword ? (
                         <FiEyeOff className="w-4 h-4" />
@@ -175,7 +175,7 @@ export default function ResetPassword() {
 
             {/* Confirm Password */}
             <div>
-              <label className="text-sm font-medium text-text-default mb-1.5 block">
+              <label className="text-sm font-medium text-ink-2 mb-1.5 block">
                 Confirm Password
               </label>
               <Controller
@@ -183,22 +183,22 @@ export default function ResetPassword() {
                 name="confirmPassword"
                 render={({ field, fieldState }) => (
                   <div
-                    className={`flex items-center rounded-2xl px-4 py-3.5 bg-card border-2 transition-colors ${
+                    className={`flex h-14 items-center rounded-lg px-4 bg-surface-subtle border transition-colors ${
                       fieldState.error
-                        ? "border-danger/30"
-                        : "border-hairline focus-within:border-accent-primary/40"
+                        ? "border-danger focus-within:ring-2 focus-within:ring-danger/40"
+                        : "border-hairline-strong focus-within:border-accent-solid focus-within:ring-2 focus-within:ring-accent-solid"
                     }`}
                   >
                     <input
                       {...field}
                       type={showConfirm ? "text" : "password"}
                       placeholder="Retype your password"
-                      className="flex-1 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                      className="flex-1 bg-transparent border-none outline-none text-[15px] text-ink placeholder:text-ink-3/70"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirm(!showConfirm)}
-                      className="ml-2 text-text-subtle"
+                      className="ml-2 text-ink-3"
                     >
                       {showConfirm ? (
                         <FiEyeOff className="w-4 h-4" />
@@ -223,14 +223,14 @@ export default function ResetPassword() {
                   <div
                     className={`h-full rounded-full transition-all ${
                       newPassword.length >= 12
-                        ? "bg-green-500 w-full"
+                        ? "bg-success w-full"
                         : newPassword.length >= 8
-                        ? "bg-yellow-500 w-2/3"
-                        : "bg-red-400 w-1/3"
+                        ? "bg-warning w-2/3"
+                        : "bg-danger w-1/3"
                     }`}
                   />
                 </div>
-                <span className="text-2xs text-text-subtle">
+                <span className="text-2xs text-ink-3">
                   {newPassword.length >= 12
                     ? "Strong"
                     : newPassword.length >= 8
@@ -252,8 +252,7 @@ export default function ResetPassword() {
                   isSubmitting
                 }
                 loading={isSubmitting}
-                variant="secondary"
-                className="w-full rounded-2xl"
+                className="w-full"
               >
                 Reset Password
               </ActionButton>
@@ -263,7 +262,7 @@ export default function ResetPassword() {
           {/* Back link */}
           <button
             onClick={() => navigate("/auth")}
-            className="w-full text-center text-sm text-text-subtle mt-4 hover:text-accent-primary transition-colors"
+            className="w-full text-center text-sm text-ink-3 mt-4 hover:text-accent-primary transition-colors"
           >
             Back to Sign In
           </button>

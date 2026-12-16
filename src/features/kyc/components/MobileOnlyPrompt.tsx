@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { FiSmartphone, FiCamera, FiCopy, FiCheck } from "react-icons/fi";
 import { QRCodeSVG } from "qrcode.react";
+import { MicroLabel } from "@/v2/ui/brand";
 
 interface Props {
   currentUrl?: string;
@@ -31,7 +32,7 @@ export default function MobileOnlyPrompt({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      
+
     }
   };
 
@@ -45,10 +46,10 @@ export default function MobileOnlyPrompt({
         {/* Icon */}
         <div className="flex justify-center">
           <div className="relative">
-            <div className="w-20 h-20 rounded-full bg-accent-primary/10 flex items-center justify-center">
+            <div className="w-20 h-20 rounded-2xl bg-violet-soft flex items-center justify-center">
               <FiSmartphone className="w-10 h-10 text-accent-primary" />
             </div>
-            <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white dark:bg-gray-900 flex items-center justify-center border-2 border-accent-primary">
+            <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-card flex items-center justify-center border-2 border-accent-primary">
               <FiCamera className="w-4 h-4 text-accent-primary" />
             </div>
           </div>
@@ -56,8 +57,9 @@ export default function MobileOnlyPrompt({
 
         {/* Text */}
         <div className="space-y-2">
-          <h2 className="text-2xl font-bold">Continue on Your Phone</h2>
-          <p className="text-muted-foreground">
+          <MicroLabel>Identity · Step 2 of 3</MicroLabel>
+          <h2 className="font-display text-[28px] font-bold tracking-[-0.02em] text-ink">Continue on your phone</h2>
+          <p className="text-ink-2">
             Complete your{" "}
             {selectedCountry
               ? `${selectedCountry.flag} ${selectedCountry.name}`
@@ -69,15 +71,16 @@ export default function MobileOnlyPrompt({
         {/* QR Code */}
         <div className="space-y-4">
           <div className="text-center">
-            <p className="text-sm font-medium mb-1">
+            <p className="text-[14px] font-semibold text-ink mb-1">
               Scan with your phone camera
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[12px] text-ink-3">
               Or use any QR code scanner app
             </p>
           </div>
           <div className="flex justify-center">
-            <div className="p-6 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border">
+            {/* QR stays black-on-white for reliable scanning in any theme. */}
+            <div className="p-6 bg-white rounded-3xl border border-hairline shadow-hard">
               {!qrError ? (
                 <QRCodeSVG
                   value={url}
@@ -89,7 +92,7 @@ export default function MobileOnlyPrompt({
                   onError={() => setQrError(true)}
                 />
               ) : (
-                <div className="w-[180px] h-[180px] flex flex-col items-center justify-center text-center text-muted-foreground">
+                <div className="w-[180px] h-[180px] flex flex-col items-center justify-center text-center text-midnight/60">
                   <FiSmartphone className="w-12 h-12 mb-2" />
                   <p className="text-sm">QR Code Error</p>
                   <p className="text-xs">Use link below</p>
@@ -101,7 +104,7 @@ export default function MobileOnlyPrompt({
 
         {/* Copy link */}
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground text-center">
+          <p className="text-[14px] text-ink-3 text-center">
             Can't scan? Copy the link instead:
           </p>
           <div className="flex gap-2">
@@ -109,15 +112,15 @@ export default function MobileOnlyPrompt({
               type="text"
               value={url}
               readOnly
-              className="flex-1 px-4 py-3 rounded-lg border border-muted bg-muted/30 text-sm font-mono text-muted-foreground"
+              className="flex-1 px-4 py-3 rounded-lg border border-hairline bg-surface-subtle text-[13px] font-mono text-ink-2"
               onClick={(e) => e.currentTarget.select()}
             />
             <button
               onClick={handleCopy}
-              className={`px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
+              className={`px-4 py-3 rounded-full text-[14px] font-semibold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
                 copied
-                  ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300"
-                  : "bg-accent-primary text-white hover:bg-accent-primary/90"
+                  ? "bg-lime-soft text-success"
+                  : "bg-accent-solid text-on-accent hover:bg-accent-solid-hover"
               }`}
             >
               {copied ? (
@@ -136,22 +139,29 @@ export default function MobileOnlyPrompt({
         </div>
 
         {/* Instructions */}
-        <div className="bg-blue-50 dark:bg-blue-950/50 rounded-lg p-4 space-y-2">
-          <h3 className="text-sm font-medium text-blue-900 dark:text-blue-100">
+        <div className="bg-surface-subtle border border-hairline rounded-2xl p-4 space-y-2 text-left">
+          <h3 className="text-[14px] font-semibold text-ink">
             Before you continue:
           </h3>
-          <div className="text-xs text-blue-800 dark:text-blue-200 space-y-1">
-            <p>📱 Have your phone ready</p>
-            <p>🆔 Get your {selectedCountry?.name || ""} ID document</p>
-            <p>💡 Find good lighting</p>
-            <p>📷 Allow camera access when prompted</p>
-          </div>
+          <ul className="text-[12.5px] text-ink-2 space-y-1.5">
+            {[
+              "Have your phone ready",
+              `Get your ${selectedCountry?.name || ""} ID document`.trim(),
+              "Find good lighting",
+              "Allow camera access when prompted",
+            ].map((tip) => (
+              <li key={tip} className="flex items-center gap-2">
+                <span aria-hidden="true" className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-accent-primary" />
+                {tip}
+              </li>
+            ))}
+          </ul>
         </div>
 
         {/* Device info for debugging */}
-        <div className="text-xs text-muted-foreground/70 text-center">
+        <div className="text-[12px] text-ink-3/70 text-center">
           <details className="inline">
-            <summary className="cursor-pointer hover:text-muted-foreground">
+            <summary className="cursor-pointer hover:text-ink-3">
               Device info
             </summary>
             <p className="mt-1">

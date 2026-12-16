@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
 import { isDeviceBlock } from "@/lib/device";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { AlertTriangle, Fingerprint, Loader2, Pencil, XCircle } from "lucide-react";
+import { AlertTriangle, Fingerprint, Loader2, XCircle } from "lucide-react";
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import { useTransactionFee } from "@/hooks/data/use-transaction-fee";
 import useSendTranaction from "@/hooks/wallet/use-send-transaction";
@@ -12,7 +13,9 @@ import { toAppStatus } from "@/v2/lib/status";
 import { isAddressValid } from "@/utils/address-verifier";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { explorerTxUrl } from "@/v2/lib/payments";
-import { Button, Card, CardHeader, Field, INPUT_CLASS, Row, Rows, shortHash } from "@/v2/ui";
+import { Button, Card, CardHeader, Field, INPUT_CLASS, Row, Rows, SideSheet, shortHash } from "@/v2/ui";
+import { Keypad, MicroLabel, TYPE } from "@/v2/ui/brand";
+import { SuccessTakeover } from "./offramp";
 import { SmartSourcePicker, sourceKey, useSources } from "./source-picker";
 import { ReceiptCard } from "@/v2/ui/receipt";
 import { SaveBeneficiaryOffer, SavedBeneficiaries } from "./saved";
@@ -140,51 +143,52 @@ export default function SendWallet() {
   if (stage === "done" && result) {
     const from = localStorage.getItem("address") || "";
     return (
-      <div className="mx-auto w-full max-w-[520px]">
-        <ReceiptCard
-          title="Transfer sent"
-          amount={fmt(amount, token)}
-          date={result.at}
-          from={<span className="font-mono text-[12.5px]">{shortHash(from, 6, 4) || "Your account"}</span>}
-          fromText={from || "Your account"}
-          toText={recipient}
-          reference={result.hash}
-          to={<span className="font-mono text-[12.5px]">{shortHash(recipient, 6, 4)}</span>}
-          lines={[
-            { label: "Network", value: net.label },
-            ...(fee
-              ? fee.markupFeeInToken && parseFloat(fee.markupFeeInToken) > 0
-                ? [{ label: "Rift fee", value: fmt(fee.markupFeeInToken, token) }]
-                : [{ label: "Network fee", value: fmt(fee.gasFeeInToken, token) }]
-              : []),
-            { label: "Total", value: fmt(total, token), strong: true },
-            {
-              label: "Transaction",
-              value: result.hash ? (
-                <a href={explorerTxUrl(result.hash, network)} target="_blank" rel="noopener noreferrer" className="font-mono text-[13px] text-accent-primary hover:underline">
-                  {shortHash(result.hash, 8, 6)}
-                </a>
-              ) : (
-                "Submitted"
-              ),
-              text: result.hash || "Submitted",
-            },
-          ]}
-          shareText={`Rift transfer: ${fmt(amount, token)} on ${net.label} to ${recipient}${result.hash ? `\nTx: ${explorerTxUrl(result.hash, network)}` : ""}`}
-        />
-        <SaveBeneficiaryOffer
-          alreadySavedId={savedId}
-          draft={{ label: shortHash(recipient, 6, 4), type: "wallet", identifier: recipient, network }}
-        />
-        <div className="mt-4 flex gap-2">
-          <Button variant="secondary" block onClick={() => navigate("/app/payments")}>
-            View payments
-          </Button>
-          <Button block onClick={reset}>
-            New transfer
-          </Button>
-        </div>
-      </div>
+      <SuccessTakeover
+        title="Sent."
+        amount={fmt(amount, token)}
+        detail={<>to {shortHash(recipient, 6, 4)}</>}
+        receipt={
+          <>
+            <ReceiptCard
+              title="Transfer sent"
+              amount={fmt(amount, token)}
+              date={result.at}
+              from={<span className="font-mono text-[12.5px]">{shortHash(from, 6, 4) || "Your account"}</span>}
+              fromText={from || "Your account"}
+              toText={recipient}
+              reference={result.hash}
+              to={<span className="font-mono text-[12.5px]">{shortHash(recipient, 6, 4)}</span>}
+              lines={[
+                { label: "Network", value: net.label },
+                ...(fee
+                  ? fee.markupFeeInToken && parseFloat(fee.markupFeeInToken) > 0
+                    ? [{ label: "Rift fee", value: fmt(fee.markupFeeInToken, token) }]
+                    : [{ label: "Network fee", value: fmt(fee.gasFeeInToken, token) }]
+                  : []),
+                { label: "Total", value: fmt(total, token), strong: true },
+                {
+                  label: "Transaction",
+                  value: result.hash ? (
+                    <a href={explorerTxUrl(result.hash, network)} target="_blank" rel="noopener noreferrer" className="font-mono text-[13px] text-accent-primary hover:underline">
+                      {shortHash(result.hash, 8, 6)}
+                    </a>
+                  ) : (
+                    "Submitted"
+                  ),
+                  text: result.hash || "Submitted",
+                },
+              ]}
+              shareText={`Rift transfer: ${fmt(amount, token)} on ${net.label} to ${recipient}${result.hash ? `\nTx: ${explorerTxUrl(result.hash, network)}` : ""}`}
+            />
+            <SaveBeneficiaryOffer
+              alreadySavedId={savedId}
+              draft={{ label: shortHash(recipient, 6, 4), type: "wallet", identifier: recipient, network }}
+            />
+          </>
+        }
+        secondary={{ label: "View payments", onClick: () => navigate("/app/payments") }}
+        primary={{ label: "New transfer", onClick: reset }}
+      />
     );
   }
 
@@ -221,145 +225,138 @@ export default function SendWallet() {
 
   const reviewing = stage === "review";
 
-  return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="space-y-4">
-        {/* 1. Recipient */}
-        <Card>
-          <CardHeader step={1} title="Recipient" action={reviewing && <EditButton onClick={() => setStage("form")} />} />
-          <div className="p-5">
-            {reviewing ? (
-              <p className="break-all font-mono text-[13.5px] text-ink">{recipient}</p>
-            ) : (
-              <>
-              <SavedBeneficiaries
-                types={["wallet"]}
-                selectedId={savedId}
-                onPick={(b) => {
-                  setRecipient(b.identifier);
-                  setSavedId(b.id);
-                  const n = String(b.network ?? "").toUpperCase();
-                  if (NETWORKS.some((x) => x.id === n)) setNetwork(n);
-                }}
-              />
-              <Field label="Wallet address" htmlFor="send-recipient" error={showRecipientError || undefined} hint="">
-                <input
-                  id="send-recipient"
-                  value={recipient}
-                  onChange={(e) => {
-                    setRecipient(e.target.value.trim());
-                    setSavedId(undefined);
-                  }}
-                  onBlur={() => setTouched((t) => ({ ...t, recipient: true }))}
-                  aria-invalid={!!showRecipientError}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="0x…"
-                  className={`${INPUT_CLASS} font-mono text-[14px]`}
-                />
-              </Field>
-              </>
-            )}
-          </div>
-        </Card>
-
-        {/* 2. Amount */}
-        <Card>
-          <CardHeader step={2} title="Amount" action={reviewing && <EditButton onClick={() => setStage("form")} />} />
-          <div className="space-y-4 p-5">
-            {reviewing ? (
-              <p className="text-[15px] font-semibold text-ink tabular-numeric">
-                {fmt(amount, token)} <span className="font-normal text-ink-3">on {net.label}</span>
-              </p>
-            ) : (
-              <>
-                <Field label="Amount" htmlFor="send-amount" error={showAmountError || undefined}>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] font-medium text-ink-3">$</span>
-                    <input
-                      id="send-amount"
-                      inputMode="decimal"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
-                      onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
-                      aria-invalid={!!showAmountError}
-                      placeholder="0.00"
-                      className={`${INPUT_CLASS} pl-8 pr-16 text-[17px] font-semibold tabular-numeric`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setAmount(largestMax ? String(largestMax) : "")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 cursor-pointer"
-                    >
-                      Max
-                    </button>
-                  </div>
-                </Field>
-                <div>
-                  <p className="mb-2 text-[13px] font-medium text-ink-2">Pay from</p>
-                  <SmartSourcePicker
-                    needed={amountNum > 0 ? amountNum / MAX_SEND_FRACTION : 0}
-                    value={sourceKey(network, token)}
-                    onChange={(key) => {
-                      const [c, t] = key.split(":");
-                      setNetwork(c);
-                      setToken(t as Token);
-                    }}
-                    allowed={(src) => !!NETWORKS.find((n) => n.id === src.chain)}
-                    sources={sources}
-                    isLoading={sourcesLoading}
-                    onRefresh={() => refetchSources()}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </Card>
-
-        {!reviewing && (
-          <div className="flex justify-end">
-            <Button size="lg" onClick={toReview} className="w-full sm:w-auto">
-              Review transfer
-            </Button>
-          </div>
+  // The review rows live inside a region labelled "Summary" so the figures
+  // (fee + total) are announced and queryable from the sheet.
+  const summaryRows = (
+    <Rows>
+      <Row label="Recipient gets">{amountNum > 0 ? fmt(amountNum, token) : "—"}</Row>
+      {/* Rift's 1.55% wallet-to-wallet fee (external sends only). Shown
+          only when the estimate breaks the markup out; folded into
+          "Network fee" otherwise so the Total is always right. */}
+      {fee && fee.markupFeeInToken && parseFloat(fee.markupFeeInToken) > 0 ? (
+        <Row label="Rift fee">{fmt(fee.markupFeeInToken, token)}</Row>
+      ) : null}
+      <Row label="Network">{net.label}</Row>
+      <Row label="Network fee">
+        {feeQuery.isLoading ? (
+          <Loader2 className="ml-auto h-4 w-4 animate-spin text-ink-3" aria-label="Calculating fee" />
+        ) : fee ? (
+          `${fmt(
+            fee.markupFeeInToken && fee.paymasterFeeInToken ? fee.paymasterFeeInToken : fee.gasFeeInToken,
+            token
+          )}${fee.degraded ? " (approx.)" : ""}`
+        ) : (
+          <span className="text-ink-3">Unavailable</span>
         )}
+      </Row>
+      <Row label="Total" strong>
+        {amountNum > 0 ? fmt(total, token) : "—"}
+      </Row>
+    </Rows>
+  );
+
+  return (
+    <div className="mx-auto max-w-[560px] space-y-5">
+      {/* Step 1 · Recipient */}
+      <div>
+        <MicroLabel className="mb-2 ml-1 text-ink-3">STEP 1 / 2</MicroLabel>
+        <Card>
+          <CardHeader title="Recipient" />
+          <div className="p-5">
+            <SavedBeneficiaries
+              types={["wallet"]}
+              selectedId={savedId}
+              onPick={(b) => {
+                setRecipient(b.identifier);
+                setSavedId(b.id);
+                const n = String(b.network ?? "").toUpperCase();
+                if (NETWORKS.some((x) => x.id === n)) setNetwork(n);
+              }}
+            />
+            <Field label="Wallet address" htmlFor="send-recipient" error={showRecipientError || undefined} hint="">
+              <input
+                id="send-recipient"
+                value={recipient}
+                onChange={(e) => {
+                  setRecipient(e.target.value.trim());
+                  setSavedId(undefined);
+                }}
+                onBlur={() => setTouched((t) => ({ ...t, recipient: true }))}
+                aria-invalid={!!showRecipientError}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="0x…"
+                className={`${INPUT_CLASS} font-mono text-[14px]`}
+              />
+            </Field>
+          </div>
+        </Card>
       </div>
 
-      {/* 3. Summary / review */}
-      <Card className="lg:sticky lg:top-6" aria-label="Summary">
-        <CardHeader step={3} title={reviewing ? "Review and confirm" : "Summary"} />
-        <div className="px-5 py-2">
-          <Rows>
-            <Row label="Recipient gets">{amountNum > 0 ? fmt(amountNum, token) : "—"}</Row>
-            {/* Rift's 1.55% wallet-to-wallet fee (external sends only). Shown
-                only when the estimate breaks the markup out; folded into
-                "Network fee" otherwise so the Total is always right. */}
-            {reviewing && fee && fee.markupFeeInToken && parseFloat(fee.markupFeeInToken) > 0 ? (
-              <Row label="Rift fee">{fmt(fee.markupFeeInToken, token)}</Row>
-            ) : null}
-            <Row label="Network fee">
-              {!reviewing ? (
-                <span className="text-ink-3">Calculated at review</span>
-              ) : feeQuery.isLoading ? (
-                <Loader2 className="ml-auto h-4 w-4 animate-spin text-ink-3" aria-label="Calculating fee" />
-              ) : fee ? (
-                `${fmt(
-                  fee.markupFeeInToken && fee.paymasterFeeInToken
-                    ? fee.paymasterFeeInToken
-                    : fee.gasFeeInToken,
-                  token
-                )}${fee.degraded ? " (approx.)" : ""}`
-              ) : (
-                <span className="text-ink-3">Unavailable</span>
-              )}
-            </Row>
-            <Row label="Total" strong>
-              {amountNum > 0 ? fmt(total, token) : "—"}
-            </Row>
-          </Rows>
-        </div>
-        {reviewing && (
-          <div className="space-y-3 border-t border-hairline p-5">
+      {/* Step 2 · Amount — keypad-forward (brand §5). */}
+      <div>
+        <MicroLabel className="mb-2 ml-1 text-ink-3">STEP 2 / 2</MicroLabel>
+        <Card>
+          <CardHeader title="Amount" />
+          <div className="space-y-4 p-5">
+            <Field label="Amount" htmlFor="send-amount" error={showAmountError || undefined}>
+              <div className="relative flex items-center justify-center rounded-3xl border border-hairline bg-surface-subtle px-4 py-5">
+                <span className={cn("mr-1 text-[22px] font-bold", showAmountError ? "text-danger" : "text-ink-3")} aria-hidden="true">
+                  $
+                </span>
+                <input
+                  id="send-amount"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
+                  onBlur={() => setTouched((t) => ({ ...t, amount: true }))}
+                  aria-invalid={!!showAmountError}
+                  placeholder="0"
+                  className={cn("w-full min-w-0 bg-transparent text-center tabular-numeric outline-none placeholder:text-ink-3/40", showAmountError ? "text-danger" : "text-ink")}
+                  style={{ ...TYPE["amount-xl"] }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setAmount(largestMax ? String(largestMax) : "")}
+                  className="absolute right-3 top-3 rounded-full bg-card px-2.5 py-1 text-[12px] font-bold text-accent-primary ring-1 ring-hairline hover:ring-hairline-strong cursor-pointer"
+                >
+                  Max
+                </button>
+              </div>
+            </Field>
+            <Keypad value={amount} onChange={setAmount} className="mx-auto max-w-[320px]" testId="send-keypad" />
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-ink-2">Pay from</p>
+              <SmartSourcePicker
+                needed={amountNum > 0 ? amountNum / MAX_SEND_FRACTION : 0}
+                value={sourceKey(network, token)}
+                onChange={(key) => {
+                  const [c, t] = key.split(":");
+                  setNetwork(c);
+                  setToken(t as Token);
+                }}
+                allowed={(src) => !!NETWORKS.find((n) => n.id === src.chain)}
+                sources={sources}
+                isLoading={sourcesLoading}
+                onRefresh={() => refetchSources()}
+              />
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Button size="lg" block onClick={toReview}>
+        Review transfer
+      </Button>
+
+      {/* Review = bottom sheet (brand §5). Confirm is the existing passkey. */}
+      <SideSheet
+        open={reviewing}
+        onClose={() => setStage("form")}
+        title="Review and confirm"
+        testId="send-review-sheet"
+        footer={
+          <div className="space-y-3">
             {insufficient && (
               <p role="alert" className="flex gap-2 text-[13px] text-danger">
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
@@ -372,17 +369,13 @@ export default function SendWallet() {
             </Button>
             <p className="text-center text-[12px] text-ink-3">On-chain transfers can&rsquo;t be reversed. Check the address.</p>
           </div>
-        )}
-      </Card>
+        }
+      >
+        <p className="break-all font-mono text-[13px] text-ink-2">{recipient}</p>
+        <section aria-label="Summary" className="mt-4">
+          {summaryRows}
+        </section>
+      </SideSheet>
     </div>
-  );
-}
-
-function EditButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button variant="ghost" size="sm" onClick={onClick}>
-      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-      Edit
-    </Button>
   );
 }

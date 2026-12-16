@@ -9,6 +9,7 @@
  * estimate and the balance gate. Only the presentation changed.
  */
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ArrowLeftRight, Wallet } from "lucide-react";
@@ -22,6 +23,7 @@ import { SOURCE_CONFIGS, type OfframpSource } from "@/features/withdraw/context"
 import { affordability, totalRequired } from "@/lib/affordability";
 import { Button, EmptyState, Field, INPUT_CLASS, Row, Rows, Skeleton } from "@/v2/ui";
 import { OptionTile, SectionActions } from "@/v2/ui/flow";
+import { Doodle, Keypad, MascotSlot, MicroLabel, PosterTitle, TYPE, usePrefersReducedMotion, type MascotPose } from "@/v2/ui/brand";
 import { SmartSourcePicker, sourceKey, useSources, type SourceOption } from "./source-picker";
 import { cn } from "@/lib/utils";
 
@@ -134,27 +136,37 @@ export function AmountStep({
 
   return (
     <div>
-      <Field label={label} htmlFor="offramp-amount" error={error || undefined} hint={maxPayableLocal > 0 ? `Up to ${symbol} ${maxPayableLocal.toLocaleString()}` : undefined}>
-        <div className="relative">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] font-medium text-ink-3">{symbol}</span>
+      {/*
+        Keypad-forward amount step (brand §5): the big tabular figure IS the
+        input — it keeps its label + id so the automation and desktop typing
+        still drive it, while the Keypad below writes the same state for
+        touch. Over-balance turns the figure danger and the helper explains.
+      */}
+      <Field label={label} htmlFor="offramp-amount" error={error || undefined} hint={maxPayableLocal > 0 ? `Balance up to ${symbol} ${maxPayableLocal.toLocaleString()} · Max` : undefined}>
+        <div className="relative flex items-center justify-center rounded-3xl border border-hairline bg-surface-subtle px-4 py-5">
+          <span className={cn("mr-1 text-[22px] font-bold", error ? "text-danger" : "text-ink-3")} aria-hidden="true">
+            {symbol}
+          </span>
           <input
             id="offramp-amount"
-            type="number"
             inputMode="decimal"
-            min={0}
             value={localAmount}
-            onChange={(e) => setLocalAmount(e.target.value)}
+            onChange={(e) => setLocalAmount(e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
             onKeyDown={(e) => e.key === "Enter" && handleNext()}
             aria-invalid={!!error}
             placeholder="0"
-            className={cn(INPUT_CLASS, "pl-14 pr-20 text-[17px] font-semibold tabular-numeric")}
+            className={cn(
+              "w-full min-w-0 bg-transparent text-center font-sans tabular-numeric outline-none placeholder:text-ink-3/50",
+              error ? "text-danger" : "text-ink",
+            )}
+            style={{ fontSize: 44, lineHeight: "48px", fontWeight: 800, letterSpacing: "-0.03em" }}
             autoFocus
           />
           {maxPayableLocal > 0 && (
             <button
               type="button"
               onClick={() => setLocalAmount(String(maxPayableLocal))}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[12px] font-semibold text-accent-primary hover:bg-teal-50 cursor-pointer"
+              className="absolute right-3 top-3 rounded-full bg-card px-2.5 py-1 text-[12px] font-bold text-accent-primary ring-1 ring-hairline hover:ring-hairline-strong cursor-pointer"
             >
               Max
             </button>
@@ -168,24 +180,25 @@ export function AmountStep({
             type="button"
             onClick={() => setLocalAmount(String(v))}
             className={cn(
-              "h-8 rounded-full px-3 text-[13px] font-medium tabular-numeric cursor-pointer",
-              localAmount === String(v) ? "bg-teal-50 text-accent-primary ring-1 ring-accent-primary" : "bg-surface-subtle text-ink-2 hover:text-ink"
+              "h-9 rounded-full px-3.5 text-[13px] font-semibold tabular-numeric transition-colors cursor-pointer",
+              localAmount === String(v) ? "bg-accent-solid text-on-accent" : "bg-surface-subtle text-ink-2 hover:text-ink"
             )}
           >
             {v.toLocaleString()}
           </button>
         ))}
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-surface-subtle px-4 py-3 text-[13px]">
+      <Keypad value={localAmount} onChange={setLocalAmount} className="mx-auto mt-4 max-w-[320px]" testId="offramp-keypad" />
+      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-surface-subtle px-4 py-3 text-[13px]">
         <div>
           <dt className="text-ink-3">Rate</dt>
-          <dd className="font-medium text-ink tabular-numeric">
+          <dd className="font-semibold text-ink tabular-numeric">
             {feeLoading && currency !== "USD" ? "…" : buyingRate ? `1 USD = ${buyingRate.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}` : "—"}
           </dd>
         </div>
         <div>
           <dt className="text-ink-3">You pay</dt>
-          <dd className="font-medium text-ink tabular-numeric">{needed > 0 ? usd(needed) : "—"}</dd>
+          <dd className="font-semibold text-ink tabular-numeric">{needed > 0 ? usd(needed) : "—"}</dd>
         </div>
       </dl>
       <SectionActions onBack={onBack}>
@@ -371,7 +384,7 @@ export function useOfframpQuote({
 
 export type OfframpQuote = ReturnType<typeof useOfframpQuote>;
 
-export function QuoteRows({ quote, currency, receiveLabel, extra }: { quote: OfframpQuote; currency: string; receiveLabel: string; extra?: ReactNode }) {
+export function QuoteRows({ quote, currency, receiveLabel, extra, footer }: { quote: OfframpQuote; currency: string; receiveLabel: string; extra?: ReactNode; footer?: ReactNode }) {
   const { display } = quote;
   if (!display) {
     return (
@@ -385,13 +398,12 @@ export function QuoteRows({ quote, currency, receiveLabel, extra }: { quote: Off
     <Rows>
       {extra}
       <Row label={receiveLabel}>{money(currency, display.localAmount)}</Row>
+      {currency !== "USD" && quote.exchangeRate > 0 && <Row label="Rate">1 USD = {formatLocal(quote.exchangeRate)} {currency}</Row>}
       <Row label="Service fee (0.3%)">{money(currency, quote.serviceFeeLocal)}</Row>
-      {quote.networkFeeInLocal > 0 && (
-        <Row label={quote.isGasDegraded ? "Network fee (estimated)" : "Network fee"}>
-          {quote.isGasDegraded ? "~ " : ""}
-          {money(currency, quote.networkFeeInLocal)}
-        </Row>
-      )}
+      {/* Network fee is always shown — even at 0 — so the total is never a surprise. */}
+      <Row label={quote.isGasDegraded ? "Network fee (estimated)" : "Network fee"}>
+        {quote.networkFeeInLocal > 0 ? `${quote.isGasDegraded ? "~ " : ""}${money(currency, quote.networkFeeInLocal)}` : money(currency, 0)}
+      </Row>
       <Row label="Total deducted" strong>
         {money(currency, quote.displayedTotal)}
       </Row>
@@ -400,6 +412,148 @@ export function QuoteRows({ quote, currency, receiveLabel, extra }: { quote: Off
           {quote.sourceConfig.token} on {quote.sourceConfig.chainLabel}
         </Row>
       )}
+      {footer}
     </Rows>
+  );
+}
+
+/* ── Success takeover (brand §6) — exported, shared pattern ─────────── */
+
+/** Decorative burst / sparkles scattered across the lime takeover. Original
+ *  SVG doodles only (never emoji); static under prefers-reduced-motion. */
+const CELEBRATION: { kind: "sparkle" | "star" | "burst"; color: "violet" | "cream" | "midnight"; top: string; left: string; size: number; rotate: number }[] = [
+  { kind: "burst", color: "midnight", top: "7%", left: "14%", size: 30, rotate: 0 },
+  { kind: "star", color: "violet", top: "15%", left: "80%", size: 26, rotate: -12 },
+  { kind: "sparkle", color: "cream", top: "33%", left: "9%", size: 22, rotate: 0 },
+  { kind: "sparkle", color: "midnight", top: "58%", left: "87%", size: 20, rotate: 0 },
+  { kind: "star", color: "cream", top: "74%", left: "13%", size: 24, rotate: 10 },
+];
+
+export interface SuccessAction {
+  label: ReactNode;
+  onClick: () => void;
+  testId?: string;
+}
+
+/**
+ * Full-bleed lime success takeover (brand §6), rendered in a portal over the
+ * whole shell: a mascot in the success pose, the poster headline in midnight
+ * ("Sent."), the amount + recipient summary, the finished receipt, and the
+ * flow's own done/again actions. Every money flow — send to a handle, wallet
+ * send, payout, withdraw, add-funds — shows the same celebration so success
+ * reads the same everywhere.
+ *
+ * Presentation ONLY: it shows a result that already happened. It never
+ * submits, finalizes or retries anything — the flow owns that and is already
+ * done by the time this mounts. The `receipt` node is always rendered (not
+ * hidden behind a reveal) so receipts and save-beneficiary offers are
+ * immediately present.
+ */
+export function SuccessTakeover({
+  title = "Sent.",
+  pose = "success",
+  amount,
+  detail,
+  receipt,
+  primary,
+  secondary,
+  note,
+  testId = "success-takeover",
+}: {
+  /** Poster headline, midnight on lime. Defaults to "Sent." */
+  title?: string;
+  pose?: MascotPose;
+  /** Big amount line under the headline. */
+  amount?: ReactNode;
+  /** One short line under the amount, e.g. "to @cynthia". */
+  detail?: ReactNode;
+  /** The finished receipt (ReceiptCard + any save-beneficiary offer). Always rendered. */
+  receipt?: ReactNode;
+  /** Main action, e.g. Send again / New payout. */
+  primary?: SuccessAction;
+  /** Secondary action, e.g. View activity. */
+  secondary?: SuccessAction;
+  /** Optional one-liner under the receipt (arrival note, etc.). */
+  note?: ReactNode;
+  testId?: string;
+}) {
+  const reduced = usePrefersReducedMotion();
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      data-testid={testId}
+      role="status"
+      aria-live="polite"
+      className="fixed inset-0 z-[90] overflow-y-auto"
+      style={{ background: "var(--color-lime)", color: "var(--color-midnight)" }}
+    >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        {CELEBRATION.map((c, i) => (
+          <span
+            key={i}
+            className={cn("absolute", !reduced && "animate-in fade-in zoom-in duration-500")}
+            style={{ top: c.top, left: c.left, transform: `rotate(${c.rotate}deg)` }}
+          >
+            <Doodle kind={c.kind} color={c.color} size={c.size} />
+          </span>
+        ))}
+      </div>
+
+      <div className="relative mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(3rem,env(safe-area-inset-top))]">
+        <MascotSlot pose={pose} size={132} />
+        <MicroLabel className="mt-5" style={{ color: "var(--color-midnight)", opacity: 0.55 }}>
+          DONE
+        </MicroLabel>
+        <PosterTitle size="display-xl" className="mt-2 text-center" style={{ color: "var(--color-midnight)" }}>
+          {title}
+        </PosterTitle>
+        {amount != null && (
+          <p className="mt-4 text-center tabular-numeric" style={{ ...TYPE["display-m"], color: "var(--color-midnight)" }}>
+            {amount}
+          </p>
+        )}
+        {detail != null && (
+          <p className="mt-1 text-center text-[15px] font-semibold" style={{ color: "var(--color-midnight)", opacity: 0.72 }}>
+            {detail}
+          </p>
+        )}
+
+        {receipt && <div className="mt-7 w-full">{receipt}</div>}
+        {note != null && (
+          <p className="mt-3 text-center text-[12.5px]" style={{ color: "var(--color-midnight)", opacity: 0.6 }}>
+            {note}
+          </p>
+        )}
+
+        {(primary || secondary) && (
+          <div className="mt-6 flex w-full flex-col gap-2 sm:flex-row-reverse">
+            {primary && (
+              <button
+                type="button"
+                onClick={primary.onClick}
+                data-testid={primary.testId}
+                className="inline-flex h-14 flex-1 items-center justify-center rounded-pill border-2 border-midnight text-[16px] font-bold shadow-hard transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer"
+                style={{ background: "var(--color-midnight)", color: "var(--color-cream)" }}
+              >
+                {primary.label}
+              </button>
+            )}
+            {secondary && (
+              <button
+                type="button"
+                onClick={secondary.onClick}
+                data-testid={secondary.testId}
+                className="inline-flex h-14 flex-1 items-center justify-center rounded-pill border-2 border-midnight text-[16px] font-bold transition-transform active:translate-x-[2px] active:translate-y-[2px] cursor-pointer"
+                style={{ background: "transparent", color: "var(--color-midnight)" }}
+              >
+                {secondary.label}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }

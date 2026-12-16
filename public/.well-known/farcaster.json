@@ -15,7 +15,7 @@
   "homeUrl": "https://wallet.riftfi.xyz",
   "iconUrl": "https://wallet.riftfi.xyz/rift.png",
   "splashImageUrl": "https://wallet.riftfi.xyz/rift.png",
-  "splashBackgroundColor": "#2E8C96",
+  "splashBackgroundColor": "#0B0A0F",
   "webhookUrl": "https://wallet.riftfi.xyz/farcaster/webhook",
   "subtitle": "Send, spend, invest, earn",
   "description": "Send money aywhere across Africa. Earn high and stable yields powered by top ecommerce businesses.",

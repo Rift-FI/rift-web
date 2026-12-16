@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Mail, Loader2, CheckCircle2 } from "lucide-react";
+import { Mail, Loader2, Check } from "lucide-react";
 import { toast } from "sonner";
 import rift from "@/lib/rift";
 import useUpdateUser from "@/hooks/data/use-update-user";
 import ActionButton from "./action-button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Field, INPUT_CLASS } from "@/v2/ui";
+import { MascotSlot } from "@/v2/ui/brand";
 
 interface NotificationEmailSetupProps {
   isOpen: boolean;
@@ -82,11 +84,11 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0b1214]/50 p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/70 backdrop-blur-[8px] p-4">
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative w-full max-w-md bg-card border border-hairline rounded-lg shadow-modal overflow-hidden"
+        className="relative w-full max-w-md bg-card border border-hairline rounded-3xl shadow-modal overflow-hidden"
       >
         <div className="p-6">
           <AnimatePresence mode="wait">
@@ -99,31 +101,31 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
                 className="space-y-5"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-accent-primary/10 rounded-full flex items-center justify-center">
+                  <div className="w-10 h-10 bg-violet-soft rounded-full flex items-center justify-center">
                     <Mail className="w-5 h-5 text-accent-primary" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-text-default">Add your email</h2>
-                    <p className="text-xs text-text-subtle">Get notified about transactions</p>
+                    <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">Add your email</h2>
+                    <p className="text-[13px] text-ink-3">Get notified about transactions</p>
                   </div>
                 </div>
 
-                <p className="text-sm text-text-subtle">
+                <p className="text-[14px] leading-relaxed text-ink-2">
                   We'll send you updates about withdrawals, deposits, and payments. This is required to keep your account secure.
                 </p>
 
-                <div>
-                  <label className="block text-sm font-medium mb-1.5">Email address</label>
+                <Field label="Email address" htmlFor="notification-email">
                   <input
+                    id="notification-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && isValidEmail && handleSendOTP()}
                     placeholder="you@example.com"
-                    className="w-full p-3 bg-surface-subtle border border-surface rounded-lg focus:outline-none focus:ring-2 focus:ring-accent-primary text-base"
+                    className={INPUT_CLASS}
                     autoFocus
                   />
-                </div>
+                </Field>
 
                 <ActionButton
                   onClick={handleSendOTP}
@@ -148,16 +150,16 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
                 className="space-y-5"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-accent-primary/10 rounded-full flex items-center justify-center">
+                  <div className="w-10 h-10 bg-violet-soft rounded-full flex items-center justify-center">
                     <Mail className="w-5 h-5 text-accent-primary" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-text-default">Check your email</h2>
-                    <p className="text-xs text-text-subtle">{email}</p>
+                    <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">Check your email</h2>
+                    <p className="text-[13px] text-ink-3">{email}</p>
                   </div>
                 </div>
 
-                <p className="text-sm text-text-subtle">
+                <p className="text-[14px] leading-relaxed text-ink-2">
                   Enter the 4-character code we sent to your email.
                 </p>
 
@@ -179,7 +181,7 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
                 </div>
 
                 {verifying && (
-                  <div className="flex items-center justify-center gap-2 text-sm text-text-subtle">
+                  <div className="flex items-center justify-center gap-2 text-[13px] text-ink-3">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Verifying...</span>
                   </div>
@@ -188,14 +190,14 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
                 <div className="flex items-center justify-between">
                   <button
                     onClick={() => { setStep("email"); setOtp(""); }}
-                    className="text-sm text-text-subtle hover:text-text-default transition-colors"
+                    className="text-[13px] font-medium text-ink-3 hover:text-ink transition-colors"
                   >
                     Change email
                   </button>
                   <button
                     onClick={handleResendOTP}
                     disabled={sending}
-                    className="text-sm text-accent-primary hover:underline disabled:opacity-50"
+                    className="text-[13px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
                   >
                     {sending ? "Sending..." : "Resend code"}
                   </button>
@@ -210,9 +212,14 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
                 animate={{ opacity: 1, scale: 1 }}
                 className="flex flex-col items-center py-6 gap-3"
               >
-                <CheckCircle2 className="w-12 h-12 text-success" />
-                <h2 className="text-lg font-semibold text-text-default">Email verified!</h2>
-                <p className="text-sm text-text-subtle text-center">
+                <MascotSlot pose="success" size={92} />
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid shadow-hard">
+                    <Check className="w-4 h-4 text-on-accent" />
+                  </span>
+                  <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">Email verified!</h2>
+                </div>
+                <p className="text-[14px] text-ink-2 text-center">
                   You'll receive transaction notifications at {email}
                 </p>
               </motion.div>

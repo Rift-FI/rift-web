@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
+import { FiCheckCircle } from "react-icons/fi";
 import { isMobileDevice, shouldShowQRCode } from "@/utils/device-detector";
 import NationalitySelector from "./components/NationalitySelector";
 import MobileOnlyPrompt from "./components/MobileOnlyPrompt";
@@ -129,9 +130,12 @@ export default function KYCFlow({ onComplete }: { onComplete?: () => void } = {}
       case "complete":
         return (
           <KYCDesktopWrapper>
-            <div className="flex flex-col items-center justify-center w-full h-full p-5">
-              <h2 className="text-[18px] font-semibold text-ink mb-1">Verified</h2>
-              <p className="text-[14px] text-ink-3 text-center">You're all set.</p>
+            <div className="flex flex-col items-center justify-center w-full h-full gap-3 p-5 text-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-lime-soft text-success">
+                <FiCheckCircle className="h-8 w-8" aria-hidden="true" />
+              </span>
+              <h2 className="font-display text-[24px] font-bold tracking-[-0.02em] text-ink">Verified</h2>
+              <p className="text-[14px] text-ink-3">You're all set.</p>
             </div>
           </KYCDesktopWrapper>
         );
@@ -142,7 +146,7 @@ export default function KYCFlow({ onComplete }: { onComplete?: () => void } = {}
   };
 
   return (
-    <div className="flex flex-col w-full h-full min-h-0 bg-app-background">
+    <div className="flex flex-col w-full h-full min-h-0 bg-canvas">
       {renderStep()}
     </div>
   );
