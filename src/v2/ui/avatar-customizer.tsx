@@ -13,8 +13,11 @@ import { Button, SideSheet } from "@/v2/ui";
 import useUpdateUser from "@/hooks/data/use-update-user";
 import {
   ACCESSORIES,
+  AVATAR_ATTRIBUTION,
+  AVATAR_STYLES,
   BG_COLORS,
   CLOTHING_COLORS,
+  DEFAULT_STYLE,
   EXPRESSIONS,
   FACIAL_HAIR,
   HAIR_COLORS,
@@ -22,6 +25,7 @@ import {
   MASKS,
   SKIN_COLORS,
   UserAvatar,
+  normalizeStyle,
   randomSeed,
   resolveConfig,
   serializeConfig,
@@ -37,7 +41,6 @@ const PART_TABS: { id: PartField; label: string; list: string[]; none: boolean }
   { id: "accessories", label: "Glasses", list: ACCESSORIES, none: true },
   { id: "mask", label: "Mask", list: MASKS, none: true },
 ];
-const TABS = [...PART_TABS.map((t) => ({ id: t.id as string, label: t.label })), { id: "colors", label: "Colours" }];
 
 export function AvatarCustomizer({
   open,
@@ -55,15 +58,35 @@ export function AvatarCustomizer({
   const update = useUpdateUser();
   const start = () => initialConfig ?? resolveConfig((seed || "rift").trim().toLowerCase(), 0);
   const [cfg, setCfg] = useState<AvatarConfig>(start);
-  const [tab, setTab] = useState<string>("head");
+  const [tab, setTab] = useState<string>("style");
 
   useEffect(() => {
     if (!open) return;
     setCfg(start());
-    setTab("head");
+    setTab("style");
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shuffle = () => setCfg(resolveConfig(randomSeed(), cfg.bg));
+  // Only Open Peeps has per-part pickers; other styles are seed + backdrop.
+  const isPeeps = normalizeStyle(cfg.style) === DEFAULT_STYLE;
+  const TABS = useMemo(() => {
+    const t: { id: string; label: string }[] = [{ id: "style", label: "Style" }];
+    if (isPeeps) t.push(...PART_TABS.map((p) => ({ id: p.id as string, label: p.label })));
+    t.push({ id: "colors", label: "Colours" });
+    return t;
+  }, [isPeeps]);
+
+  // If the active tab disappears (switched to a non-Peeps style), fall back.
+  useEffect(() => {
+    if (!TABS.some((t) => t.id === tab)) setTab("style");
+  }, [TABS, tab]);
+
+  // Pick a style. Switching INTO Open Peeps resolves its parts from the current
+  // seed so the part pickers are populated; other styles need only seed + bg.
+  const pickStyle = (key: string) =>
+    setCfg((p) => (normalizeStyle(key) === DEFAULT_STYLE ? { ...resolveConfig(p.seed, p.bg), style: undefined } : { ...p, style: key }));
+
+  const shuffle = () =>
+    setCfg((p) => (normalizeStyle(p.style) === DEFAULT_STYLE ? resolveConfig(randomSeed(), p.bg) : { ...p, seed: randomSeed() }));
 
   const save = async () => {
     try {
@@ -135,7 +158,37 @@ export function AvatarCustomizer({
         </div>
 
         {/* Picker body */}
-        {activePart ? (
+        {tab === "style" ? (
+          <div className="max-h-[42vh] overflow-y-auto pr-1">
+            <div className="grid grid-cols-4 gap-3 sm:grid-cols-5">
+              {AVATAR_STYLES.map((s) => {
+                const selected = normalizeStyle(cfg.style) === s.key;
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    aria-label={s.label}
+                    aria-pressed={selected}
+                    onClick={() => pickStyle(s.key)}
+                    className="flex flex-col items-center gap-1 cursor-pointer"
+                    title={s.label}
+                  >
+                    <span
+                      className={
+                        "rounded-full transition-transform active:scale-95 " +
+                        (selected ? "ring-2 ring-accent-solid ring-offset-2 ring-offset-card" : "opacity-85 hover:opacity-100")
+                      }
+                    >
+                      <UserAvatar config={{ seed: cfg.seed, bg: cfg.bg, style: s.key }} size={52} />
+                    </span>
+                    <span className={"text-[11px] " + (selected ? "font-bold text-ink" : "font-medium text-ink-3")}>{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-[10.5px] leading-[15px] text-ink-3">{AVATAR_ATTRIBUTION}</p>
+          </div>
+        ) : activePart ? (
           <div className="grid max-h-[42vh] grid-cols-4 gap-2.5 overflow-y-auto sm:grid-cols-5">
             {options.map((opt) => {
               const selected = (cfg[activePart.id] ?? "") === opt;

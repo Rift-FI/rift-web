@@ -18,6 +18,19 @@
 import { type CSSProperties, useEffect, useMemo } from "react";
 import { Avatar, Style } from "@dicebear/core";
 import openPeeps from "@dicebear/styles/open-peeps.json";
+import notionists from "@dicebear/styles/notionists.json";
+import lorelei from "@dicebear/styles/lorelei.json";
+import avataaars from "@dicebear/styles/avataaars.json";
+import bottts from "@dicebear/styles/bottts.json";
+import pixelArt from "@dicebear/styles/pixel-art.json";
+import cats from "@dicebear/styles/cats.json";
+import dogs from "@dicebear/styles/dogs.json";
+import bears from "@dicebear/styles/bears.json";
+import voxelArt from "@dicebear/styles/voxel-art.json";
+import cutouts from "@dicebear/styles/cutouts.json";
+import thumbs from "@dicebear/styles/thumbs.json";
+import adventurer from "@dicebear/styles/adventurer.json";
+import personas from "@dicebear/styles/personas.json";
 
 /* ─ Palettes (hex WITHOUT '#', the form DiceBear expects) ─ */
 /** Backdrop — brand hues. */
@@ -49,14 +62,80 @@ export const FACIAL_HAIR = [
 export const ACCESSORIES = ["glasses", "glasses2", "glasses3", "glasses4", "glasses5", "sunglasses", "sunglasses2", "eyepatch"];
 export const MASKS = ["medicalMask", "respirator"];
 
-/** Built once; immutable and reused for every avatar. */
-const STYLE = new Style(openPeeps);
+/**
+ * Avatar STYLES. Every character type a user can pick. `open-peeps` is the
+ * default and the ONLY style with per-part customisation; the rest are
+ * seed-driven. Keep this list, the keys, and the order in lock-step with mobile
+ * `src/ui/brand/Avatar.tsx`.
+ *
+ * Licensing (from each style's own JSON): all are CC0 1.0 or "free for
+ * commercial use" EXCEPT `adventurer` and `personas`, which are CC BY 4.0 and
+ * REQUIRE the attribution surfaced in the customiser (AVATAR_ATTRIBUTION).
+ */
+export const DEFAULT_STYLE = "open-peeps";
+export const AVATAR_STYLES: { key: string; label: string }[] = [
+  { key: "open-peeps", label: "Peeps" },
+  { key: "notionists", label: "Notion" },
+  { key: "lorelei", label: "Lorelei" },
+  { key: "avataaars", label: "Classic" },
+  { key: "bottts", label: "Robots" },
+  { key: "pixel-art", label: "Pixel" },
+  { key: "cats", label: "Cats" },
+  { key: "dogs", label: "Dogs" },
+  { key: "bears", label: "Bears" },
+  { key: "voxel-art", label: "Voxel" },
+  { key: "cutouts", label: "Cutouts" },
+  { key: "thumbs", label: "Thumbs" },
+  { key: "adventurer", label: "Adventurer" },
+  { key: "personas", label: "Personas" },
+];
+/** Shown in the customiser to satisfy the CC-BY styles' attribution terms. */
+export const AVATAR_ATTRIBUTION = "Avatars by DiceBear. Adventurer by Lisa Wischofsky & Personas by Draftbit (CC BY 4.0).";
+
+const STYLE_JSON: Record<string, unknown> = {
+  "open-peeps": openPeeps,
+  notionists,
+  lorelei,
+  avataaars,
+  bottts,
+  "pixel-art": pixelArt,
+  cats,
+  dogs,
+  bears,
+  "voxel-art": voxelArt,
+  cutouts,
+  thumbs,
+  adventurer,
+  personas,
+};
+
+/** Normalise an arbitrary style key to one we actually ship. */
+export function normalizeStyle(key?: string): string {
+  return key && STYLE_JSON[key] ? key : DEFAULT_STYLE;
+}
+
+/** Built lazily and cached per style. */
+const styleCache = new Map<string, Style>();
+function getStyle(key?: string): Style {
+  const k = normalizeStyle(key);
+  let s = styleCache.get(k);
+  if (!s) {
+    s = new Style(STYLE_JSON[k] as ConstructorParameters<typeof Style>[0]);
+    styleCache.set(k, s);
+  }
+  return s;
+}
+/** The Open Peeps style, used for per-part resolution in the customiser. */
+const STYLE = getStyle(DEFAULT_STYLE);
 
 export type AvatarConfig = {
   /** DiceBear seed — seeds every part that is not pinned below. */
   seed: string;
   /** Index into BG_COLORS. */
   bg: number;
+  /** Character style key (AVATAR_STYLES); undefined → DEFAULT_STYLE. The parts
+   * below only apply to "open-peeps"; other styles are seed-driven. */
+  style?: string;
   head?: string;
   expression?: string;
   /** "" = none (pinned off); undefined = seed-derived. */
@@ -122,6 +201,8 @@ function optionsFromConfig(c: AvatarConfig, size: number): Record<string, unknow
     backgroundColor: [BG_COLORS[c.bg] ?? BG_COLORS[0]],
     borderRadius: 50,
   };
+  // Per-part pinning only exists for Open Peeps; other styles are seed-driven.
+  if (normalizeStyle(c.style) !== DEFAULT_STYLE) return o;
   if (c.head) o.headVariant = [c.head];
   if (c.expression) o.expressionVariant = [c.expression];
   if (c.facialHair === "") o.facialHairProbability = 0;
@@ -151,11 +232,12 @@ const MAX_CACHE = 800;
 
 /** Render a config to an SVG data URI (cached). */
 export function avatarDataUri(config: AvatarConfig, size: number): string {
+  const style = normalizeStyle(config.style);
   const opts = optionsFromConfig(config, size);
-  const key = JSON.stringify(opts);
+  const key = `${style}|${JSON.stringify(opts)}`;
   const hit = uriCache.get(key);
   if (hit) return hit;
-  const uri = new Avatar(STYLE, opts).toDataUri();
+  const uri = new Avatar(getStyle(style), opts).toDataUri();
   if (uriCache.size >= MAX_CACHE) uriCache.delete(uriCache.keys().next().value as string);
   uriCache.set(key, uri);
   return uri;
@@ -164,6 +246,7 @@ export function avatarDataUri(config: AvatarConfig, size: number): string {
 /** Compact JSON for the user record; omits seed-derived parts. */
 export function serializeConfig(c: AvatarConfig): string {
   const o: Record<string, unknown> = { s: c.seed, bg: c.bg };
+  if (c.style && c.style !== DEFAULT_STYLE) o.st = c.style;
   if (c.head) o.h = c.head;
   if (c.expression) o.e = c.expression;
   if (c.facialHair !== undefined) o.f = c.facialHair;
@@ -189,6 +272,7 @@ export function parseConfig(raw: string | AvatarConfig | null | undefined): Avat
     return {
       seed,
       bg,
+      style: str(o.st ?? o.style),
       head: str(o.h ?? o.head),
       expression: str(o.e ?? o.expression),
       facialHair: str(o.f ?? o.facialHair),
