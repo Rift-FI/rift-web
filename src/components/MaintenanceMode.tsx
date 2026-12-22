@@ -2,7 +2,7 @@ import React from 'react';
 
 
 // Temporary outage screen: while true, this replaces the entire app.
-const MAINTENANCE_MODE = true; // Set to true to show the outage screen
+const MAINTENANCE_MODE = false; // Set to true to show the outage screen
 
 const SUPPORT_EMAIL = 'amschel@riftfi.com';
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=xyz.riftfi.wallet';
