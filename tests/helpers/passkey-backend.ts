@@ -88,6 +88,17 @@ export interface MockState {
   /** challenges issued by /v1/wallet/passkeys/options (single-use) */
   optionsChallenges: string[];
   possessionChecks: PossessionCheck[];
+  /**
+   * Backend REQUIRE_OTP_FOR_PASSKEY_SETUP=true: a first passkey (wallet not
+   * yet passkey-owned) needs `otpCode` + the account's own email / phone,
+   * checked BEFORE the passkey is looked at (middleware), exactly like
+   * requirePasskeySetupStepUp → verifyOtp.
+   */
+  requireSetupOtp: boolean;
+  /** The code the mock "sent". */
+  setupOtp: string;
+  /** GET /v1/me user. */
+  user: { email: string | null; phoneNumber: string | null; externalId: string | null };
 }
 
 export interface PossessionCheck {
@@ -147,6 +158,9 @@ export function newState(partial: Partial<MockState> = {}): MockState {
     optionsChallenges: [],
     possessionChecks: [],
     devices: [],
+    requireSetupOtp: false,
+    setupOtp: "1234",
+    user: { email: "tester@example.com", phoneNumber: null, externalId: null },
     ...partial,
   };
 }
@@ -404,6 +418,18 @@ export async function installPasskeyBackend(page: Page, state: MockState): Promi
       return json(route, 200, state.passkeys);
     }
     if (path.endsWith("/v1/wallet/passkeys") && method === "POST") {
+      if (state.requireSetupOtp && state.walletStatus?.mode !== "passkey") {
+        const u = state.user;
+        const mine =
+          (body.email && body.email === u.email) || (body.phoneNumber && body.phoneNumber === u.phoneNumber);
+        if ((body.email || body.phoneNumber) && !mine) {
+          return json(route, 400, { message: "Identifier does not match the authenticated user", requiresOTP: true });
+        }
+        if (!body.otpCode) return json(route, 400, { message: "OTP is required for this operation", requiresOTP: true });
+        if (!mine || body.otpCode !== state.setupOtp) {
+          return json(route, 400, { message: "Invalid OTP", requiresOTP: true });
+        }
+      }
       state.attestations.push(body);
       if (!body.possession) return json(route, 400, { error: "PASSKEY_POSSESSION_REQUIRED" });
       const check = checkPossession(state, body.attestation, body.possession);
@@ -603,10 +629,10 @@ export async function installPasskeyBackend(page: Page, state: MockState): Promi
       return json(route, 200, {
         user: {
           id: "user-1",
-          email: "tester@example.com",
+          email: state.user.email,
           notificationEmail: "tester@example.com",
-          externalId: null,
-          phoneNumber: null,
+          externalId: state.user.externalId,
+          phoneNumber: state.user.phoneNumber,
           paymentAccount: JSON.stringify({ institution: "Safaricom", accountIdentifier: "0700000000", accountName: "Test User", currency: "KES", type: "MOBILE" }),
         },
       });

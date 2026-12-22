@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
   attachVirtualAuthenticator,
   installPasskeyBackend,
@@ -27,6 +27,14 @@ test.use({
 
 const EMAIL = "mobile@example.com";
 
+/** First-passkey setup asks for a fresh one-time code before the passkey. */
+async function enterSetupCode(setup: Locator) {
+  const form = setup.getByTestId("passkey-setup-code");
+  await expect(form).toBeVisible({ timeout: 20_000 });
+  await form.locator("input[data-input-otp]").fill("1234");
+  await form.getByRole("button", { name: "Continue" }).tap();
+}
+
 async function signUpWithUnfocusedDocument(page: Page) {
   await page.addInitScript(() => {
     // What Android Chrome reports after an app switch.
@@ -53,6 +61,7 @@ test("signup on a phone creates the passkey even when hasFocus() is false", asyn
   const setup = page.getByTestId("passkey-setup");
   await expect(setup.getByText("Secure your wallet with a passkey")).toBeVisible({ timeout: 20_000 });
   await setup.getByRole("button", { name: "Create passkey" }).tap();
+  await enterSetupCode(setup);
   // The second (possession) prompt may need its own tap on a phone.
   const confirm = page.getByRole("button", { name: /Confirm your passkey/i });
   await expect(setup.getByText("Your wallet is protected").or(confirm)).toBeVisible({ timeout: 20_000 });
@@ -76,5 +85,6 @@ test("a real browser focus rejection shows the actionable hint", async ({ page }
   const setup = page.getByTestId("passkey-setup");
   await expect(setup.getByText("Secure your wallet with a passkey")).toBeVisible({ timeout: 20_000 });
   await setup.getByRole("button", { name: "Create passkey" }).tap();
+  await enterSetupCode(setup);
   await expect(page.getByText(/needs this browser tab in the foreground/)).toBeVisible({ timeout: 20_000 });
 });

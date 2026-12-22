@@ -2,8 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Loader2, ShieldCheck } from "lucide-react";
 import ActionButton from "@/components/ui/action-button";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Field, INPUT_CLASS } from "@/v2/ui";
 import { isPasskeyEnrolmentSupported } from "@/lib/webauthn";
-import { fetchWalletStatus, setupPasskey, type SetupResult } from "@/lib/passkeyWallet";
+import { apiErrorInfo, friendlyApiErrorMessage, type ApiResponseError } from "@/lib/apiError";
+import {
+  fetchWalletStatus,
+  setupNeedsStepUp,
+  setupPasskey,
+  type SetupResult,
+  type SetupStepUp,
+} from "@/lib/passkeyWallet";
+import useWalletAuth, {
+  stepUpCodeLength,
+  stepUpIdentityFor,
+  type StepUpIdentity,
+} from "@/hooks/wallet/use-wallet-auth";
 import {
   chainLabel,
   mergeMigrationWithStatus,
@@ -18,12 +32,39 @@ import { ConfirmPasskeyPrompt, useGestureConfirm } from "./confirm-passkey";
 
 type Phase =
   | { kind: "intro" }
+  | { kind: "code" }
   | { kind: "working" }
   | { kind: "migrating"; walletAddress: string; chains: ChainMigration[] }
   | { kind: "done"; walletAddress: string; migrated: boolean }
   | { kind: "new_wallet"; walletAddress: string; previousAddress?: string };
 
 const POLL_MS = 3000;
+
+/** Why the code (or password) check refused the setup request. */
+function stepUpErrorMessage(e: ApiResponseError | unknown): string {
+  const { status, message } = apiErrorInfo(e);
+  if (status === 401) return "Your session has expired. Sign in again to continue.";
+  if (status === 429) return "Too many attempts. Wait a few minutes, then send a new code.";
+  if (message && /does not match/i.test(message)) {
+    return "This code is for a different account. Sign out, sign back in and try again.";
+  }
+  if (message && /password/i.test(message)) return "That password is wrong. Try again.";
+  return "That code is wrong or has expired. Check it or send a new one.";
+}
+
+function sendErrorMessage(e: unknown): string {
+  return (
+    friendlyApiErrorMessage(e, { otp: true }) ??
+    apiErrorInfo(e).message ??
+    "We couldn't send the code. Try again."
+  );
+}
+
+function proofFor(identity: StepUpIdentity, code: string, password: string): SetupStepUp {
+  if (identity.kind === "email") return { otpCode: code, email: identity.email };
+  if (identity.kind === "phone") return { otpCode: code, phoneNumber: identity.phoneNumber };
+  return { externalId: identity.externalId, password };
+}
 
 /**
  * "Secure your wallet with a passkey" — the mandatory first-passkey
@@ -45,6 +86,17 @@ export default function PasskeySetup(props: {
   const supported = isPasskeyEnrolmentSupported();
   const pollRef = useRef<number | null>(null);
   const gesture = useGestureConfirm();
+  const { userQuery, sendOTPMutation } = useWalletAuth();
+
+  // First-passkey step-up: a fresh code to the account's own email/phone.
+  const [identity, setIdentity] = useState<StepUpIdentity | null>(null);
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  /** Set while the passkey is made and waiting for a corrected code. */
+  const retryRef = useRef<{ resolve: (p: SetupStepUp) => void; reject: (e: Error) => void } | null>(null);
 
   const finish = async () => {
     clearPasskeyBlocked(); // a passkey exists now
@@ -52,12 +104,88 @@ export default function PasskeySetup(props: {
     onDone();
   };
 
+  const sendCode = async (who: StepUpIdentity) => {
+    if (who.kind === "password") return;
+    setSending(true);
+    setCodeError(null);
+    try {
+      await sendOTPMutation.mutateAsync(who.kind === "email" ? { email: who.email } : { phoneNumber: who.phoneNumber });
+    } catch (e) {
+      setCodeError(sendErrorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  };
+
   const start = async () => {
+    setError(null);
+    if (!setupNeedsStepUp(status)) {
+      await run(undefined);
+      return;
+    }
+    setPreparing(true);
+    try {
+      const user = userQuery.data ?? (await userQuery.refetch()).data;
+      const who = stepUpIdentityFor(user);
+      if (!who) {
+        setError("We couldn't load your account details. Refresh the page and try again.");
+        return;
+      }
+      setIdentity(who);
+      setCode("");
+      setPassword("");
+      setCodeError(null);
+      setPhase({ kind: "code" });
+      await sendCode(who);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const submitCode = async () => {
+    if (!identity) return;
+    const proof = proofFor(identity, code, password);
+    setCodeError(null);
+    if (retryRef.current) {
+      // The passkey already exists; resend it with the new code.
+      const pending = retryRef.current;
+      retryRef.current = null;
+      setPhase({ kind: "working" });
+      pending.resolve(proof);
+      return;
+    }
+    await run(proof);
+  };
+
+  const cancelCode = () => {
+    setCodeError(null);
+    if (retryRef.current) {
+      const pending = retryRef.current;
+      retryRef.current = null;
+      pending.reject(new Error("Passkey setup was cancelled."));
+      return;
+    }
+    setPhase({ kind: "intro" });
+  };
+
+  const retryStepUp = (e: ApiResponseError) =>
+    new Promise<SetupStepUp>((resolve, reject) => {
+      retryRef.current = { resolve, reject };
+      setCode("");
+      setPassword("");
+      setCodeError(stepUpErrorMessage(e));
+      setPhase({ kind: "code" });
+    });
+
+  const run = async (stepUp: SetupStepUp | undefined) => {
     setError(null);
     setPhase({ kind: "working" });
     try {
       // Each attempt fetches fresh options (single-use challenge).
-      const res: SetupResult = await setupPasskey(undefined, { confirmGesture: gesture.confirmGesture });
+      const res: SetupResult = await setupPasskey(undefined, {
+        confirmGesture: gesture.confirmGesture,
+        ...(stepUp ? { stepUp, retryStepUp } : {}),
+      });
       if (res.status === "migrating" || res.status === "migrated") {
         const p = migrationProgress(res.chains);
         if (res.status === "migrated" || p.complete) {
@@ -140,8 +268,8 @@ export default function PasskeySetup(props: {
           <ActionButton
             className={gesture.waiting ? "hidden" : "mt-6"}
             onClick={start}
-            loading={phase.kind === "working"}
-            disabled={!supported || phase.kind === "working"}
+            loading={phase.kind === "working" || preparing}
+            disabled={!supported || phase.kind === "working" || preparing}
           >
             {phase.kind === "working" ? (
               <>
@@ -152,6 +280,19 @@ export default function PasskeySetup(props: {
             )}
           </ActionButton>
         </>
+      ) : phase.kind === "code" ? (
+        identity && <StepUpForm
+          identity={identity}
+          code={code}
+          password={password}
+          error={codeError}
+          sending={sending}
+          onCode={setCode}
+          onPassword={setPassword}
+          onSubmit={submitCode}
+          onResend={() => sendCode(identity)}
+          onCancel={cancelCode}
+        />
       ) : phase.kind === "migrating" ? (
         <MigrationProgress walletAddress={phase.walletAddress} chains={phase.chains} />
       ) : phase.kind === "new_wallet" ? (
@@ -200,6 +341,115 @@ export default function PasskeySetup(props: {
         </>
       )}
     </div>
+  );
+}
+
+function StepUpForm(props: {
+  identity: StepUpIdentity;
+  code: string;
+  password: string;
+  error: string | null;
+  sending: boolean;
+  onCode: (v: string) => void;
+  onPassword: (v: string) => void;
+  onSubmit: () => void;
+  onResend: () => void;
+  onCancel: () => void;
+}) {
+  const { identity, code, password, error, sending } = props;
+  const isPassword = identity.kind === "password";
+  const length = stepUpCodeLength(identity);
+  const ready = isPassword ? password.length > 0 : code.length === length;
+  const destination = identity.kind === "email" ? identity.email : identity.kind === "phone" ? identity.phoneNumber : "";
+
+  return (
+    <form
+      data-testid="passkey-setup-code"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) props.onSubmit();
+      }}
+    >
+      <div className="w-12 h-12 rounded-2xl bg-violet-soft flex items-center justify-center mb-4">
+        <ShieldCheck className="w-6 h-6 text-accent-primary" />
+      </div>
+      <h2 className="font-display text-[22px] font-bold text-ink leading-tight tracking-[-0.02em]">
+        {isPassword ? "Enter your password" : "Enter the code"}
+      </h2>
+      <p className="text-[14px] text-ink-2 mt-2 leading-relaxed">
+        {isPassword ? (
+          <>Confirm it's you before we set up your passkey.</>
+        ) : (
+          <>
+            Confirm it's you before we set up your passkey. We sent a code to{" "}
+            <span className="font-medium text-accent-primary">{destination}</span>.
+          </>
+        )}
+      </p>
+
+      {isPassword ? (
+        <div className="mt-5">
+          <Field label="Password" htmlFor="passkey-setup-password">
+            <input
+              id="passkey-setup-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => props.onPassword(e.target.value)}
+              aria-invalid={!!error}
+              className={INPUT_CLASS}
+              autoFocus
+            />
+          </Field>
+        </div>
+      ) : (
+        <div className="mt-5 flex flex-row items-center justify-center w-full">
+          <InputOTP
+            value={code}
+            onChange={props.onCode}
+            maxLength={length}
+            inputMode={identity.kind === "phone" ? "numeric" : "text"}
+            aria-label="Verification code"
+            autoFocus
+          >
+            <InputOTPGroup className="gap-2">
+              {Array.from({ length }, (_, i) => (
+                <InputOTPSlot key={i} index={i} className={length > 4 ? "!h-12 !w-12 !rounded-md" : "!rounded-md"} />
+              ))}
+            </InputOTPGroup>
+          </InputOTP>
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-5 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-[13px] text-danger" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!isPassword && (
+        <div className="mt-4 flex flex-row items-center justify-center gap-1 text-[13px]">
+          <span className="text-ink-3">Didn't get it?</span>
+          <button
+            type="button"
+            onClick={props.onResend}
+            disabled={sending}
+            className="font-semibold text-accent-primary hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {sending ? "Sending…" : "Resend code"}
+          </button>
+        </div>
+      )}
+
+      <div className="mt-6 flex gap-3">
+        <ActionButton type="button" variant="ghost" className="flex-1 w-auto" onClick={props.onCancel}>
+          Cancel
+        </ActionButton>
+        <ActionButton type="submit" className="flex-1 w-auto" disabled={!ready}>
+          Continue
+        </ActionButton>
+      </div>
+    </form>
   );
 }
 

@@ -94,6 +94,40 @@ export type SetupResult =
   | { status: "new_wallet"; walletAddress: string; previousAddress?: string }
   | { status: "pending_signature"; tickets: NormalisedTicket[]; credIdB64: string };
 
+/**
+ * Fresh proof of the account's own email / phone (or username + password
+ * for username-only accounts) sent with a FIRST passkey: new wallet or
+ * legacy migration. A legacy migration makes the server sign an owner swap
+ * to the new passkey, so a session alone must not be enough (backend
+ * requirePasskeySetupStepUp, REQUIRE_OTP_FOR_PASSKEY_SETUP). Not sent when
+ * adding a passkey to a passkey wallet: existing passkeys co-sign that.
+ * The backend ignores these fields while the flag is off.
+ */
+export type SetupStepUp =
+  | { otpCode: string; email: string }
+  | { otpCode: string; phoneNumber: string }
+  | { externalId: string; password: string };
+
+/** First-passkey setup needs the step-up unless the wallet is already passkey-owned. */
+export function setupNeedsStepUp(status: WalletStatus | null | undefined): boolean {
+  // Unknown mode counts as "not passkey": the extra fields are harmless there.
+  return status?.mode !== "passkey";
+}
+
+/**
+ * The step-up check refused the request (wrong / expired code, lockout,
+ * identity mismatch, expired session). It runs before the passkey is
+ * stored, so the new credential and its challenge are still good: only the
+ * proof needs redoing.
+ */
+export function isStepUpRejection(e: unknown): e is ApiResponseError {
+  if (!(e instanceof ApiResponseError)) return false;
+  if (e.requiresOTP) return true;
+  if (e.status === 429 || e.status === 401) return true;
+  // The password step-up answers 400 without requiresOTP.
+  return e.status === 400 && /password|user not found/i.test(e.message);
+}
+
 export interface RegisterHooks {
   /**
    * Called when the browser refused the possession prompt for lack of a
@@ -101,6 +135,13 @@ export interface RegisterHooks {
    * passkey" (that click provides the activation); reject to abort.
    */
   confirmGesture?: () => Promise<void>;
+  /** Sent with the setup POST (first passkey only). See SetupStepUp. */
+  stepUp?: SetupStepUp;
+  /**
+   * The step-up was refused. Resolve with a new proof (the user typed a new
+   * code) to resend the SAME passkey; reject to give up.
+   */
+  retryStepUp?: (error: ApiResponseError) => Promise<SetupStepUp>;
 }
 
 /**
@@ -173,12 +214,27 @@ async function registerPasskey(
     hooks
   );
   let data: any;
+  let stepUp = hooks.stepUp;
   try {
-    ({ data } = await riftRequest<any>("POST", "/v1/wallet/passkeys", {
-      attestation: enrolled.attestation,
-      possession,
-      ...(label ? { label } : {}),
-    }));
+    for (;;) {
+      try {
+        ({ data } = await riftRequest<any>("POST", "/v1/wallet/passkeys", {
+          attestation: enrolled.attestation,
+          possession,
+          ...(label ? { label } : {}),
+          ...(stepUp ?? {}),
+        }));
+        break;
+      } catch (e) {
+        // Wrong or expired code: ask for a new one and resend this same
+        // passkey, so a typo doesn't leave an unused passkey on the device.
+        if (stepUp && hooks.retryStepUp && isStepUpRejection(e)) {
+          stepUp = await hooks.retryStepUp(e);
+          continue;
+        }
+        throw e;
+      }
+    }
   } catch (e) {
     if (e instanceof ApiResponseError && isRegistrationRetryable(e.code)) {
       throw new ApiResponseError("We couldn't confirm your new passkey. Please try again.", {

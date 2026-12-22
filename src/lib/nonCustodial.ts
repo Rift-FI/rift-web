@@ -120,6 +120,8 @@ function apiError(status: number, json: unknown, url: string): ApiResponseError 
     status,
     code: code ?? reason,
     requestId: typeof b.requestId === "string" ? b.requestId : undefined,
+    // Step-up OTP refusals (verifyOtp) are 400/429 with requiresOTP: true.
+    requiresOTP: b.requiresOTP === true,
   });
 }
 
