@@ -12,7 +12,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { ArrowLeftRight, Wallet } from "lucide-react";
+import { ArrowLeftRight, Check, Wallet } from "lucide-react";
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import { useOfframpFeePreview, calculateOfframpFeeBreakdown, type FeeBreakdown } from "@/hooks/data/use-offramp-fee";
@@ -23,7 +23,7 @@ import { SOURCE_CONFIGS, type OfframpSource } from "@/features/withdraw/context"
 import { affordability, totalRequired } from "@/lib/affordability";
 import { Button, EmptyState, Field, INPUT_CLASS, Row, Rows, Skeleton } from "@/v2/ui";
 import { OptionTile, SectionActions } from "@/v2/ui/flow";
-import { Doodle, Keypad, MascotSlot, MicroLabel, PosterTitle, TYPE, usePrefersReducedMotion, type MascotPose } from "@/v2/ui/brand";
+import { Doodle, Keypad, MicroLabel, PosterTitle, TYPE, usePrefersReducedMotion } from "@/v2/ui/brand";
 import { SmartSourcePicker, sourceKey, useSources, type SourceOption } from "./source-picker";
 import { cn } from "@/lib/utils";
 
@@ -451,7 +451,6 @@ export interface SuccessAction {
  */
 export function SuccessTakeover({
   title = "Sent.",
-  pose = "success",
   amount,
   detail,
   receipt,
@@ -462,7 +461,6 @@ export function SuccessTakeover({
 }: {
   /** Poster headline, midnight on lime. Defaults to "Sent." */
   title?: string;
-  pose?: MascotPose;
   /** Big amount line under the headline. */
   amount?: ReactNode;
   /** One short line under the amount, e.g. "to @cynthia". */
@@ -501,7 +499,13 @@ export function SuccessTakeover({
       </div>
 
       <div className="relative mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(3rem,env(safe-area-inset-top))]">
-        <MascotSlot pose={pose} size={132} tone="on-light" />
+        <div
+          aria-hidden="true"
+          className="flex h-[88px] w-[88px] items-center justify-center rounded-full"
+          style={{ background: "var(--color-midnight)" }}
+        >
+          <Check className="h-11 w-11" strokeWidth={2.5} style={{ color: "var(--color-lime)" }} />
+        </div>
         <MicroLabel className="mt-5" style={{ color: "var(--color-midnight)", opacity: 0.55 }}>
           DONE
         </MicroLabel>

@@ -1,4 +1,4 @@
-import { Home, Inbox, Layers, Link2, ListOrdered, Settings, TrendingUp, type LucideIcon } from "lucide-react";
+import { Home, Inbox, Layers, Link2, ListOrdered, MessagesSquare, Settings, TrendingUp, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   id: string;
@@ -29,11 +29,12 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "payment-links", label: "Payment links", to: "/app/payment-links", icon: Link2, match: ["/app/payment-links", "/app/merchant"] },
   { id: "approvals", label: "Approvals", to: "/app/approvals", icon: Inbox, match: ["/app/approvals"] },
   { id: "advanced", label: "Advanced", to: "/app/advanced", icon: Layers, match: ["/app/advanced", "/app/convert", "/app/walletconnect"] },
-  { id: "settings", label: "Settings", to: "/app/settings", icon: Settings, match: ["/app/settings", "/app/profile"] },
+  { id: "arena", label: "Arena", to: "/app/arena", icon: MessagesSquare, match: ["/app/arena"] },
+  { id: "settings", label: "Settings", to: "/app/settings", icon: Settings, match: ["/app/settings", "/app/profile", "/app/support", "/app/dm"] },
 ];
 
 /** Mobile tab bar. Markets joins the row only when unlocked. */
-export const MOBILE_TABS = ["home", "activity", "advanced", "settings"];
+export const MOBILE_TABS = ["home", "activity", "advanced", "arena", "settings"];
 
 /**
  * The nav for this user.

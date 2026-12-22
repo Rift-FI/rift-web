@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { AlertTriangle, Fingerprint, Loader2, Plus } from "lucide-react";
+import { AlertTriangle, Check, Fingerprint, Loader2, Plus } from "lucide-react";
 import { WithdrawProvider, useWithdraw, type WithdrawStep } from "./context";
 import useUser from "@/hooks/data/use-user";
 import useUpdateUser from "@/hooks/data/use-update-user";
@@ -17,7 +17,7 @@ import { Button, EmptyState, Page, PageHeader, Row, Skeleton } from "@/v2/ui";
 import { FlowSection, SectionActions, type SectionState } from "@/v2/ui/flow";
 import { ReceiptCard } from "@/v2/ui/receipt";
 import { AmountStep, OfframpSourceStep, QuoteRows, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
-import { MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
+import { MicroLabel } from "@/v2/ui/brand";
 
 type SectionKey = "account" | "source" | "amount" | "review";
 const SECTION_OF: Record<WithdrawStep, SectionKey> = { source: "source", amount: "amount", confirmation: "review", success: "review" };
@@ -160,20 +160,19 @@ function WithdrawFlow() {
     const settled = live.status === "completed";
     return (
       <div className="mx-auto w-full max-w-[520px]" data-testid="withdraw-success">
-        {/* Local lime success takeover. Send's shared SuccessTakeover isn't
-            exported yet; this is the brand-v2 lime moment in the meantime —
-            lime fill, midnight text (lime is never text). */}
-        <section className="relative mb-4 flex items-center justify-between gap-4 overflow-hidden rounded-hero border-2 border-midnight bg-accent-solid p-6 text-on-accent shadow-hard">
-          <div className="min-w-0">
-            <MicroLabel className="!text-midnight/60">{settled ? "Withdrawal complete" : "Withdrawal sent"}</MicroLabel>
-            <PosterTitle size="display-l" as="p" className="mt-1.5 text-midnight">
-              {settled ? "Done." : "Sent."}
-            </PosterTitle>
-            <p className="mt-2 break-words text-[14px] font-semibold text-midnight/80 tabular-numeric">
-              {money(receipt.currency, receipt.amount)} · {account?.masked || receipt.source}
-            </p>
+        {/* Calm success moment (brand v3): a success-tint well + check, the
+            amount and account below — mirrors the mobile SendSuccess badge. */}
+        <section className="mb-4 flex flex-col items-center py-4 text-center">
+          <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-success/12 text-success">
+            <Check className="h-[30px] w-[30px]" strokeWidth={2.5} aria-hidden="true" />
           </div>
-          <MascotSlot pose="success" size={84} className="flex-shrink-0" />
+          <MicroLabel className="mt-4 text-ink-3">{settled ? "Withdrawal complete" : "Withdrawal sent"}</MicroLabel>
+          <h2 className="mt-1.5 font-display text-[28px] font-extrabold leading-[30px] tracking-[-0.02em] text-ink">
+            {settled ? "Done." : "Sent."}
+          </h2>
+          <p className="mt-2 break-words text-[14px] font-semibold text-ink-2 tabular-numeric">
+            {money(receipt.currency, receipt.amount)} · {account?.masked || receipt.source}
+          </p>
         </section>
         <ReceiptCard
           title={live.status === "completed" ? "Withdrawal completed" : "Withdrawal submitted"}
@@ -224,19 +223,16 @@ function WithdrawFlow() {
         summary={account?.label}
         onEdit={() => setSetupOpen(true)}
       >
-        <div className="flex flex-col items-center">
-          <MascotSlot pose="empty" size={96} />
-          <EmptyState
-            title="Add a withdrawal account"
-            description="Save the mobile money or bank account you want withdrawals sent to."
-            action={
-              <Button onClick={() => setSetupOpen(true)}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add withdrawal account
-              </Button>
-            }
-          />
-        </div>
+        <EmptyState
+          title="Add a withdrawal account"
+          description="Save the mobile money or bank account you want withdrawals sent to."
+          action={
+            <Button onClick={() => setSetupOpen(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add withdrawal account
+            </Button>
+          }
+        />
       </FlowSection>
 
       <FlowSection

@@ -1,44 +1,27 @@
 import { Picker } from "@/v2/ui/picker";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { FileDown, Search, SlidersHorizontal } from "lucide-react";
+import { FileDown, Receipt, Search, SlidersHorizontal } from "lucide-react";
 import { APP_STATUSES, STATUS_LABEL, type AppStatus } from "@/v2/lib/status";
 import { StatementSheet } from "@/v2/pages/statements/statement-sheet";
 import useAnalytics from "@/hooks/use-analytics";
 import { usePayments, type Payment } from "@/v2/lib/payments";
 import { Button, Card, Page, Segmented, SkeletonRows } from "@/v2/ui";
-import { MascotSlot, PosterTitle, type MascotPose } from "@/v2/ui/brand";
 import { PaymentDrawer, PaymentListItem, PaymentsTable } from "./components";
 
 type Direction = "all" | "in" | "out";
 const PAGE_SIZE = 25;
 
 /**
- * Brand-v2 empty / error block: the Rift kid holds the moment, a cheeky
- * display-m line explains it, one CTA moves on. Used for the loaded-empty,
- * no-match and failed-to-load states so Activity never shows a bare icon.
+ * Minimal list state (matches the mobile app): an optional icon well, one
+ * short line, one CTA. No mascot, no poster headline, no paragraph.
  */
-function ActivityEmpty({
-  pose,
-  title,
-  emphasis,
-  description,
-  action,
-}: {
-  pose: MascotPose;
-  title: string;
-  emphasis?: string;
-  description: string;
-  action?: React.ReactNode;
-}) {
+function StateBlock({ icon, title, action }: { icon?: React.ReactNode; title: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center px-6 py-14 text-center">
-      <MascotSlot pose={pose} size={120} className="mb-6" />
-      <PosterTitle as="p" size="display-m" emphasis={emphasis} mark="squiggle" className="text-ink">
-        {title}
-      </PosterTitle>
-      <p className="mt-2 max-w-sm text-[14px] leading-relaxed text-ink-3">{description}</p>
-      {action && <div className="mt-6">{action}</div>}
+    <div className="flex flex-col items-center gap-4 px-6 py-12 text-center">
+      {icon && <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-teal-50 text-accent-secondary">{icon}</span>}
+      <p className="text-[18px] font-semibold text-ink">{title}</p>
+      {action && <div>{action}</div>}
     </div>
   );
 }
@@ -88,20 +71,13 @@ export default function Payments() {
 
   return (
     <Page width="wide">
-      {/* Poster header: loud up top, calm list below. */}
-      <header className="relative mb-7 lg:mb-9">
-        <div className="flex items-center justify-end gap-3">
-          <Button variant="secondary" onClick={() => setStatementOpen(true)} data-testid="open-statement">
-            <FileDown className="h-4 w-4" aria-hidden="true" />
-            Statement
-          </Button>
-        </div>
-        <div className="mt-2 flex items-end justify-between gap-4">
-          <PosterTitle size="display-xl" emphasis="Activity" mark="squiggle" className="text-ink">
-            Activity.
-          </PosterTitle>
-          <MascotSlot pose="activity" size={88} className="hidden shrink-0 sm:flex" />
-        </div>
+      {/* Clean header: just the title + the Statement export on the right. */}
+      <header className="mb-6 flex items-center justify-between gap-3">
+        <h1 className="font-display text-[30px] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink">Activity</h1>
+        <Button variant="secondary" onClick={() => setStatementOpen(true)} data-testid="open-statement">
+          <FileDown className="h-4 w-4" aria-hidden="true" />
+          Statement
+        </Button>
       </header>
 
       <Card>
@@ -163,11 +139,8 @@ export default function Payments() {
         {isLoading && data.length === 0 ? (
           <SkeletonRows rows={6} />
         ) : isError && data.length === 0 ? (
-          <ActivityEmpty
-            pose="error"
-            title="Hit a snag."
-            emphasis="snag"
-            description="We couldn't load your payments. Check your connection and try again."
+          <StateBlock
+            title="Couldn’t load activity"
             action={
               <Button variant="secondary" onClick={() => refetch()} data-testid="payments-retry">
                 Retry
@@ -176,11 +149,8 @@ export default function Payments() {
           />
         ) : filtered.length === 0 ? (
           hasFilters ? (
-            <ActivityEmpty
-              pose="empty"
-              title="Nothing here."
-              emphasis="Nothing"
-              description="No payments match these filters. Try a different reference or clear the filters."
+            <StateBlock
+              title="Nothing matches"
               action={
                 <Button variant="secondary" onClick={clearFilters}>
                   Clear filters
@@ -188,11 +158,9 @@ export default function Payments() {
               }
             />
           ) : (
-            <ActivityEmpty
-              pose="empty"
-              title="No moves yet."
-              emphasis="moves"
-              description="Payments you send, receive or pay out show up here, each with its status and a receipt."
+            <StateBlock
+              icon={<Receipt className="h-7 w-7" aria-hidden="true" />}
+              title="No activity yet"
               action={<Button onClick={() => navigate("/app/add-funds")}>Add funds</Button>}
             />
           )

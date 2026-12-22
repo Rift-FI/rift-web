@@ -7,7 +7,7 @@ import { useFlow } from "../context";
 import useWalletAuth from "@/hooks/wallet/use-wallet-auth";
 import ActionButton from "@/components/ui/action-button";
 import { INPUT_CLASS } from "@/v2/ui";
-import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
+import { PosterTitle, MicroLabel } from "@/v2/ui/brand";
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { friendlyApiErrorMessage } from "@/lib/apiError";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
@@ -83,7 +83,7 @@ export default function Email(props: Props) {
       <div className={isDesktop ? "max-w-md mx-auto" : "flex-1 flex flex-col min-h-0 overflow-y-auto"}>
         <MicroLabel>Your email</MicroLabel>
         <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
-          What&apos;s your <Emphasis mark="squiggle" color="lime">email?</Emphasis>
+          What&apos;s your email?
         </PosterTitle>
         <p className={`mt-3 text-ink-3 ${isDesktop ? "text-base mb-6" : "text-sm mb-4"}`}>
           {flowType === "login"

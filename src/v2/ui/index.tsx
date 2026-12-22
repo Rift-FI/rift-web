@@ -61,12 +61,12 @@ type ButtonSize = "sm" | "md" | "lg";
 const BUTTON_BASE =
   "inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap select-none cursor-pointer transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-ink-3 disabled:border-transparent disabled:shadow-none disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  // Primary = lime pill, midnight text, 2px midnight outline + hard sticker
-  // shadow (matches the brand-v2 cream/lime surfaces); press drops the shadow.
-  primary: "bg-accent-solid text-on-accent border-2 border-midnight shadow-hard hover:bg-accent-solid-hover active:shadow-none",
-  secondary: "bg-surface-subtle text-ink border border-hairline-strong hover:bg-surface",
+  // Primary = clean cyan pill, dark teal-ink text (brand v3 — flat, no outline
+  // or hard shadow); press scales down slightly (BUTTON_BASE).
+  primary: "bg-accent-solid text-on-accent hover:bg-accent-solid-hover",
+  secondary: "bg-surface-subtle text-ink border border-hairline hover:bg-surface",
   ghost: "text-accent-primary hover:bg-surface-subtle",
-  danger: "bg-danger text-white border-2 border-midnight shadow-hard hover:bg-danger/90 active:shadow-none",
+  danger: "bg-danger text-white hover:bg-danger/90",
 };
 const BUTTON_SIZES: Record<ButtonSize, string> = {
   sm: "h-8 px-3.5 text-[13px]",

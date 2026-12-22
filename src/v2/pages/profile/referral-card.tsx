@@ -1,10 +1,9 @@
-import { useEffect } from "react";
-import { Share2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import useUser from "@/hooks/data/use-user";
 import useAnalytics from "@/hooks/use-analytics";
-import { Button, CopyButton } from "@/v2/ui";
-import { Blob, Doodle, MicroLabel } from "@/v2/ui/brand";
+import { Button } from "@/v2/ui";
 
 /**
  * Invite friends. Every user already has a unique referralCode (generated on
@@ -12,14 +11,23 @@ import { Blob, Doodle, MicroLabel } from "@/v2/ui/brand";
  * Attribution is captured automatically when the invitee signs up — see
  * wallet.riftfi.com/r/:code (v2/pages/invite) and the onboarding handlers that
  * apply `pending_referrer`.
+ *
+ * Brand v3: the Rift teal "background" card (#0A5B6B) with light text and a lime
+ * CTA — no cream, no outline/shadow, no blob/sparkle. Matches mobile InviteCard.
  */
 const INVITE_BASE = "https://wallet.riftfi.com/r/";
+
+/* Rift "background" palette, shared with mobile InviteCard. */
+const RIFT_BG = "#0A5B6B";
+const CTA = "#B8F24A";
+const CTA_INK = "#131417";
 
 export function ReferralCard() {
   const { data: user } = useUser();
   const { logEvent } = useAnalytics();
   const code: string = (user as any)?.referralCode || "";
   const link = code ? `${INVITE_BASE}${code}` : "";
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (code) logEvent("REFERRAL_CODE_VIEWED");
@@ -50,41 +58,56 @@ export function ReferralCard() {
     }
   };
 
+  const copy = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      logEvent("REFERRAL_LINK_COPIED");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Couldn't copy the link");
+    }
+  };
+
   if (!code) return null;
 
   return (
     <section
       aria-labelledby="settings-invite-title"
-      className="relative overflow-hidden rounded-hero border-2 border-midnight bg-violet p-5 text-cream shadow-hard sm:p-6"
+      className="rounded-hero p-5 sm:p-6"
+      style={{ backgroundColor: RIFT_BG }}
     >
-      {/* Promo art bleeding off the top-right (original CSS/SVG, no stock). */}
-      <Blob color="lime" variant={1} size={220} opacity={0.9} className="absolute -right-12 -top-16 z-0" />
-      <Doodle kind="burst" color="cream" size={26} strokeWidth={2.5} className="absolute right-24 top-9 z-0 hidden sm:block" />
+      <h2
+        id="settings-invite-title"
+        className="font-display text-[22px] font-extrabold leading-[26px] tracking-[-0.02em] text-[#EAF2F1]"
+      >
+        Invite friends
+      </h2>
+      <p className="mt-1 max-w-md text-[13.5px] leading-[19px] text-[#EAF2F1]/75">
+        Share your link. Whoever joins — Android, iPhone or web — is linked to you automatically.
+      </p>
 
-      <div className="relative z-10">
-        <MicroLabel className="text-cream/70">INVITE</MicroLabel>
-        <h2
-          id="settings-invite-title"
-          className="mt-1 font-display text-[28px] font-extrabold leading-[30px] tracking-[-0.02em] text-cream"
-        >
-          Invite friends.
-        </h2>
-        <p className="mt-2 max-w-md text-[13.5px] font-medium text-cream/80">
-          Share your link. Whoever joins — on Android, iPhone or the web — is linked to you automatically.
-        </p>
-
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-pill border border-hairline bg-card px-3.5 py-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{link}</span>
-            <span onClick={() => logEvent("REFERRAL_LINK_COPIED")}>
-              <CopyButton value={link} label="Copy invite link" />
-            </span>
-          </div>
-          <Button onClick={share} className="flex-shrink-0">
-            <Share2 className="h-4 w-4" />
-            Share invite
-          </Button>
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-[#EAF2F1]/20 bg-[#EAF2F1]/[0.12] px-3.5 py-2.5">
+          <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-[#EAF2F1]">{link}</span>
+          <button
+            type="button"
+            aria-label={copied ? "Copied" : "Copy invite link"}
+            onClick={copy}
+            className="inline-flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-full text-[#EAF2F1] transition-colors hover:bg-[#EAF2F1]/[0.12]"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" style={{ color: CTA }} /> : <Copy className="h-3.5 w-3.5" />}
+          </button>
         </div>
+        <Button
+          onClick={share}
+          className="flex-shrink-0 hover:opacity-90"
+          style={{ backgroundColor: CTA, color: CTA_INK }}
+        >
+          <Share2 className="h-4 w-4" />
+          Share invite
+        </Button>
       </div>
     </section>
   );

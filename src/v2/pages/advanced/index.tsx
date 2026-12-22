@@ -1,7 +1,6 @@
 import { useNavigate } from "react-router";
 import { ArrowLeftRight, ChevronRight, Coins, Plug } from "lucide-react";
 import { Page } from "@/v2/ui";
-import { Emphasis, MascotSlot, PosterTitle } from "@/v2/ui/brand";
 
 const ITEMS = [
   { id: "assets", label: "Assets", sub: "Your tokens on every network", icon: Coins, to: "/app/advanced/assets" },
@@ -18,21 +17,9 @@ export default function Advanced() {
   const items = ITEMS;
   return (
     <Page width="narrow">
-      {/* Loud poster header. */}
-      <header className="mb-8 mt-1">        <div className="flex items-start justify-between gap-3">
-          <PosterTitle as="h1" size="display-l" className="flex-1">
-            Advanced.
-            <br />
-            More{" "}
-            <span className="whitespace-nowrap">
-              <Emphasis mark="squiggle" color="lime">
-                power
-              </Emphasis>
-              .
-            </span>
-          </PosterTitle>
-          <MascotSlot pose="advanced" size={84} className="flex-shrink-0" />
-        </div>
+      {/* Clean header — plain title, no mascot, no squiggle (matches mobile). */}
+      <header className="mb-6">
+        <h1 className="font-display text-[30px] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink">Advanced</h1>
       </header>
 
       {/* Settings-tile grid. */}
@@ -45,7 +32,7 @@ export default function Advanced() {
               onClick={() => navigate(it.to)}
               className="group flex h-full w-full items-center gap-4 rounded-3xl border border-hairline bg-card p-5 text-left transition-colors hover:bg-surface-subtle cursor-pointer"
             >
-              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-violet-soft text-accent-primary">
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
                 <it.icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">

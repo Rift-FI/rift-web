@@ -10,7 +10,7 @@ import useAnalytics from "@/hooks/use-analytics";
 import { useFlow } from "../context";
 import { useNotifications } from "@/contexts/NotificationContext";
 import ActionButton from "@/components/ui/action-button";
-import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
+import { PosterTitle, MicroLabel } from "@/v2/ui/brand";
 import { toast } from "sonner";
 import rift from "@/lib/rift";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
@@ -231,7 +231,7 @@ function WalletCreated() {
       </span>
       <MicroLabel className="mt-4">All set</MicroLabel>
       <PosterTitle size="display-m" as="p" className="mt-2 text-ink">
-        You&apos;re <Emphasis mark="squiggle" color="lime">in.</Emphasis>
+        You&apos;re in.
       </PosterTitle>
       <p className="text-ink-3 mt-2">
         You&apos;re one step away from holding dollars.

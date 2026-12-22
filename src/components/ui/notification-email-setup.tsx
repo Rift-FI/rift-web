@@ -7,7 +7,6 @@ import useUpdateUser from "@/hooks/data/use-update-user";
 import ActionButton from "./action-button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Field, INPUT_CLASS } from "@/v2/ui";
-import { MascotSlot } from "@/v2/ui/brand";
 
 interface NotificationEmailSetupProps {
   isOpen: boolean;
@@ -210,16 +209,13 @@ export default function NotificationEmailSetup({ isOpen, onComplete }: Notificat
                 key="success"
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="flex flex-col items-center py-6 gap-3"
+                className="flex flex-col items-center py-6 gap-3 text-center"
               >
-                <MascotSlot pose="success" size={92} />
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid shadow-hard">
-                    <Check className="w-4 h-4 text-on-accent" />
-                  </span>
-                  <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">Email verified!</h2>
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
+                  <Check className="h-[30px] w-[30px]" strokeWidth={2.5} aria-hidden="true" />
                 </div>
-                <p className="text-[14px] text-ink-2 text-center">
+                <h2 className="font-display text-[20px] font-bold leading-6 tracking-[-0.02em] text-ink">Email verified!</h2>
+                <p className="text-[14px] text-ink-2">
                   You'll receive transaction notifications at {email}
                 </p>
               </motion.div>

@@ -10,7 +10,7 @@ import AppleSignInButton from "@/components/auth/apple-sign-in-button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { AUTH_METHODS } from "@/constants";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
-import { PosterTitle, Emphasis, Blob, MicroLabel } from "@/v2/ui/brand";
+import { MicroLabel } from "@/v2/ui/brand";
 
 type MethodKey = "phone" | "email" | "username-password";
 const METHODS: {
@@ -42,20 +42,12 @@ const METHODS: {
 ];
 
 /**
- * Full-bleed midnight color takeover (brand §0.7): two soft violet blobs bleed
- * off the edges — a large one off the top-right, a smaller one off the
- * bottom-left. Always midnight so the poster reads the same in light and dark
- * — raw palette, never theme-flip ink.
+ * Full-bleed midnight takeover (brand v3): a flat midnight canvas — no blobs,
+ * doodles or mascot. Always midnight so the poster reads the same in light and
+ * dark — raw palette, never theme-flip ink.
  */
 function Backdrop() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-midnight">
-      {/* large violet blob off the top-right */}
-      <Blob color="violet" variant={1} size={560} opacity={0.5} className="absolute -right-40 -top-48" />
-      {/* smaller violet blob off the bottom-left */}
-      <Blob color="violet" variant={2} size={360} opacity={0.3} className="absolute -left-32 bottom-[-9rem]" />
-    </div>
-  );
+  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-midnight" />;
 }
 
 export default function Start() {
@@ -188,7 +180,7 @@ export default function Start() {
         type="button"
         whileTap={{ scale: 0.97 }}
         onClick={signup.onOpen}
-        className="relative w-full h-[60px] rounded-full bg-accent-solid text-on-accent border-2 border-midnight shadow-hard font-bold text-[18px] transition-[background-color,box-shadow] hover:bg-accent-solid-hover active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
+        className="relative w-full h-[60px] rounded-full bg-accent-solid text-on-accent font-bold text-[18px] transition-[background-color,transform] hover:bg-accent-solid-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid focus-visible:ring-offset-2 focus-visible:ring-offset-midnight"
       >
         Get started
         <ArrowRight className="absolute right-6 top-1/2 -translate-y-1/2 w-[22px] h-[22px]" aria-hidden="true" />
@@ -220,58 +212,29 @@ export default function Start() {
     >
       <Backdrop />
 
-      {/* Mobile: one centered column. Desktop (lg+): two columns — text on the
-          left, a huge hero character filling the right side. */}
-      <div className="relative z-10 mx-auto flex h-full w-full max-w-[480px] flex-col px-7 pb-5 pt-8 lg:max-w-[1240px] lg:flex-row lg:items-stretch lg:gap-12 lg:px-14 lg:pb-10 lg:pt-10">
-        {/* Text column */}
-        <div className="flex flex-1 flex-col lg:max-w-[46%] lg:justify-between lg:py-4">
-          {brandMark}
+      {/* Centered single column — logo lockup, the brand line with one word in
+          cyan, then the CTAs. No mascot or blobs (brand v3); capped at a
+          comfortable reading width and centered on desktop. */}
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-[480px] flex-col px-7 pb-6 pt-8">
+        <div className="flex items-center justify-center">{brandMark}</div>
 
-          <div className="mt-10 lg:mt-0">
-            <PosterTitle
-              as="h1"
-              size="display-xl"
-              className="text-cream"
-              style={{ fontSize: "clamp(40px, 12vw, 66px)", lineHeight: 1.02, letterSpacing: "-0.03em" }}
-            >
-              Money moves
-              <br />
-              better with
-              <br />
-              your{" "}
-              <Emphasis mark="squiggle" color="lime">
-                people
-              </Emphasis>
-              .
-            </PosterTitle>
-          </div>
-
-          {/* Hero character on mobile only — between the headline and CTAs,
-              sitting on the bottom of the gap (half-body, legs below the fold). */}
-          <div className="relative flex min-h-0 flex-1 items-end justify-center overflow-hidden pt-2 lg:hidden">
-            <img
-              src="/mascot-light.png"
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="pointer-events-none max-h-full w-auto max-w-full translate-y-[2%] select-none object-contain drop-shadow-[0_0_60px_rgba(183,255,50,0.12)]"
-            />
-          </div>
-
-          <div className="relative z-10 mt-6 lg:mt-0 lg:max-w-[440px]">{ctas}</div>
+        <div className="flex flex-1 flex-col items-center justify-center text-center">
+          <h1
+            className="max-w-[360px] text-balance font-display font-extrabold text-cream"
+            style={{ fontSize: "clamp(38px, 11vw, 52px)", lineHeight: 1.1, letterSpacing: "-0.035em" }}
+          >
+            Life&rsquo;s too big for ordinary banking,
+          </h1>
+          <p className="mt-7 max-w-[320px] text-[18px] leading-[26px] text-cream/70">
+            The world is{" "}
+            <span className="font-bold" style={{ color: "#4CCBE0" }}>
+              yours
+            </span>{" "}
+            to move.
+          </p>
         </div>
 
-        {/* Huge hero character on desktop — anchored to the bottom-right so the
-            half-body cutout emerges from the floor (legs tucked below the fold). */}
-        <div className="hidden overflow-hidden lg:flex lg:flex-1 lg:items-end lg:justify-center">
-          <img
-            src="/mascot-light.png"
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="pointer-events-none w-full max-w-none translate-y-[6%] select-none object-contain drop-shadow-[0_0_80px_rgba(183,255,50,0.14)]"
-          />
-        </div>
+        <div className="relative z-10">{ctas}</div>
       </div>
 
       {sheet("signup")}

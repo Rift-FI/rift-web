@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
-import { ArrowRight, ArrowUpRight, Landmark, Loader2, MoreHorizontal, Plus, RefreshCw, X, Zap } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff, Landmark, LayoutGrid, Loader2, Plus, RefreshCw, X, Zap } from "lucide-react";
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import useCountryDetection from "@/hooks/data/use-country-detection";
-import { useMyHandle } from "@/hooks/data/use-username";
 import { useOfframpFeePreview } from "@/hooks/data/use-offramp-fee";
 import useAnalytics from "@/hooks/use-analytics";
 import { useWalletConnectRequests, useWalletConnectSessions } from "@/hooks/walletconnect/use-walletconnect";
@@ -16,28 +15,12 @@ import { usePlatformDetection } from "@/utils/platform";
 import { backButton } from "@telegram-apps/sdk-react";
 import RedirectLinks from "@/features/redirectlinks";
 import { usePayments, type Payment } from "@/v2/lib/payments";
-import { Button, Card, EmptyState, Skeleton, SkeletonRows, formatMoney } from "@/v2/ui";
-import {
-  Blob,
-  Emphasis,
-  HeroBalanceCard,
-  MascotSlot,
-  PosterTitle,
-  PromoBanner,
-  QuickActions,
-  type QuickActionItem,
-} from "@/v2/ui/brand";
+import { Skeleton, formatMoney } from "@/v2/ui";
+import { QuickActions, usePrefersReducedMotion, type QuickActionItem } from "@/v2/ui/brand";
 import { CurrencyPicker, Flag } from "@/v2/ui/currency-picker";
 import { PaymentDrawer, PaymentListItem } from "@/v2/pages/payments/components";
 
 type EventName = "SEND_BUTTON_CLICKED" | "RECEIVE_BUTTON_CLICKED" | "TOPUP_BUTTON_CLICKED" | "WITHDRAW_BUTTON_CLICKED";
-
-const CARDS = [
-  { id: "receive", title: "Add USDC/USDT", body: "Your wallet address and QR to receive stablecoins.", cta: "Show address", to: "/app/add-funds?tab=address", tone: "brand" as const },
-  { id: "cash-out", title: "Cash out", body: "USDC and USDT to M-Pesa and mobile money.", cta: "Cash out", to: "/app/send?method=mobile", tone: "plain" as const },
-  { id: "add-funds", title: "Add funds", body: "From your bank, mobile money or another wallet.", cta: "Add funds", to: "/app/add-funds", tone: "plain" as const },
-  { id: "links", title: "Get paid by link", body: "Share a link or QR. Customers pay from any wallet.", cta: "Create link", to: "/app/add-funds?tab=link", tone: "plain" as const },
-];
 
 const RATES: { code: SupportedCurrency; iso: string }[] = [
   { code: "KES", iso: "ke" },
@@ -50,93 +33,68 @@ const RATES: { code: SupportedCurrency; iso: string }[] = [
 
 const DISPLAY_CURRENCIES: SupportedCurrency[] = ["USD", "KES", "NGN", "UGX", "TZS", "CDF", "MWK", "BRL"];
 
-function RateChip({ code, iso }: { code: SupportedCurrency; iso: string }) {
+// Hero balance type — Plus Jakarta 800, tabular. Shrinks on narrow screens
+// like the mobile app's `adjustsFontSizeToFit` (56px on the centered column).
+const BALANCE_STYLE: CSSProperties = {
+  fontFamily: "var(--font-sans)",
+  fontWeight: 800,
+  letterSpacing: "-0.03em",
+  fontVariantNumeric: "tabular-nums lining-nums",
+  fontSize: "clamp(2.375rem, 11vw, 3.5rem)",
+  lineHeight: 1,
+};
+
+/** One borderless flag + code + rate — the ticker's unit (matches the app). */
+function RateItem({ code, iso, "aria-hidden": ariaHidden }: { code: SupportedCurrency; iso: string; "aria-hidden"?: boolean }) {
   const { data, isLoading } = useOfframpFeePreview(code);
   const rate = data?.buying_rate || data?.rate;
   return (
-    <li className="flex flex-shrink-0 items-center gap-2.5 rounded-full border border-hairline bg-card px-3.5 py-2" data-testid={`rate-${code}`}>
-      <Flag iso={iso} />
-      <span className="text-[13px] font-semibold text-ink">{code}</span>
+    <div className="flex flex-shrink-0 items-center gap-2 pr-6" data-testid={ariaHidden ? undefined : `rate-${code}`} aria-hidden={ariaHidden}>
+      <Flag iso={iso} className="h-[18px] w-[18px]" />
+      <span className="text-[13px] font-bold text-ink">{code}</span>
       <span className="text-[13px] text-ink-3 tabular-numeric">
         {isLoading && !rate ? "…" : rate ? rate.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}
       </span>
-    </li>
+    </div>
   );
 }
 
-/** One full-width card per view; swipe snaps to exactly one card. */
-function Carousel({ onGo }: { onGo: (to: string) => void }) {
-  const ref = useRef<HTMLUListElement>(null);
-  const [index, setIndex] = useState(0);
-  const onScroll = () => {
-    const el = ref.current;
-    if (!el) return;
-    setIndex(Math.round(el.scrollLeft / el.clientWidth));
-  };
-  const goTo = (i: number) => {
-    const el = ref.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
-  };
-  return (
-    <section aria-label="Shortcuts" aria-roledescription="carousel" className="mt-8">
-      <ul
-        ref={ref}
-        onScroll={onScroll}
-        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        data-testid="home-carousel"
-      >
-        {CARDS.map((c, i) => {
-          const brand = c.tone === "brand";
-          return (
-            <li key={c.id} className="w-full flex-none snap-start snap-always" aria-roledescription="slide" aria-label={`${i + 1} of ${CARDS.length}`}>
-              <button
-                type="button"
-                onClick={() => onGo(c.to)}
-                className={cn(
-                  "relative flex h-full min-h-[152px] w-full flex-col items-start overflow-hidden rounded-3xl p-5 text-left transition-transform active:scale-[0.99] cursor-pointer",
-                  brand ? "border-2 border-midnight bg-accent-solid text-on-accent shadow-hard" : "border border-hairline bg-card text-ink"
-                )}
-              >
-                <span className="font-display text-[19px] font-extrabold tracking-[-0.01em]">{c.title}</span>
-                <span className={cn("mt-1 text-[14px] leading-snug", brand ? "text-midnight/70" : "text-ink-3")}>{c.body}</span>
-                <span
-                  className={cn(
-                    "mt-auto inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-bold",
-                    brand ? "bg-midnight text-cream" : "bg-violet-soft text-accent-primary"
-                  )}
-                >
-                  {c.cta}
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-3 flex justify-center gap-1" data-testid="carousel-dots">
-        {CARDS.map((c, i) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => goTo(i)}
-            aria-label={`Show ${c.title}`}
-            aria-current={i === index}
-            className="flex h-5 items-center px-0.5 cursor-pointer"
-          >
-            <span className={cn("block h-1.5 rounded-full transition-all", i === index ? "w-4 bg-accent-primary" : "w-1.5 bg-hairline-strong")} />
-          </button>
+/**
+ * Rates ticker: borderless items drift leftward in a seamless loop (two
+ * identical copies; -50% hides the join). Pauses on hover; falls back to a
+ * static, swipeable strip under prefers-reduced-motion.
+ */
+function RatesMarquee() {
+  const reduced = usePrefersReducedMotion();
+  if (reduced) {
+    return (
+      <div data-testid="rates-strip" className="flex gap-6 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {RATES.map((r) => (
+          <RateItem key={r.code} code={r.code} iso={r.iso} />
         ))}
       </div>
-    </section>
+    );
+  }
+  return (
+    <div data-testid="rates-strip" aria-label="Rates ticker" className="group relative overflow-hidden">
+      <div className="flex w-max animate-[rift-marquee_20s_linear_infinite] group-hover:[animation-play-state:paused]">
+        {RATES.map((r) => (
+          <RateItem key={r.code} code={r.code} iso={r.iso} />
+        ))}
+        {RATES.map((r) => (
+          <RateItem key={`${r.code}-2`} code={r.code} iso={r.iso} aria-hidden />
+        ))}
+      </div>
+    </div>
   );
 }
 
 function Notice({ icon, title, body, onClick, onDismiss }: { icon: React.ReactNode; title: string; body?: string; onClick?: () => void; onDismiss?: () => void }) {
   return (
-    <div className="flex items-center gap-3 rounded-3xl border border-hairline bg-card px-4 py-3">
-      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-violet-soft text-accent-primary">{icon}</span>
+    <div className="flex items-center gap-3 rounded-xl border border-hairline bg-card px-3.5 py-3">
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-teal-50 text-accent-secondary">{icon}</span>
       <button type="button" onClick={onClick} disabled={!onClick} className="min-w-0 flex-1 text-left disabled:cursor-default">
-        <span className="block truncate text-[13.5px] font-semibold text-ink">{title}</span>
+        <span className="block truncate text-[14px] font-semibold text-ink">{title}</span>
         {body && <span className="block truncate text-[12.5px] text-ink-3">{body}</span>}
       </button>
       {onDismiss && (
@@ -152,7 +110,6 @@ export default function Home() {
   const navigate = useNavigate();
   const { logEvent } = useAnalytics();
   const { isTelegram } = usePlatformDetection();
-  const { data: myHandle } = useMyHandle();
 
   /* Balance */
   const { data: countryInfo, isLoading: countryLoading } = useCountryDetection();
@@ -178,6 +135,7 @@ export default function Home() {
 
   /* Activity + notices */
   const { data: payments, isLoading: paymentsLoading, isError: paymentsError, refetch: refetchPayments } = usePayments();
+  const list = payments ?? [];
   const [openPayment, setOpenPayment] = useState<Payment | null>(null);
   const { data: wcSessions } = useWalletConnectSessions();
   const { data: wcPending } = useWalletConnectRequests((wcSessions?.length ?? 0) > 0);
@@ -248,114 +206,110 @@ export default function Home() {
       return !v;
     });
 
-  // Hero balance number. Never renders a failed read or a loading state as
-  // "$0": a skeleton covers loading, "$—" covers a failed read. `reveal`
-  // carries the hide toggle (same node is used for the hidden placeholder).
-  const renderBalance = (reveal: boolean) => {
-    if (balanceLoading && !balance) return <Skeleton className="h-11 w-44" />;
-    if (!balance && balanceError)
-      return (
-        <span data-testid="balance-unavailable" className="text-midnight/40">
-          $—
-        </span>
-      );
-    return <span data-testid="balance-amount">{reveal ? formatMoney(balance?.totalUsd ?? 0, "USD") : "$•••"}</span>;
-  };
-
   const quickActions: QuickActionItem[] = [
-    { icon: <ArrowUpRight className="h-5 w-5" strokeWidth={2.25} />, label: "Send", onClick: () => go("/app/send", "SEND_BUTTON_CLICKED"), testId: "home-action-send", "aria-label": "Send" },
-    { icon: <Plus className="h-5 w-5" strokeWidth={2.25} />, label: "Add funds", onClick: () => go("/app/add-funds", "TOPUP_BUTTON_CLICKED"), testId: "home-action-add-funds", "aria-label": "Add funds" },
-    { icon: <Landmark className="h-5 w-5" strokeWidth={2.25} />, label: "Withdraw", onClick: () => go("/app/withdraw", "WITHDRAW_BUTTON_CLICKED"), testId: "home-action-withdraw", "aria-label": "Withdraw" },
+    { icon: <ArrowUpRight className="h-6 w-6" strokeWidth={2} />, label: "Send", onClick: () => go("/app/send", "SEND_BUTTON_CLICKED"), testId: "home-action-send", "aria-label": "Send" },
+    { icon: <Plus className="h-6 w-6" strokeWidth={2} />, label: "Add funds", onClick: () => go("/app/add-funds", "TOPUP_BUTTON_CLICKED"), testId: "home-action-add-funds", "aria-label": "Add funds" },
+    { icon: <Landmark className="h-6 w-6" strokeWidth={2} />, label: "Withdraw", onClick: () => go("/app/withdraw", "WITHDRAW_BUTTON_CLICKED"), testId: "home-action-withdraw", "aria-label": "Withdraw" },
     // Rendered as a link (not a button) → the "more" hub, and keeps the
     // Send/Add funds/Withdraw action count unchanged.
-    { icon: <MoreHorizontal className="h-5 w-5" strokeWidth={2.25} />, label: "More", href: "/app/advanced", testId: "home-action-more", "aria-label": "More options" },
+    { icon: <LayoutGrid className="h-6 w-6" strokeWidth={2} />, label: "More", href: "/app/advanced", testId: "home-action-more", "aria-label": "More options" },
   ];
 
-  return (
-    <div className="relative mx-auto w-full max-w-[560px] px-4 pb-16 pt-6 sm:pt-10 lg:pt-14">
-      {/* Loud header */}
-      <header className="relative z-10 mb-5 flex items-start justify-between gap-3">
-        <div className="relative min-w-0">
-          <PosterTitle as="h1" size="display-l" emphasis="money" mark="squiggle" emphasisColor="lime" className="text-ink">
-            Your money.
-          </PosterTitle>
-        </div>
-        <button
-          type="button"
-          onClick={async () => {
-            setRefreshing(true);
-            await refetch();
-            setRefreshing(false);
-          }}
-          aria-label="Refresh balance"
-          className="mt-1 inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink-2 transition-colors hover:text-ink cursor-pointer"
-        >
-          <RefreshCw className={cn("h-[18px] w-[18px]", refreshing && "animate-spin")} />
-        </button>
-      </header>
+  const hasNotices = zeroBalance || !!firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0;
 
-      {/* Balance hero */}
-      <div id="balance-section" className="relative z-10">
-        <HeroBalanceCard
-          label="Balance"
-          handle={myHandle?.username ?? undefined}
-          hidden={hidden}
-          onToggleHidden={toggleHidden}
-          balance={renderBalance(true)}
-          hiddenPlaceholder={renderBalance(false)}
-          secondary={
-            balance && displayCurrency !== "USD" && !hidden ? (
-              <span>&asymp; {formatMoney(balance.localAmount, displayCurrency)}</span>
-            ) : undefined
-          }
-          currencyPill={
-            <CurrencyPicker
-              variant="chip"
-              label="Balance currency"
-              value={displayCurrency}
-              codes={DISPLAY_CURRENCIES}
-              testId="balance-currency"
-              onChange={(code) => {
-                const c = code as SupportedCurrency;
-                setDisplayCurrency(c);
-                localStorage.setItem("selected_currency", c);
-                logEvent("CURRENCY_CHANGED", { currency: c });
+  return (
+    <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-5">
+      {/* Balance — shown directly on the canvas (clean fintech style), not a card. */}
+      <section id="balance-section" data-testid="balance-card">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[14.5px] font-semibold text-ink-2">Total balance</span>
+            <button
+              type="button"
+              onClick={toggleHidden}
+              aria-pressed={hidden}
+              aria-label={hidden ? "Show balance" : "Hide balance"}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink cursor-pointer"
+            >
+              {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                setRefreshing(true);
+                await refetch();
+                setRefreshing(false);
               }}
-            />
-          }
-          mascot={<MascotSlot pose="home" fill tone="on-light" />}
-        />
+              aria-label="Refresh balance"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink cursor-pointer"
+            >
+              <RefreshCw className={cn("h-[15px] w-[15px]", refreshing && "animate-spin")} />
+            </button>
+          </div>
+          <CurrencyPicker
+            variant="chip"
+            label="Balance currency"
+            value={displayCurrency}
+            codes={DISPLAY_CURRENCIES}
+            testId="balance-currency"
+            onChange={(code) => {
+              const c = code as SupportedCurrency;
+              setDisplayCurrency(c);
+              localStorage.setItem("selected_currency", c);
+              logEvent("CURRENCY_CHANGED", { currency: c });
+            }}
+          />
+        </div>
+
+        <div className="mt-2.5" data-testid="balance-amount">
+          {balanceLoading && !balance ? (
+            <Skeleton className="h-[52px] w-56 rounded-full" />
+          ) : !balance && balanceError ? (
+            <span data-testid="balance-unavailable" className="text-ink-3" style={BALANCE_STYLE}>
+              $—
+            </span>
+          ) : (
+            <span className="text-ink" style={BALANCE_STYLE}>
+              {hidden ? "$•••" : formatMoney(balance?.totalUsd ?? 0, "USD")}
+            </span>
+          )}
+        </div>
+
+        {balance && displayCurrency !== "USD" && !hidden && (
+          <p className="mt-1.5 text-[15px] text-ink-2 tabular-numeric">&asymp; {formatMoney(balance.localAmount, displayCurrency)}</p>
+        )}
+
         {(balanceStale || (!balance && balanceError)) && (
-          <p className="mt-3 text-center text-[12.5px] text-ink-3" data-testid="balance-stale">
+          <p className="mt-2 text-[12.5px] text-ink-3" data-testid="balance-stale">
             {balance
               ? `Couldn't refresh · as of ${new Date(balance.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
               : "Couldn't load your balance"}
             {" · "}
-            <button type="button" onClick={() => refetch()} className="cursor-pointer font-semibold text-accent-primary hover:underline">
+            <button type="button" onClick={() => refetch()} className="cursor-pointer font-bold text-accent-primary hover:underline">
               Retry
             </button>
           </p>
         )}
-      </div>
+      </section>
 
-      {/* Quick actions */}
-      <nav ref={actionsRef} aria-label="Wallet actions" data-testid="home-actions" className="relative z-10 mt-6">
+      {/* Quick actions — 4 squircles */}
+      <nav ref={actionsRef} aria-label="Wallet actions" data-testid="home-actions" className="mt-7">
         <QuickActions items={quickActions} />
       </nav>
 
-      {(zeroBalance || firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0) && (
+      {hasNotices && (
         <div className="mt-6 space-y-2">
           {zeroBalance && (
             <Notice
-              icon={<Plus className="h-4 w-4" />}
+              icon={<Plus className="h-[18px] w-[18px]" />}
               title="Add money to get started"
-              body="Show your wallet address to receive USDC or USDT"
-              onClick={() => go("/app/add-funds?tab=address", "TOPUP_BUTTON_CLICKED")}
+              body="Mobile money, crypto, or a payment link"
+              onClick={() => go("/app/add-funds", "TOPUP_BUTTON_CLICKED")}
             />
           )}
           {firstWc && (
             <Notice
-              icon={<Zap className="h-4 w-4" />}
+              icon={<Zap className="h-[18px] w-[18px]" />}
               title={`${firstWc.peerName} · ${formatMethod(firstWc.method)}`}
               body="Waiting for your approval"
               onClick={() => navigate("/app/advanced/walletconnect")}
@@ -364,7 +318,7 @@ export default function Home() {
           {inTransit.map((e) => (
             <Notice
               key={e.id}
-              icon={<Loader2 className="h-4 w-4 animate-spin" />}
+              icon={<Loader2 className="h-[18px] w-[18px] animate-spin text-accent-primary" />}
               title={`Moving ${e.amount} ${e.token}`}
               body={`${e.fromChain} → ${e.toChain}`}
               onDismiss={() => {
@@ -376,7 +330,7 @@ export default function Home() {
           {pendingWithdrawals.map((e) => (
             <Notice
               key={e.id}
-              icon={<Loader2 className="h-4 w-4 animate-spin" />}
+              icon={<Loader2 className="h-[18px] w-[18px] animate-spin text-accent-primary" />}
               title={`Payout on its way · ${e.currencySymbol} ${e.amount.toLocaleString()}`}
               onDismiss={() => {
                 clearPendingWithdrawal(e.id);
@@ -387,85 +341,48 @@ export default function Home() {
         </div>
       )}
 
-      <Carousel onGo={(to) => navigate(to)} />
-
       {/* Rates */}
       <section aria-label="Rates" className="mt-8">
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-[18px] font-extrabold tracking-[-0.01em] text-ink">Rates</h2>
+          <h2 className="text-[16px] font-bold tracking-[-0.012em] text-ink">Rates</h2>
           <span className="text-[12.5px] text-ink-3">1 USD</span>
         </div>
-        <ul
-          className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-24px),transparent)]"
-          data-testid="rates-strip"
-        >
-          {RATES.map((r) => (
-            <RateChip key={r.code} code={r.code} iso={r.iso} />
-          ))}
-        </ul>
+        <RatesMarquee />
       </section>
 
       {/* Activity */}
       <section aria-label="Recent activity" className="mt-8">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-[18px] font-extrabold tracking-[-0.01em] text-ink">Activity</h2>
-          {payments.length > 0 && (
+        <div className="mb-1 flex items-baseline justify-between">
+          <h2 className="text-[16px] font-bold tracking-[-0.012em] text-ink">Activity</h2>
+          {list.length > 0 && (
             <button type="button" onClick={() => navigate("/app/payments")} className="text-[13.5px] font-semibold text-accent-primary hover:underline cursor-pointer">
               See all
             </button>
           )}
         </div>
-        {paymentsLoading && payments.length === 0 ? (
-          <Card className="overflow-hidden">
-            <SkeletonRows rows={3} />
-          </Card>
-        ) : paymentsError && payments.length === 0 ? (
-          <Card className="overflow-hidden">
-            <p className="px-6 py-10 text-center text-[14px] text-ink-3" data-testid="activity-error">
-              Couldn{"’"}t load activity.{" "}
-              <button type="button" onClick={() => refetchPayments()} className="cursor-pointer font-semibold text-accent-primary hover:underline">
-                Retry
-              </button>
-            </p>
-          </Card>
-        ) : payments.length === 0 ? (
-          <Card className="overflow-hidden">
-            <EmptyState
-              icon={<Plus className="h-5 w-5" />}
-              title="No moves yet."
-              description="Your payments show up here. Add money to get started."
-              action={
-                <Button onClick={() => go("/app/add-funds", "TOPUP_BUTTON_CLICKED")}>
-                  Add money
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              }
-            />
-          </Card>
+        {paymentsLoading && list.length === 0 ? (
+          <div className="space-y-3 py-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : paymentsError && list.length === 0 ? (
+          <p className="py-8 text-center text-[14px] text-ink-3" data-testid="activity-error">
+            Couldn{"’"}t load activity.{" "}
+            <button type="button" onClick={() => refetchPayments()} className="cursor-pointer font-semibold text-accent-primary hover:underline">
+              Retry
+            </button>
+          </p>
+        ) : list.length === 0 ? (
+          <p className="py-8 text-center text-[14px] text-ink-3">No moves yet.</p>
         ) : (
-          <Card className="overflow-hidden">
-            <ul className="divide-y divide-hairline">
-              {payments.slice(0, 5).map((p) => (
-                <PaymentListItem key={p.id} payment={p} onOpen={setOpenPayment} />
-              ))}
-            </ul>
-          </Card>
+          <ul className="-mx-5 divide-y divide-hairline">
+            {list.slice(0, 5).map((p) => (
+              <PaymentListItem key={p.id} payment={p} onOpen={setOpenPayment} />
+            ))}
+          </ul>
         )}
       </section>
-
-      {/* Promo */}
-      <PromoBanner
-        className="mt-8"
-        variant="violet"
-        headline={
-          <>
-            Get paid, <Emphasis mark="squiggle" color="lime">anywhere.</Emphasis>
-          </>
-        }
-        description="One link. Any wallet. Straight to you."
-        cta={{ label: "Create a link", onClick: () => navigate("/app/add-funds?tab=link"), "aria-label": "Create a payment link" }}
-        art={<Blob color="lime" variant={3} size={220} opacity={0.18} className="translate-x-12 translate-y-2" />}
-      />
 
       <PaymentDrawer payment={openPayment} onClose={() => setOpenPayment(null)} />
       <RedirectLinks isOpen={redirectOpen} onClose={() => setRedirectOpen(false)} redirectType={redirectType} />

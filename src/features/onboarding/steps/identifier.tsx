@@ -17,7 +17,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import ActionButton from "@/components/ui/action-button";
-import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
+import { PosterTitle, MicroLabel } from "@/v2/ui/brand";
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { friendlyApiErrorMessage } from "@/lib/apiError";
 import COUNTRY_PHONES from "@/lib/country-phones";
@@ -148,7 +148,7 @@ export default function Identifier(props: Props) {
       <div className={isDesktop ? "max-w-md mx-auto" : "flex-1 flex flex-col min-h-0 overflow-y-auto"}>
         <MicroLabel>Your number</MicroLabel>
         <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
-          What&apos;s your <Emphasis mark="squiggle" color="lime">number?</Emphasis>
+          What&apos;s your number?
         </PosterTitle>
         <p className={`mt-3 text-ink-3 ${isDesktop ? "text-base mb-6" : "text-sm mb-4"}`}>We&apos;ll text you a code to verify it.</p>
 

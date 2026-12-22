@@ -137,8 +137,8 @@ function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
 function Brand() {
   return (
     <Link to="/app" className="flex items-center gap-2.5 rounded-md" aria-label="Rift home">
-      <img src="/rift.png" alt="Rift" className="h-7 w-7 rounded-full" />
-      <span className="font-display text-[19px] font-extrabold leading-none tracking-[-0.03em] text-ink">Rift</span>
+      <img src="/rift-mark.png" alt="Rift" className="h-7 w-7 object-contain" />
+      <span className="font-display text-[22px] font-extrabold leading-none tracking-[-0.03em] text-ink">Rift</span>
     </Link>
   );
 }

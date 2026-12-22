@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Coins } from "lucide-react";
 import useOwnedTokens from "@/hooks/data/use-owned-tokens";
 import useAnalytics from "@/hooks/use-analytics";
 import { Button, Page, Skeleton } from "@/v2/ui";
-import { MascotSlot, PosterTitle } from "@/v2/ui/brand";
+import { PosterTitle } from "@/v2/ui/brand";
 import AssetRow from "./asset-row";
 
 /** Every token the wallet holds, per chain (Advanced → Assets). */
@@ -46,11 +46,11 @@ export default function Assets() {
         </div>
       ) : (
         <div className="flex flex-col items-center px-6 py-10 text-center">
-          <MascotSlot pose="empty" size={128} className="mb-5" />
-          <PosterTitle as="p" size="display-m">
-            No tokens yet.
-          </PosterTitle>
-          <p className="mt-2 max-w-xs text-[14px] leading-relaxed text-ink-3">
+          <div className="mb-5 flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
+            <Coins className="h-[30px] w-[30px]" aria-hidden="true" />
+          </div>
+          <h3 className="font-display text-[20px] leading-6 tracking-[-0.02em] text-ink">No tokens yet</h3>
+          <p className="mx-auto mt-2 max-w-xs text-[13.5px] leading-[19px] text-ink-3">
             Every token you hold, on every network, shows up here once you add funds.
           </p>
           <Button size="lg" className="mt-6" onClick={() => navigate("/app/add-funds")}>

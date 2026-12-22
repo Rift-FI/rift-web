@@ -1,10 +1,11 @@
 import { useState, useMemo } from "react";
 import { motion } from "motion/react";
 import { FiChevronRight, FiSearch } from "react-icons/fi";
+import { ShieldCheck } from "lucide-react";
 import { COUNTRIES } from "../constants";
 import { Country } from "../types";
 import ActionButton from "@/components/ui/action-button";
-import { MascotSlot, MicroLabel } from "@/v2/ui/brand";
+import { MicroLabel } from "@/v2/ui/brand";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 
 interface Props {
@@ -59,7 +60,9 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
                   Choose where your ID is from. It takes about 2 minutes and unlocks payouts and higher limits.
                 </p>
               </div>
-              <MascotSlot pose="kyc" size={96} className="flex-shrink-0" />
+              <div className="flex h-[72px] w-[72px] flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
+                <ShieldCheck className="h-[30px] w-[30px]" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
@@ -157,7 +160,9 @@ export default function NationalitySelector({ onSelect, onBack }: Props) {
               Choose where your ID is from. Takes about 2 minutes.
             </p>
           </div>
-          <MascotSlot pose="kyc" size={76} className="flex-shrink-0" />
+          <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
+            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+          </div>
         </div>
       </div>
 

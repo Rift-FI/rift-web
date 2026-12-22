@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { IoSwapVertical } from "react-icons/io5";
-import { ChevronDown, ChevronLeft, Check, Loader2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronLeft, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   useBridgeRoutes,
@@ -11,7 +11,7 @@ import {
 import useTokenBalance from "@/hooks/data/use-token-balance";
 import { Button, Page, Row, Rows, SideSheet } from "@/v2/ui";
 import { FlowSection } from "@/v2/ui/flow";
-import { Emphasis, HoldToConfirm, MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
+import { Emphasis, HoldToConfirm, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 import {
   Drawer,
   DrawerContent,
@@ -528,11 +528,13 @@ export function MoveFunds({ initial, embedded, onDone }: { initial?: MoveFundsIn
 
   const renderSuccess = () => (
     <div className="py-6 text-center">
-      <MascotSlot pose="success" size={112} className="mx-auto mb-4" />
+      <div className="mx-auto mb-4 flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-success/12 text-success">
+        <Check className="h-[30px] w-[30px]" strokeWidth={2.5} aria-hidden="true" />
+      </div>
       <MicroLabel>TRANSFER STARTED</MicroLabel>
-      <PosterTitle as="p" size="display-m" className="mt-2">
+      <h2 className="mt-2 font-display text-[28px] font-extrabold leading-[30px] tracking-[-0.02em] text-ink">
         On its way.
-      </PosterTitle>
+      </h2>
       <p className="mt-2 text-[14px] text-ink-2 tabular-numeric">
         {amount} {token} · {CHAIN_LABELS[sourceChain]} → {CHAIN_LABELS[destChain]}
       </p>
@@ -555,11 +557,13 @@ export function MoveFunds({ initial, embedded, onDone }: { initial?: MoveFundsIn
 
   const renderFailed = () => (
     <div className="py-6 text-center">
-      <MascotSlot pose="error" size={112} className="mx-auto mb-4" />
+      <div className="mx-auto mb-4 flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-danger/10 text-danger">
+        <AlertTriangle className="h-[30px] w-[30px]" aria-hidden="true" />
+      </div>
       <MicroLabel>TRANSFER FAILED</MicroLabel>
-      <PosterTitle as="p" size="display-m" className="mt-2">
+      <h2 className="mt-2 font-display text-[28px] font-extrabold leading-[30px] tracking-[-0.02em] text-ink">
         Didn't go through.
-      </PosterTitle>
+      </h2>
       <p className="mt-2 text-[14px] text-ink-3">Something went wrong. Your funds are safe.</p>
       <Button block size="lg" className="mt-6" onClick={handleReset}>
         Try again

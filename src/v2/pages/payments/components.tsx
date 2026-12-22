@@ -15,13 +15,14 @@ export function DirectionIcon({ direction, className }: { direction: Payment["di
     <span
       aria-label={direction === "in" ? "Incoming" : "Outgoing"}
       className={cn(
-        "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full",
-        // Money semantics: incoming = lime/green, outgoing = violet on cream.
-        direction === "in" ? "bg-tint-success text-success" : "bg-tint-purple text-accent-primary",
+        // Neutral surface-3 well; the arrow carries the money rule —
+        // incoming = lime ↙, outgoing = ink ↗ (matches the mobile app).
+        "flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-teal-100",
+        direction === "in" ? "text-success" : "text-ink",
         className
       )}
     >
-      <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+      <Icon className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
     </span>
   );
 }
@@ -58,11 +59,11 @@ export function PaymentListItem({ payment, onOpen }: { payment: Payment; onOpen:
       >
         <DirectionIcon direction={payment.direction} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{paymentTitle(payment)}</p>
-          <p className={cn("truncate text-[12.5px]", payment.note ? "text-ink-2" : "text-ink-3")}>{subtitle(payment)}</p>
+          <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{paymentTitle(payment)}</p>
+          <p className={cn("truncate text-[14px]", payment.note ? "text-ink-2" : "text-ink-3")}>{subtitle(payment)}</p>
         </div>
         <div className="flex flex-shrink-0 flex-col items-end gap-1">
-          <span className={cn("whitespace-nowrap text-[15px] font-bold tabular-numeric", payment.direction === "in" ? "text-success" : "text-ink")}>
+          <span className={cn("whitespace-nowrap text-[16px] font-bold tabular-numeric", payment.direction === "in" ? "text-success" : "text-ink")}>
             {paymentAmount(payment)}
           </span>
           {payment.status !== "completed" ? (

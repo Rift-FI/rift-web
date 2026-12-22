@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Loader2, ShieldCheck } from "lucide-react";
 import ActionButton from "@/components/ui/action-button";
-import { MascotSlot } from "@/v2/ui/brand";
 import { isPasskeyEnrolmentSupported } from "@/lib/webauthn";
 import { fetchWalletStatus, setupPasskey, type SetupResult } from "@/lib/passkeyWallet";
 import {
@@ -106,7 +105,6 @@ export default function PasskeySetup(props: {
     <div className="w-full max-w-md mx-auto bg-card rounded-3xl border border-hairline shadow-modal p-6 md:p-8" data-testid="passkey-setup">
       {phase.kind === "intro" || phase.kind === "working" ? (
         <>
-          <MascotSlot pose="kyc" size={96} className="mx-auto mb-5" />
           <div className="w-12 h-12 rounded-2xl bg-violet-soft flex items-center justify-center mb-4">
             <ShieldCheck className="w-6 h-6 text-accent-primary" />
           </div>

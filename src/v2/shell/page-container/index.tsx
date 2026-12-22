@@ -33,6 +33,10 @@ import Events from "@/v2/pages/events";
 import EventMarket from "@/v2/pages/events/market";
 import EventsAccount from "@/v2/pages/events/account";
 import Invite from "@/v2/pages/invite";
+import Arena from "@/v2/pages/arena";
+import Support from "@/v2/pages/support";
+import DmInbox from "@/v2/pages/dm/inbox";
+import DmThreadPage from "@/v2/pages/dm/thread";
 
 
 /** Old Yield links on the wallet: leave for lp.riftfi.com in production, /lp elsewhere. */
@@ -122,6 +126,13 @@ export default function PageContainer() {
       {/* Swap was removed: Move funds replaces it. */}
       <Route path="/app/advanced/swap" element={<Redirect to="/app/convert" />} />
       <Route path="/app/advanced/walletconnect" element={<WalletConnect />} />
+
+      {/* Rift Arena (the one public room) + Support DM with @amschel. Admin
+          (amschel) gets the DM inbox; everyone else has a single support thread. */}
+      <Route path="/app/arena" element={<Arena />} />
+      <Route path="/app/support" element={<Support />} />
+      <Route path="/app/dm/inbox" element={<DmInbox />} />
+      <Route path="/app/dm/:id" element={<DmThreadPage />} />
 
       {/* Hyperliquid — flagged off by default. The account is a trading key held
           on the device, not the Safe, so the route stays dark until the flow has

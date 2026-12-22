@@ -8,7 +8,7 @@ import { useFlow } from "../context";
 import useWalletAuth from "@/hooks/wallet/use-wallet-auth";
 import ActionButton from "@/components/ui/action-button";
 import { Field, INPUT_CLASS } from "@/v2/ui";
-import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
+import { PosterTitle, MicroLabel } from "@/v2/ui/brand";
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { usePlatformDetection } from "@/utils/platform";
 import { shortenString } from "@/lib/utils";
@@ -158,11 +158,11 @@ export default function UsernamePassword(props: Props) {
         <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
           {flowType === "login" ? (
             <>
-              Welcome <Emphasis mark="squiggle" color="lime">back.</Emphasis>
+              Welcome back.
             </>
           ) : (
             <>
-              Pick a <Emphasis mark="squiggle" color="lime">username.</Emphasis>
+              Pick a username.
             </>
           )}
         </PosterTitle>

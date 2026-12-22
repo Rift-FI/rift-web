@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import posthog from "posthog-js";
-import { MonitorSmartphone, BadgeCheck, Check, ChevronRight, FileDown, KeyRound, LogOut, Pencil, Store, Wallet, X } from "lucide-react";
+import { MonitorSmartphone, BadgeCheck, Check, ChevronRight, FileDown, KeyRound, LifeBuoy, LogOut, Pencil, Store, Wallet, X } from "lucide-react";
 import { StatementSheet } from "@/v2/pages/statements/statement-sheet";
 import { IdentitySheet } from "@/v2/pages/kyc/identity-sheet";
 import { BeneficiariesCard } from "./beneficiaries";
@@ -17,7 +17,7 @@ import { AvatarCustomizer } from "@/v2/ui/avatar-customizer";
 import useAnalytics from "@/hooks/use-analytics";
 import PaymentAccountSetup from "@/components/ui/payment-account-setup";
 import { Button, INPUT_CLASS, Page, PageHeader, StatusPill } from "@/v2/ui";
-import { AddressDisplay, Blob, MascotSlot, MicroLabel } from "@/v2/ui/brand";
+import { AddressDisplay, MicroLabel } from "@/v2/ui/brand";
 import { clearStorageForSignOut } from "@/v2/lib/sign-out";
 
 /**
@@ -66,14 +66,7 @@ export default function Settings() {
   // (same lime disc + midnight check as the "on Rift" mark), keeping the
   // accessible "Verified" label for screen readers.
   const kycBadge = kyc.isLoading ? undefined : kyc.isKYCVerified ? (
-    <span
-      className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid text-on-accent"
-      role="img"
-      aria-label="Verified"
-      title="Verified"
-    >
-      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-    </span>
+    <BadgeCheck className="h-5 w-5 text-accent-primary" role="img" aria-label="Verified" />
   ) : (
     <StatusPill status={kyc.isUnderReview ? "processing" : "expired"} label={kyc.isUnderReview ? "Review" : "Not set"} />
   );
@@ -117,18 +110,9 @@ export default function Settings() {
 
       <div className="space-y-8">
         {/* ── Profile hero (cream takeover) ──────────────────────────── */}
-        <section className="relative overflow-hidden rounded-hero border-2 border-midnight bg-cream p-5 text-midnight shadow-hard sm:p-6">
-          {/* Decorative lime blob bleeding off the right, behind the mascot. */}
-          <Blob color="lime" variant={2} size={280} opacity={0.16} className="absolute -right-12 -top-20 z-0" />
-          {/* Crown mascot breaking out top-right (settings pose, smug). */}
-          <div className="pointer-events-none absolute right-4 top-4 z-10 hidden sm:block">
-            <MascotSlot pose="settings" size={104} tone="on-light" />
-          </div>
-
-          <div className="relative z-10 sm:pr-32">
-            <MicroLabel className="text-midnight/60">YOUR ACCOUNT</MicroLabel>
-
-            <div className="mt-3 flex min-w-0 items-start gap-4">
+        <section className="rounded-3xl border border-hairline bg-card p-5 sm:p-6">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-start gap-4">
               <button
                 type="button"
                 onClick={() => setAvatarOpen(true)}
@@ -136,7 +120,7 @@ export default function Settings() {
                 className="group relative flex-shrink-0 cursor-pointer rounded-full"
               >
                 <UserAvatar seed={avatarSeed} config={storedAvatar} displayName={userDisplayName} size={56} />
-                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid text-on-accent shadow-hard transition-transform group-hover:scale-105">
+                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-accent-solid text-on-accent transition-transform group-hover:scale-105">
                   <Pencil className="h-3 w-3" aria-hidden="true" />
                 </span>
               </button>
@@ -170,20 +154,20 @@ export default function Settings() {
                 ) : (
                   <>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate font-display text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-midnight">
+                      <h2 className="truncate font-display text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-ink">
                         {userLoading ? "…" : userDisplayName || "Your username"}
                       </h2>
                       <button
                         type="button"
                         aria-label="Edit username"
                         onClick={() => setIsEditingName(true)}
-                        className="flex-shrink-0 rounded-full p-1 text-midnight/40 transition-colors hover:bg-midnight/5 hover:text-midnight cursor-pointer"
+                        className="flex-shrink-0 rounded-full p-1 text-ink-3 transition-colors hover:bg-surface-subtle hover:text-ink cursor-pointer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       {kycBadge}
                     </div>
-                    <p className="mt-0.5 truncate text-[13px] text-midnight/60">{signInContact || "No sign-in on file"}</p>
+                    <p className="mt-0.5 truncate text-[13px] text-ink-3">{signInContact || "No sign-in on file"}</p>
                   </>
                 )}
 
@@ -245,6 +229,12 @@ export default function Settings() {
               title="Statements"
               description="PDF or CSV, by email or download"
               onClick={() => setStatementOpen(true)}
+            />
+            <ActionTile
+              icon={<LifeBuoy className="h-[18px] w-[18px]" />}
+              title="Help & support"
+              description="Message us — we usually reply fast"
+              onClick={() => navigate("/app/support")}
             />
           </div>
         </section>

@@ -201,41 +201,6 @@ test.describe("home", () => {
     }
   });
 
-  test("carousel: exactly one full-width card per view, no peek, snaps per card", async ({ page }) => {
-    await page.goto("/app");
-    const list = page.getByTestId("home-carousel");
-    await expect(list.locator("li")).toHaveCount(4);
-    const geo = await list.evaluate((ul) => {
-      const r = ul.getBoundingClientRect();
-      const items = Array.from(ul.children).map((li) => li.getBoundingClientRect());
-      return { left: r.left, right: r.right, width: ul.clientWidth, items: items.map((i) => ({ left: i.left, width: i.width })) };
-    });
-    expect(Math.abs(geo.items[0].width - geo.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(geo.items[0].left - geo.left)).toBeLessThanOrEqual(1);
-    expect(geo.items[1].left, "the next card must not peek in").toBeGreaterThanOrEqual(geo.right);
-
-    // Dots move one card at a time and land exactly on it.
-    await page.getByTestId("carousel-dots").getByRole("button").nth(1).click();
-    await expect.poll(() => list.evaluate((ul) => ul.scrollLeft)).toBeGreaterThan(0);
-    const snapped = await list.evaluate(async (ul) => {
-      await new Promise((r) => setTimeout(r, 700));
-      const second = ul.children[1].getBoundingClientRect();
-      return Math.abs(second.left - ul.getBoundingClientRect().left);
-    });
-    expect(snapped).toBeLessThanOrEqual(2);
-    await expect(page.getByTestId("carousel-dots").getByRole("button").nth(1)).toHaveAttribute("aria-current", "true");
-
-    // A partial swipe snaps to a whole card (never half of two).
-    const settled = await list.evaluate(async (ul) => {
-      ul.scrollBy({ left: ul.clientWidth * 0.6 });
-      await new Promise((r) => setTimeout(r, 900));
-      const step = ul.clientWidth;
-      const off = ul.scrollLeft % step;
-      return Math.min(off, step - off);
-    });
-    expect(settled).toBeLessThanOrEqual(2);
-  });
-
   test("currency sheet: search, flags, check on current, selection updates the balance", async ({ page }) => {
     await page.goto("/app");
     await page.getByTestId("balance-currency").click();

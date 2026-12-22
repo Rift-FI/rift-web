@@ -17,7 +17,7 @@ import {
 import RenderErrorToast from "@/components/ui/helpers/render-error-toast";
 import { friendlyApiErrorMessage } from "@/lib/apiError";
 import ActionButton from "@/components/ui/action-button";
-import { PosterTitle, MicroLabel, Emphasis } from "@/v2/ui/brand";
+import { PosterTitle, MicroLabel } from "@/v2/ui/brand";
 import rift from "@/lib/rift";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 import DesktopPageLayout from "@/components/layouts/desktop-page-layout";
@@ -198,7 +198,7 @@ export default function EmailCode(props: Props) {
             <div className={isDesktop ? "max-w-md mx-auto" : "flex-1 flex flex-col min-h-0 overflow-y-auto"}>
               <MicroLabel>Verify</MicroLabel>
               <PosterTitle size={isDesktop ? "display-l" : "display-m"} as="h1" className="mt-3 text-ink">
-                Enter the <Emphasis mark="squiggle" color="lime">code.</Emphasis>
+                Enter the code.
               </PosterTitle>
               <p className={`mt-3 ${isDesktop ? "text-base mb-8" : "text-sm mb-6"} text-ink-3`}>
                 We've sent a verification code to{" "}

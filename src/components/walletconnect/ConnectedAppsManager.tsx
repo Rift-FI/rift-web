@@ -6,7 +6,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "@/v2/ui";
-import { MascotSlot, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 import { useWalletConnect } from "@/hooks/walletconnect/use-walletconnect";
 import { CHAIN_ID_NAMES, type ActiveSession } from "@/lib/walletconnect";
 import { toast } from "sonner";
@@ -46,7 +45,7 @@ function SessionItem({
       className="rounded-3xl border border-hairline bg-card p-4"
     >
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-violet-soft text-accent-primary">
+        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-teal-50 text-accent-secondary">
           <Globe className="h-5 w-5" />
         </div>
 
@@ -159,13 +158,15 @@ export default function ConnectedAppsManager() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="flex flex-col items-center py-12 text-center"
+              className="flex flex-col items-center gap-3 py-12 text-center"
             >
-              <MascotSlot pose="empty" size={120} className="mb-5" />
-              <PosterTitle as="p" size="display-m">
-                No apps yet.
-              </PosterTitle>
-              <p className="mx-auto mt-2 max-w-xs text-[14px] leading-relaxed text-ink-3">
+              <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
+                <Globe className="h-[30px] w-[30px]" />
+              </div>
+              <h3 className="font-display text-[20px] leading-6 tracking-[-0.02em] text-ink">
+                No apps yet
+              </h3>
+              <p className="mx-auto max-w-xs text-[13.5px] leading-[19px] text-ink-3">
                 Connect to apps like Uniswap, OpenSea and Aave with WalletConnect. Tap New connection to
                 get started.
               </p>
@@ -187,13 +188,13 @@ export default function ConnectedAppsManager() {
 
       {/* Security tips */}
       {sessions.length > 0 && (
-        <div className="mt-5 rounded-3xl border border-accent-primary/20 bg-violet-soft p-4">
+        <div className="mt-5 rounded-3xl bg-teal-50 p-4">
           <div className="flex items-start gap-3">
-            <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-accent-primary" />
+            <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-accent-secondary" />
             <div>
-              <MicroLabel className="mb-1 block">How it works</MicroLabel>
+              <p className="mb-1 text-[14px] font-bold text-ink">How it works</p>
               <ul className="space-y-1 text-[13px] text-ink-2">
-                <li>Transactions from connected apps are signed automatically</li>
+                <li>Each request from a connected app needs your passkey</li>
                 <li>Each connection is tied to one network</li>
                 <li>Disconnect apps you no longer use</li>
               </ul>

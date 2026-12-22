@@ -97,41 +97,41 @@ input[type="number"]::-webkit-inner-spin-button {
      Cream paper surfaces, midnight ink, lime fill + violet accent text.
      Lime is FILL/highlight/focus only — never text on cream. Violet
      (#6A2FD0) is the AA text/icon accent. Text on lime is midnight. */
-  --background: #F5F0DF;
-  --foreground: #0B0A0F;
+  --background: #F4F7F9;
+  --foreground: #131417;
   --card: #FFFFFF;
-  --card-foreground: #0B0A0F;
+  --card-foreground: #131417;
   --popover: #FFFFFF;
-  --popover-foreground: #0B0A0F;
-  --primary: #B7FF32;
-  --primary-foreground: #0B0A0F;
+  --popover-foreground: #131417;
+  --primary: #19C2D4;
+  --primary-foreground: #06262B;
   --secondary: #FFFFFF;
-  --secondary-foreground: #0B0A0F;
-  --muted: #EDE6CF;
-  --muted-foreground: rgba(11, 10, 15, 0.4);
-  --accent: #6A2FD0;
+  --secondary-foreground: #131417;
+  --muted: #EAEFF2;
+  --muted-foreground: #9AA3AF;
+  --accent: #0093B2;
   --accent-foreground: #FFFFFF;
   --destructive: #B42318;
   --destructive-foreground: #FFFFFF;
-  --border: rgba(11, 10, 15, 0.1);
+  --border: rgba(19, 20, 23, 0.1);
   --input: #FFFFFF;
-  --ring: #6A2FD0;
-  --chart-1: #B7FF32;
-  --chart-2: #9254E9;
-  --chart-3: #B08BFF;
+  --ring: #19C2D4;
+  --chart-1: #19C2D4;
+  --chart-2: #0093B2;
+  --chart-3: #6FE6DA;
   --chart-4: #C78A12;
-  --chart-5: #6A2FD0;
+  --chart-5: #00677C;
   --sidebar: #FFFFFF;
-  --sidebar-foreground: #0B0A0F;
-  --sidebar-primary: #6A2FD0;
+  --sidebar-foreground: #131417;
+  --sidebar-primary: #00677C;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EDE6CF;
-  --sidebar-accent-foreground: #0B0A0F;
-  --sidebar-border: rgba(11, 10, 15, 0.1);
-  --sidebar-ring: #6A2FD0;
+  --sidebar-accent: #EAEFF2;
+  --sidebar-accent-foreground: #131417;
+  --sidebar-border: rgba(19, 20, 23, 0.1);
+  --sidebar-ring: #19C2D4;
 
   /* phantom + shadcn tokens */
-  --color-app-background: #F5F0DF;
+  --color-app-background: #F4F7F9;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -165,37 +165,37 @@ input[type="number"]::-webkit-inner-spin-button {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   /* `surface` doubles as hairline border colour and quiet fill */
-  --color-surface: #e6e9ea;
+  --color-surface: #EAEFF2;
   --color-surface-subtle: #f8f9f9;
   --color-surface-alt: #ffffff;
-  --color-text-default: #121a1c;
-  --color-text-subtle: #1f2a2d;
-  --color-text-muted: #566265;
-  --color-brand: #B7FF32;
-  --color-accent-primary: #6A2FD0;
-  --color-accent-secondary: #9254E9;
-  --color-success: #3F6212;
+  --color-text-default: #131417;
+  --color-text-subtle: #6B7480;
+  --color-text-muted: #9AA3AF;
+  --color-brand: #19C2D4;
+  --color-accent-primary: #00677C;
+  --color-accent-secondary: #0093B2;
+  --color-success: #1D7A4C;
   --color-warning: #C78A12;
   --color-danger: #B42318;
-  --color-tint-purple: rgba(146, 84, 233, 0.14);
-  --color-tint-success: rgba(183, 255, 50, 0.22);
+  --color-tint-purple: rgba(0, 147, 178, 0.12);
+  --color-tint-success: rgba(29, 122, 76, 0.12);
   --color-tint-warning: rgba(199, 138, 18, 0.14);
   --color-tint-danger: rgba(180, 35, 24, 0.1);
 
-  /* Brand v2 status + semantic extras */
-  --color-on-accent: #0B0A0F; /* text/icon on lime (always midnight) */
-  --color-info: #6A2FD0; /* violet; dark override lifts to --violet-light */
+  /* Brand v3 status + semantic extras */
+  --color-on-accent: #06262B; /* text/icon on cyan fill (always dark teal-ink) */
+  --color-info: #00677C; /* deep teal; dark override lifts to bright cyan */
 
-  /* ── Brand v2 raw palette (absolute, theme-independent) ──────────── */
-  --color-midnight: #0B0A0F;
+  /* ── Brand v3 raw palette (absolute, theme-independent) ──────────── */
+  --color-midnight: #131417;
   --color-lime: #B7FF32;
   --color-lime-press: #A3EB1F;
-  --color-violet: #9254E9;
-  --color-violet-light: #B08BFF;
-  --color-cream: #F5F0DF;
-  --color-cream-2: #E9E2CB;
+  --color-violet: #0093B2;
+  --color-violet-light: #6FE6DA;
+  --color-cream: #F4F7F9;
+  --color-cream-2: #EAEFF2;
   --color-lime-soft: rgba(183, 255, 50, 0.12);
-  --color-violet-soft: rgba(146, 84, 233, 0.16);
+  --color-violet-soft: rgba(25, 194, 212, 0.14);
 
   /* Brand v2 radii — rounder, friendlier. Overrides Tailwind's scale so
      every rounded-sm/md/lg/xl/2xl/3xl in the app grows at once. rounded-full
@@ -220,7 +220,7 @@ input[type="number"]::-webkit-inner-spin-button {
   --shadow-2xl: 0 16px 40px rgba(16, 24, 26, 0.12);
   --shadow-modal: 0 16px 40px rgba(16, 24, 26, 0.12), 0 2px 8px rgba(16, 24, 26, 0.06);
   --shadow-glow-accent: none;
-  --shadow-hard: 4px 4px 0 #0B0A0F;
+  --shadow-hard: 4px 4px 0 #131417;
 
   /* Crisp, non-bouncy motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -267,20 +267,20 @@ input[type="number"]::-webkit-inner-spin-button {
    every token, so new screens only ever reference tokens. */
 @theme {
   --color-card: #FFFFFF;
-  --color-canvas: #F5F0DF;
-  --color-hairline: rgba(11, 10, 15, 0.1);
-  --color-hairline-strong: #0B0A0F;
-  --color-ink: #0B0A0F;
-  --color-ink-2: rgba(11, 10, 15, 0.64);
-  --color-ink-3: rgba(11, 10, 15, 0.4);
-  --color-teal-50: rgba(146, 84, 233, 0.14);
-  --color-teal-100: rgba(146, 84, 233, 0.2);
+  --color-canvas: #F4F7F9;
+  --color-hairline: rgba(19, 20, 23, 0.1);
+  --color-hairline-strong: #131417;
+  --color-ink: #131417;
+  --color-ink-2: #6B7480;
+  --color-ink-3: #9AA3AF;
+  --color-teal-50: rgba(0, 147, 178, 0.12);
+  --color-teal-100: #E0E7EB;
   --color-pending: #9A6400;
   --color-tint-pending: rgba(154, 100, 0, 0.12);
-  --color-tint-neutral: #EDE6CF;
-  /* lime fill; text/icon on it is --color-on-accent (midnight) */
-  --color-accent-solid: #B7FF32;
-  --color-accent-solid-hover: #A3EB1F;
+  --color-tint-neutral: #EAEFF2;
+  /* cyan fill; text/icon on it is --color-on-accent (dark teal-ink) */
+  --color-accent-solid: #19C2D4;
+  --color-accent-solid-hover: #0093B2;
 
   /* Category and answer hues.
 
@@ -313,20 +313,20 @@ input[type="number"]::-webkit-inner-spin-button {
 
 html.dark {
   color-scheme: dark;
-  --color-card: #15141B;
-  --color-canvas: #0B0A0F;
-  --color-hairline: rgba(245, 240, 223, 0.08);
-  --color-hairline-strong: rgba(245, 240, 223, 0.16);
-  --color-ink: #F5F0DF;
-  --color-ink-2: rgba(245, 240, 223, 0.64);
-  --color-ink-3: rgba(245, 240, 223, 0.4);
-  --color-teal-50: rgba(146, 84, 233, 0.16);
-  --color-teal-100: rgba(146, 84, 233, 0.24);
+  --color-card: #1B1D22;
+  --color-canvas: #131417;
+  --color-hairline: rgba(244, 247, 249, 0.08);
+  --color-hairline-strong: rgba(244, 247, 249, 0.16);
+  --color-ink: #F4F7F9;
+  --color-ink-2: #9AA3AF;
+  --color-ink-3: #6B7480;
+  --color-teal-50: rgba(111, 230, 218, 0.14);
+  --color-teal-100: #2B2E36;
   --color-pending: #FFB547;
   --color-tint-pending: rgba(255, 181, 71, 0.14);
-  --color-tint-neutral: #1E1C26;
-  --color-accent-solid: #B7FF32;
-  --color-accent-solid-hover: #A3EB1F;
+  --color-tint-neutral: #22242B;
+  --color-accent-solid: #19C2D4;
+  --color-accent-solid-hover: #0093B2;
 
   /* Lifted hues: the light set goes muddy on a near-black card. */
   --color-hue-teal: #3fa7b2;
@@ -343,37 +343,37 @@ html.dark {
   --color-hue-green-tint: #12301f;
 
   /* legacy token names used by the flow screens */
-  --color-app-background: #0B0A0F;
-  --color-surface: #2A2733;
-  --color-surface-subtle: #1E1C26;
-  --color-surface-alt: #15141B;
-  --color-text-default: #F5F0DF;
-  --color-text-subtle: rgba(245, 240, 223, 0.64);
-  --color-text-muted: rgba(245, 240, 223, 0.4);
-  --color-accent-primary: #B08BFF;
-  --color-accent-secondary: #9254E9;
-  --color-success: #B7FF32;
+  --color-app-background: #131417;
+  --color-surface: #2B2E36;
+  --color-surface-subtle: #22242B;
+  --color-surface-alt: #1B1D22;
+  --color-text-default: #F4F7F9;
+  --color-text-subtle: #9AA3AF;
+  --color-text-muted: #6B7480;
+  --color-accent-primary: #4CCBE0;
+  --color-accent-secondary: #6FE6DA;
+  --color-success: #B8F24A;
   --color-danger: #FF5A5F;
   --color-warning: #FFB547;
-  --color-info: #B08BFF;
-  --color-tint-success: rgba(183, 255, 50, 0.12);
+  --color-info: #4CCBE0;
+  --color-tint-success: rgba(184, 242, 74, 0.14);
   --color-tint-warning: rgba(255, 181, 71, 0.14);
   --color-tint-danger: rgba(255, 90, 95, 0.14);
-  --background: #0B0A0F;
-  --foreground: #F5F0DF;
-  --card: #15141B;
-  --card-foreground: #F5F0DF;
-  --popover: #15141B;
-  --popover-foreground: #F5F0DF;
-  --muted: #1E1C26;
-  --muted-foreground: rgba(245, 240, 223, 0.4);
-  --border: rgba(245, 240, 223, 0.08);
-  --input: #15141B;
-  --secondary: #15141B;
-  --secondary-foreground: #F5F0DF;
-  --ring: #B7FF32;
+  --background: #131417;
+  --foreground: #F4F7F9;
+  --card: #1B1D22;
+  --card-foreground: #F4F7F9;
+  --popover: #1B1D22;
+  --popover-foreground: #F4F7F9;
+  --muted: #22242B;
+  --muted-foreground: rgba(244, 247, 249, 0.4);
+  --border: rgba(244, 247, 249, 0.08);
+  --input: #1B1D22;
+  --secondary: #1B1D22;
+  --secondary-foreground: #F4F7F9;
+  --ring: #19C2D4;
   --destructive: #FF5A5F;
-  --app-focus-ring: #B7FF32;
+  --app-focus-ring: #19C2D4;
 
   /* Brand v2: soft shadows off on midnight; depth = surface steps + hairline */
   --shadow-xs: none;
@@ -385,6 +385,12 @@ html.dark {
 }
 
 
+
+/* Home rates ticker: two identical copies drift left; -50% hides the seam. */
+@keyframes rift-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
 
 /* Picker family: sheet (mobile) + popover (desktop) with a soft spring. */
 @keyframes rift-sheet-in {
