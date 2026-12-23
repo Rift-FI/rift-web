@@ -109,7 +109,7 @@ export type SetupStepUp =
   | { externalId: string; password: string };
 
 /** Backend step-up refusals that a retry can't fix. */
-export const FINAL_STEP_UP_CODES = new Set(["PASSKEY_SETUP_CONTACT_REQUIRED", "WEAK_PASSWORD_LOCKED"]);
+export const FINAL_STEP_UP_CODES = new Set(["PASSKEY_SETUP_CONTACT_REQUIRED", "WEAK_PASSWORD_LOCKED", "PASSWORD_LOGIN_DISABLED"]);
 
 /** Shown to username-only accounts: the backend needs an email/SMS code for a first passkey. */
 export const PASSKEY_SETUP_CONTACT_MESSAGE =

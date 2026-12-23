@@ -25,14 +25,14 @@ export const AUTH_METHODS = {
   apple: true, // Continue with Apple
 
   /**
-   * Username + password, for SIGN-IN only.
+   * Username + password SIGN-IN: closed (2026-12-23).
    *
-   * Creating an account this way is closed — see `usernamePasswordSignup`
-   * below. Signing in stays open because 349 existing accounts have a
-   * password as their only way in and 21 of them used it in the last 30
-   * days; removing the sign-in path would strand them.
+   * The backend refuses it everywhere (403 PASSWORD_LOGIN_DISABLED) after an
+   * attacker walked into username-only accounts by guessing password ==
+   * username. Accounts are reached by Google, Apple, email + code or phone +
+   * code only, so the option is not shown at all.
    */
-  usernamePassword: true,
+  usernamePassword: false,
 
   /**
    * Username + password SIGN-UP: closed (2026-12-13).

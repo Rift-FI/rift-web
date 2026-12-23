@@ -12,6 +12,7 @@ import Created from "./steps/created";
 import AuthCheck from "./steps/auth-check";
 import ForgotPassword from "./steps/forgot-password";
 import AccountRecoveryStart from "./steps/account-recovery-start";
+import { AUTH_METHODS } from "@/constants";
 
 export default function Onboarding() {
   return (
@@ -49,7 +50,9 @@ export function _Onboarding() {
         return <Email />;
       }
       case "username-password": {
-        return <UsernamePassword />;
+        // Username + password is switched off (constants.ts): a saved flow
+        // that still points here lands on the method chooser instead.
+        return AUTH_METHODS.usernamePasswordSignup ? <UsernamePassword /> : <Start />;
       }
       case "otp": {
         return <Code />;
@@ -68,7 +71,7 @@ export function _Onboarding() {
         return <Email flow="login" />;
       }
       case "login-username-password": {
-        return <UsernamePassword flow="login" />;
+        return AUTH_METHODS.usernamePassword ? <UsernamePassword flow="login" /> : <Start />;
       }
       case "login-code": {
         return <Code flow="login" />;
@@ -80,7 +83,7 @@ export function _Onboarding() {
         return <AuthCheck />;
       }
       case "forgot-password": {
-        return <ForgotPassword />;
+        return AUTH_METHODS.usernamePassword ? <ForgotPassword /> : <Start />;
       }
       case "account-recovery-start": {
         return <AccountRecoveryStart />;
