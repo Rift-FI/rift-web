@@ -1,43 +1,72 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { usePWAShortcuts } from "@/hooks/use-pwa-shortcuts";
-import ConsoleShell from "../console-shell";
-import Onboarding from "@/features/onboarding";
 import Splash from "@/v2/pages/splash";
-import Home from "@/v2/pages/home";
-import Payments from "@/v2/pages/payments";
-import Send from "@/v2/pages/send";
-import AddFunds from "@/v2/pages/add-funds";
-import PaymentLinks from "@/v2/pages/payment-links";
-import PayHandle from "@/v2/pages/pay-handle";
-import Settings from "@/v2/pages/profile";
-import Passkeys from "@/v2/pages/profile/passkeys";
-import Approvals from "@/v2/pages/approvals";
-import ApprovePage from "@/v2/pages/approvals/approve";
-import PartnerLink from "@/v2/pages/partner-link";
-import Convert from "@/v2/pages/bridge";
-import Advanced from "@/v2/pages/advanced";
-import Assets from "@/v2/pages/assets";
-import WalletConnect from "@/v2/pages/walletconnect";
-import Withdraw from "@/features/withdraw";
-import SuspendedPage from "@/v2/pages/suspended";
-import ResetPassword from "@/features/recovery/reset-password";
-import RecoverAccount from "@/features/recovery/recover-account";
-import Devices from "@/v2/pages/devices";
-import CancelDevice from "@/v2/pages/devices/cancel";
-import KycPage from "@/v2/pages/kyc/kyc-page";
-import LpPage from "@/v2/pages/lp";
 import { LP_ORIGIN, isLpHost, isProdWalletHost } from "@/v2/lib/lpHost";
-import LpTermsPage from "@/v2/pages/lp/terms";
 import { FEATURE_HYPERLIQUID } from "@/v2/lib/hyperliquid/flag";
-import Events from "@/v2/pages/events";
-import EventMarket from "@/v2/pages/events/market";
-import EventsAccount from "@/v2/pages/events/account";
-import Invite from "@/v2/pages/invite";
-import Arena from "@/v2/pages/arena";
-import Support from "@/v2/pages/support";
-import DmInbox from "@/v2/pages/dm/inbox";
-import DmThreadPage from "@/v2/pages/dm/thread";
 
+/*
+ * Route-level code splitting. Every screen except the splash (which only
+ * decides where to go) is its own chunk, so first paint downloads the
+ * screen being opened and not the whole app: the QR scanner (@zxing),
+ * both chart libraries, ethers and the Hyperliquid stack used to ship in
+ * the entry chunk to every visitor. A stale chunk after a deploy is
+ * handled by the vite:preloadError reload in main.tsx.
+ */
+const ConsoleShell = lazy(() => import("../console-shell"));
+const Onboarding = lazy(() => import("@/features/onboarding"));
+const Home = lazy(() => import("@/v2/pages/home"));
+const Payments = lazy(() => import("@/v2/pages/payments"));
+const Send = lazy(() => import("@/v2/pages/send"));
+const AddFunds = lazy(() => import("@/v2/pages/add-funds"));
+const PaymentLinks = lazy(() => import("@/v2/pages/payment-links"));
+const PayHandle = lazy(() => import("@/v2/pages/pay-handle"));
+const Settings = lazy(() => import("@/v2/pages/profile"));
+const Passkeys = lazy(() => import("@/v2/pages/profile/passkeys"));
+const Approvals = lazy(() => import("@/v2/pages/approvals"));
+const ApprovePage = lazy(() => import("@/v2/pages/approvals/approve"));
+const PartnerLink = lazy(() => import("@/v2/pages/partner-link"));
+const Convert = lazy(() => import("@/v2/pages/bridge"));
+const Advanced = lazy(() => import("@/v2/pages/advanced"));
+const Assets = lazy(() => import("@/v2/pages/assets"));
+const WalletConnect = lazy(() => import("@/v2/pages/walletconnect"));
+const Withdraw = lazy(() => import("@/features/withdraw"));
+const SuspendedPage = lazy(() => import("@/v2/pages/suspended"));
+const ResetPassword = lazy(() => import("@/features/recovery/reset-password"));
+const RecoverAccount = lazy(() => import("@/features/recovery/recover-account"));
+const Devices = lazy(() => import("@/v2/pages/devices"));
+const CancelDevice = lazy(() => import("@/v2/pages/devices/cancel"));
+const KycPage = lazy(() => import("@/v2/pages/kyc/kyc-page"));
+const LpPage = lazy(() => import("@/v2/pages/lp"));
+const LpTermsPage = lazy(() => import("@/v2/pages/lp/terms"));
+const Events = lazy(() => import("@/v2/pages/events"));
+const EventMarket = lazy(() => import("@/v2/pages/events/market"));
+const EventsAccount = lazy(() => import("@/v2/pages/events/account"));
+const Invite = lazy(() => import("@/v2/pages/invite"));
+const Arena = lazy(() => import("@/v2/pages/arena"));
+const Support = lazy(() => import("@/v2/pages/support"));
+const DmInbox = lazy(() => import("@/v2/pages/dm/inbox"));
+const DmThreadPage = lazy(() => import("@/v2/pages/dm/thread"));
+
+/*
+ * Start the likely next chunk while React is still mounting, instead of
+ * after the splash has rendered and navigated: a signed-in visitor lands on
+ * the console + Home, everyone else on /auth. Only a prefetch; the routes
+ * below decide what actually renders, exactly as before.
+ */
+if (typeof window !== "undefined" && window.location.pathname === "/") {
+  if (localStorage.getItem("token")) {
+    void import("../console-shell");
+    void import("@/v2/pages/home");
+  } else {
+    void import("@/features/onboarding");
+  }
+}
+
+/** Blank canvas while a route chunk loads: same background, no spinner flash. */
+function RouteFallback() {
+  return <div className="h-full w-full bg-canvas" aria-busy="true" />;
+}
 
 /** Old Yield links on the wallet: leave for lp.riftfi.com in production, /lp elsewhere. */
 function ToYield({ terms }: { terms?: boolean }) {
@@ -51,12 +80,14 @@ function ToYield({ terms }: { terms?: boolean }) {
 /** lp.riftfi.com: Yield only. Sign-in (/auth) lands on /app, which comes back here. */
 function LpHostRoutes() {
   return (
-    <Routes>
-      <Route path="/" element={<LpPage />} />
-      <Route path="/terms" element={<LpTermsPage />} />
-      <Route path="/auth" element={<Onboarding />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/" element={<LpPage />} />
+        <Route path="/terms" element={<LpTermsPage />} />
+        <Route path="/auth" element={<Onboarding />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 
@@ -82,6 +113,7 @@ export default function PageContainer() {
   if (isLpHost()) return <LpHostRoutes />;
 
   return (
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route path="/" index element={<Splash />} />
       <Route path="/auth" element={<Onboarding />} />
@@ -101,7 +133,11 @@ export default function PageContainer() {
       <Route
         element={
           <ConsoleShell>
-            <Outlet />
+            {/* Inner boundary: switching screens keeps the shell (nav,
+                sidebar, gates) on screen while the next page's chunk loads. */}
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
           </ConsoleShell>
         }
       >
@@ -187,5 +223,6 @@ export default function PageContainer() {
       {/* Catch-all route - redirect unknown paths to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

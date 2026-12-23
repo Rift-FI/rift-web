@@ -111,6 +111,23 @@ const queryclient = new QueryClient({
  */
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
+/**
+ * Screens are lazy chunks (see v2/shell/page-container). A tab opened before
+ * a deploy still holds the old index, whose chunk hashes no longer exist on
+ * the server, so its next navigation would fail to import. Vite fires
+ * vite:preloadError for exactly that case: reload once to pick up the new
+ * index. The timestamp guard stops a reload loop if the chunk is really
+ * unreachable (offline, server down) — then the error surfaces as before.
+ */
+window.addEventListener("vite:preloadError", (event) => {
+  const KEY = "rift:chunk-reload-at";
+  const last = Number(sessionStorage.getItem(KEY) || 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem(KEY, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MaintenanceMode>
