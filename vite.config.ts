@@ -85,6 +85,10 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,json}"],
+        // The mascot cut-outs are 1.4 MB together and no screen renders them
+        // (MascotSlot has no callers); precaching them only spent a new
+        // visitor's data right after first load. They are still served.
+        globIgnores: ["**/mascot-*.png"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
         // Skip waiting - immediately activate new service worker
         skipWaiting: true,
