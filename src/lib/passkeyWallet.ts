@@ -108,6 +108,13 @@ export type SetupStepUp =
   | { otpCode: string; phoneNumber: string }
   | { externalId: string; password: string };
 
+/** Backend step-up refusals that a retry can't fix. */
+export const FINAL_STEP_UP_CODES = new Set(["PASSKEY_SETUP_CONTACT_REQUIRED", "WEAK_PASSWORD_LOCKED"]);
+
+/** Shown to username-only accounts: the backend needs an email/SMS code for a first passkey. */
+export const PASSKEY_SETUP_CONTACT_MESSAGE =
+  "To set up a passkey, your account needs an email address or phone number. Contact support and we'll help you add one.";
+
 /** First-passkey setup needs the step-up unless the wallet is already passkey-owned. */
 export function setupNeedsStepUp(status: WalletStatus | null | undefined): boolean {
   // Unknown mode counts as "not passkey": the extra fields are harmless there.
@@ -122,6 +129,10 @@ export function setupNeedsStepUp(status: WalletStatus | null | undefined): boole
  */
 export function isStepUpRejection(e: unknown): e is ApiResponseError {
   if (!(e instanceof ApiResponseError)) return false;
+  // Final refusals: no new code or password can fix these, so asking again
+  // would loop. (Username-only accounts can't use a password as the proof;
+  // a guessable password is refused outright.)
+  if (e.code && FINAL_STEP_UP_CODES.has(e.code)) return false;
   if (e.requiresOTP) return true;
   if (e.status === 429 || e.status === 401) return true;
   // The password step-up answers 400 without requiresOTP.

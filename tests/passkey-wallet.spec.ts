@@ -336,6 +336,27 @@ test.describe("first-passkey step-up code", () => {
     expect(body.email).toBeUndefined();
   });
 
+  test("username-only account: no password prompt, no passkey made, explains how to add a contact", async ({ page }) => {
+    await attachVirtualAuthenticator(page);
+    const state = await installPasskeyBackend(
+      page,
+      newState({
+        walletStatus: statusFor("legacy"),
+        requireSetupOtp: true,
+        user: { email: null, phoneNumber: null, externalId: "test-username-only" },
+      })
+    );
+    await seedSession(page);
+    await page.goto("/app");
+
+    const gate = page.getByRole("dialog", { name: "Secure your wallet with a passkey" });
+    await gate.getByRole("button", { name: /passkey/i }).first().click({ timeout: 20_000 });
+    await expect(gate.getByText(/needs an email address or phone number/)).toBeVisible({ timeout: 20_000 });
+    await expect(gate.getByTestId("passkey-setup-code")).toHaveCount(0);
+    expect(codeSends(state)).toHaveLength(0);
+    expect(setupPosts(state)).toHaveLength(0);
+  });
+
   test("wrong code → inline error → resend → the SAME passkey is resent with the new code", async ({ page }) => {
     await attachVirtualAuthenticator(page);
     const state = await installPasskeyBackend(

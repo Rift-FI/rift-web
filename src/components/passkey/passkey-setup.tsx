@@ -8,6 +8,7 @@ import { isPasskeyEnrolmentSupported } from "@/lib/webauthn";
 import { apiErrorInfo, friendlyApiErrorMessage, type ApiResponseError } from "@/lib/apiError";
 import {
   fetchWalletStatus,
+  PASSKEY_SETUP_CONTACT_MESSAGE,
   setupNeedsStepUp,
   setupPasskey,
   type SetupResult,
@@ -129,6 +130,13 @@ export default function PasskeySetup(props: {
       const who = stepUpIdentityFor(user);
       if (!who) {
         setError("We couldn't load your account details. Refresh the page and try again.");
+        return;
+      }
+      // Username-only accounts: a password is not accepted as the proof
+      // (it is the same credential as the session), so don't make a
+      // passkey on the device that the backend will refuse.
+      if (who.kind === "password") {
+        setError(PASSKEY_SETUP_CONTACT_MESSAGE);
         return;
       }
       setIdentity(who);
