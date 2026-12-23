@@ -29,6 +29,7 @@ import {
   randomSeed,
   resolveConfig,
   serializeConfig,
+  useAvatarStyle,
   type AvatarConfig,
 } from "./avatar";
 
@@ -65,6 +66,16 @@ export function AvatarCustomizer({
     setCfg(start());
     setTab("style");
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // DiceBear loads on demand (see avatar.tsx). Until Open Peeps is in,
+  // resolveConfig can only return the seed; once it lands, resolve the parts
+  // so every picker shows a definite selection — unless the user has already
+  // started editing (any pinned part or a non-default style).
+  const peepsReady = useAvatarStyle(DEFAULT_STYLE);
+  useEffect(() => {
+    if (!peepsReady || initialConfig) return;
+    setCfg((p) => (p.head === undefined && normalizeStyle(p.style) === DEFAULT_STYLE ? resolveConfig(p.seed, p.bg) : p));
+  }, [peepsReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only Open Peeps has per-part pickers; other styles are seed + backdrop.
   const isPeeps = normalizeStyle(cfg.style) === DEFAULT_STYLE;

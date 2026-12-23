@@ -15,22 +15,21 @@
  * style, the palettes, the variant lists, or the config shape, mirror it in
  * mobile `src/ui/brand/Avatar`.
  */
-import { type CSSProperties, useEffect, useMemo } from "react";
-import { Avatar, Style } from "@dicebear/core";
-import openPeeps from "@dicebear/styles/open-peeps.json";
-import notionists from "@dicebear/styles/notionists.json";
-import lorelei from "@dicebear/styles/lorelei.json";
-import avataaars from "@dicebear/styles/avataaars.json";
-import bottts from "@dicebear/styles/bottts.json";
-import pixelArt from "@dicebear/styles/pixel-art.json";
-import cats from "@dicebear/styles/cats.json";
-import dogs from "@dicebear/styles/dogs.json";
-import bears from "@dicebear/styles/bears.json";
-import voxelArt from "@dicebear/styles/voxel-art.json";
-import cutouts from "@dicebear/styles/cutouts.json";
-import thumbs from "@dicebear/styles/thumbs.json";
-import adventurer from "@dicebear/styles/adventurer.json";
-import personas from "@dicebear/styles/personas.json";
+import { type CSSProperties, useEffect, useMemo, useReducer } from "react";
+import type { Style } from "@dicebear/core";
+
+/*
+ * DiceBear is loaded on demand, one style at a time. The core library plus
+ * all fourteen style definitions came to ~1.8 MB minified (~440 KB brotli)
+ * and used to sit on the first-load critical path because the console
+ * header shows an avatar. Now the header pulls @dicebear/core and the one
+ * style it needs (normally open-peeps) after first paint, and the
+ * customiser pulls the rest as their previews mount. Rendering is the same
+ * deterministic DiceBear output once loaded; until then a backdrop-coloured
+ * disc of the same size holds the space.
+ */
+type DiceBearCore = typeof import("@dicebear/core");
+type StyleDefinition = ConstructorParameters<DiceBearCore["Style"]>[0];
 
 /* ─ Palettes (hex WITHOUT '#', the form DiceBear expects) ─ */
 /** Backdrop — brand hues. */
@@ -92,41 +91,80 @@ export const AVATAR_STYLES: { key: string; label: string }[] = [
 /** Shown in the customiser to satisfy the CC-BY styles' attribution terms. */
 export const AVATAR_ATTRIBUTION = "Avatars by DiceBear. Adventurer by Lisa Wischofsky & Personas by Draftbit (CC BY 4.0).";
 
-const STYLE_JSON: Record<string, unknown> = {
-  "open-peeps": openPeeps,
-  notionists,
-  lorelei,
-  avataaars,
-  bottts,
-  "pixel-art": pixelArt,
-  cats,
-  dogs,
-  bears,
-  "voxel-art": voxelArt,
-  cutouts,
-  thumbs,
-  adventurer,
-  personas,
+const STYLE_LOADERS: Record<string, () => Promise<{ default: unknown }>> = {
+  "open-peeps": () => import("@dicebear/styles/open-peeps.json"),
+  notionists: () => import("@dicebear/styles/notionists.json"),
+  lorelei: () => import("@dicebear/styles/lorelei.json"),
+  avataaars: () => import("@dicebear/styles/avataaars.json"),
+  bottts: () => import("@dicebear/styles/bottts.json"),
+  "pixel-art": () => import("@dicebear/styles/pixel-art.json"),
+  cats: () => import("@dicebear/styles/cats.json"),
+  dogs: () => import("@dicebear/styles/dogs.json"),
+  bears: () => import("@dicebear/styles/bears.json"),
+  "voxel-art": () => import("@dicebear/styles/voxel-art.json"),
+  cutouts: () => import("@dicebear/styles/cutouts.json"),
+  thumbs: () => import("@dicebear/styles/thumbs.json"),
+  adventurer: () => import("@dicebear/styles/adventurer.json"),
+  personas: () => import("@dicebear/styles/personas.json"),
 };
 
 /** Normalise an arbitrary style key to one we actually ship. */
 export function normalizeStyle(key?: string): string {
-  return key && STYLE_JSON[key] ? key : DEFAULT_STYLE;
+  return key && STYLE_LOADERS[key] ? key : DEFAULT_STYLE;
 }
 
-/** Built lazily and cached per style. */
-const styleCache = new Map<string, Style>();
-function getStyle(key?: string): Style {
-  const k = normalizeStyle(key);
-  let s = styleCache.get(k);
-  if (!s) {
-    s = new Style(STYLE_JSON[k] as ConstructorParameters<typeof Style>[0]);
-    styleCache.set(k, s);
+let core: DiceBearCore | null = null;
+let corePromise: Promise<DiceBearCore> | null = null;
+function loadCore(): Promise<DiceBearCore> {
+  if (!corePromise) {
+    corePromise = import("@dicebear/core").then((m) => (core = m));
+    corePromise.catch(() => (corePromise = null)); // let a later mount retry
   }
-  return s;
+  return corePromise;
 }
-/** The Open Peeps style, used for per-part resolution in the customiser. */
-const STYLE = getStyle(DEFAULT_STYLE);
+
+/** Built once per style, after its definition has loaded. */
+const styleCache = new Map<string, Style>();
+const stylePromises = new Map<string, Promise<void>>();
+
+/** Load DiceBear and one style definition (idempotent, shared). */
+export function loadAvatarStyle(key?: string): Promise<void> {
+  const k = normalizeStyle(key);
+  if (styleCache.has(k)) return Promise.resolve();
+  let p = stylePromises.get(k);
+  if (!p) {
+    p = Promise.all([loadCore(), STYLE_LOADERS[k]()]).then(([c, json]) => {
+      styleCache.set(k, new c.Style(json.default as StyleDefinition));
+    });
+    p.catch(() => stylePromises.delete(k)); // let a later mount retry
+    stylePromises.set(k, p);
+  }
+  return p;
+}
+
+/** True once loadAvatarStyle(key) has finished. */
+export function isAvatarStyleReady(key?: string): boolean {
+  return core !== null && styleCache.has(normalizeStyle(key));
+}
+
+/** Re-render when a style finishes loading; returns whether it is ready. */
+export function useAvatarStyle(key?: string): boolean {
+  const k = normalizeStyle(key);
+  const ready = isAvatarStyleReady(k);
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    loadAvatarStyle(k).then(
+      () => live && bump(),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [k, ready]);
+  return ready;
+}
 
 export type AvatarConfig = {
   /** DiceBear seed — seeds every part that is not pinned below. */
@@ -178,7 +216,11 @@ const stripHash = (v: unknown): string => (Array.isArray(v) ? String(v[0] ?? "")
  */
 export function resolveConfig(seed: string, bg: number): AvatarConfig {
   const base = (seed || "").trim().toLowerCase() || "rift";
-  const o = new Avatar(STYLE, { seed: base }).toJSON().options as Record<string, unknown>;
+  const peeps = styleCache.get(DEFAULT_STYLE);
+  // Not loaded yet: the seed-only config draws the same character; the
+  // customiser re-resolves once useAvatarStyle(DEFAULT_STYLE) is ready.
+  if (!core || !peeps) return { seed: base, bg };
+  const o = new core.Avatar(peeps, { seed: base }).toJSON().options as Record<string, unknown>;
   return {
     seed: base,
     bg,
@@ -230,14 +272,16 @@ function optionsFromConfig(c: AvatarConfig, size: number): Record<string, unknow
 const uriCache = new Map<string, string>();
 const MAX_CACHE = 800;
 
-/** Render a config to an SVG data URI (cached). */
-export function avatarDataUri(config: AvatarConfig, size: number): string {
+/** Render a config to an SVG data URI (cached); null until its style has loaded. */
+export function avatarDataUri(config: AvatarConfig, size: number): string | null {
   const style = normalizeStyle(config.style);
   const opts = optionsFromConfig(config, size);
   const key = `${style}|${JSON.stringify(opts)}`;
   const hit = uriCache.get(key);
   if (hit) return hit;
-  const uri = new Avatar(getStyle(style), opts).toDataUri();
+  const def = styleCache.get(style);
+  if (!core || !def) return null;
+  const uri = new core.Avatar(def, opts).toDataUri();
   if (uriCache.size >= MAX_CACHE) uriCache.delete(uriCache.keys().next().value as string);
   uriCache.set(key, uri);
   return uri;
@@ -331,13 +375,22 @@ export function UserAvatar({
   const cfg = config ?? configFromSeed(seed ?? "");
   const label = (displayName && displayName.trim()) || seed || "Rift";
   const renderSize = Math.max(size, 96);
-  const src = useMemo(() => avatarDataUri(cfg, renderSize), [serializeConfig(cfg), renderSize]);
+  const ready = useAvatarStyle(cfg.style);
+  const src = useMemo(() => (ready ? avatarDataUri(cfg, renderSize) : null), [serializeConfig(cfg), renderSize, ready]);
 
   return (
     <span
       className={className}
       style={{ display: "inline-block", width: size, height: size, flexShrink: 0, lineHeight: 0, ...style }}
     >
+      {src === null ? (
+        // Style still loading: the character's own backdrop colour, same box.
+        <span
+          role="img"
+          aria-label={`${label} avatar`}
+          style={{ display: "block", width: size, height: size, borderRadius: "50%", background: `#${BG_COLORS[cfg.bg] ?? BG_COLORS[0]}` }}
+        />
+      ) : (
       <img
         src={src}
         width={size}
@@ -347,6 +400,7 @@ export function UserAvatar({
         style={{ display: "block", width: size, height: size, borderRadius: "50%" }}
         draggable={false}
       />
+      )}
     </span>
   );
 }

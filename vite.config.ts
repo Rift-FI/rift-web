@@ -193,14 +193,10 @@ export default defineConfig(({ mode }) => {
          * app code, because ESM evaluates imports before the importer.
          */
         intro: "globalThis.regeneratorRuntime = globalThis.regeneratorRuntime || void 0;",
-        /**
-         * Keep the DiceBear avatar library and its style JSON (~350 kB) out of
-         * the main entry chunk. Without this it tips the entry over workbox's
-         * precache size limit and the service-worker build step fails.
-         */
-        manualChunks(id: string) {
-          if (id.includes("@dicebear")) return "dicebear";
-        },
+        // No manualChunks: DiceBear used to be forced into one "dicebear"
+        // chunk (core + all 14 styles, ~1.8 MB) that the entry imported
+        // statically. avatar.tsx now imports core and each style on demand,
+        // and a manual chunk would glue those back together.
       },
     },
   },
