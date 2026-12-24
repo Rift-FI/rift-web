@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import PasskeySetup from "./passkey-setup";
 import useWalletStatus, { WALLET_STATUS_KEY } from "@/hooks/wallet/use-wallet-status";
 import { PASSKEY_SETUP_REQUIRED_EVENT } from "@/lib/nonCustodial";
@@ -25,6 +26,7 @@ import {
  */
 export default function PasskeySetupGate() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { data: status } = useWalletStatus();
   const [forced, setForced] = useState(false);
   const [done, setDone] = useState(false);
@@ -59,6 +61,14 @@ export default function PasskeySetupGate() {
           onDone={() => {
             setForced(false);
             setDone(true);
+          }}
+          // No email or phone on the account: no code can be sent, so step
+          // aside (money still can't move) and open Support to add one.
+          onContactSupport={() => {
+            deferPasskeySetup();
+            setDeferred(true);
+            setForced(false);
+            navigate("/app/support");
           }}
         />
         {canEscape ? (

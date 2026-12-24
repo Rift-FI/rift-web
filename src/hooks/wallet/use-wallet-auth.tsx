@@ -243,9 +243,12 @@ export function stepUpIdentityFor(
   return null;
 }
 
-/** Email codes are 4 characters, SMS codes 6 digits. */
-export function stepUpCodeLength(identity: StepUpIdentity): number {
-  return identity.kind === "phone" ? 6 : 4;
+/**
+ * Email and SMS codes are both 4 characters, as on the sign-in screens
+ * (the SMS service issues 4 digits; a 6-box field could never be filled).
+ */
+export function stepUpCodeLength(_identity: StepUpIdentity): number {
+  return 4;
 }
 
 async function getUser() {

@@ -293,7 +293,12 @@ test.describe("first-passkey step-up code", () => {
     const gate = page.getByRole("dialog", { name: "Secure your wallet with a passkey" });
     await gate.getByRole("button", { name: "Create passkey" }).click({ timeout: 20_000 });
     const form = gate.getByTestId("passkey-setup-code");
-    await expect(form).toContainText(EMAIL, { timeout: 20_000 });
+    await expect(form.getByRole("heading", { name: "Confirm it's you" })).toBeVisible({ timeout: 20_000 });
+    // The address is masked on screen; the full one only travels in the request.
+    await expect(form).toContainText("We sent a code to t•••@example.com.");
+    await expect(form).not.toContainText(EMAIL);
+    // The resend link waits out the server's 60 s send cooldown.
+    await expect(form.getByTestId("resend-countdown")).toHaveText(/Resend code in \d+s/);
     // The code is requested for the signed-in account's own email, before any passkey prompt.
     expect(codeSends(state).map((r) => r.body)).toEqual([{ email: EMAIL }]);
     expect(state.requests.some((r) => r.path.endsWith("/v1/wallet/passkeys/options"))).toBe(false);
@@ -310,7 +315,7 @@ test.describe("first-passkey step-up code", () => {
     expectPossession(state, 1);
   });
 
-  test("phone-only account: 6-digit SMS code, POST carries otpCode + phoneNumber", async ({ page }) => {
+  test("phone-only account: 4-digit SMS code, POST carries otpCode + phoneNumber", async ({ page }) => {
     const PHONE = "+254700000001";
     await attachVirtualAuthenticator(page);
     const state = await installPasskeyBackend(
@@ -318,7 +323,7 @@ test.describe("first-passkey step-up code", () => {
       newState({
         walletStatus: statusFor("none"),
         requireSetupOtp: true,
-        setupOtp: "123456",
+        setupOtp: "4321",
         user: { email: null, phoneNumber: PHONE, externalId: null },
       })
     );
@@ -327,12 +332,12 @@ test.describe("first-passkey step-up code", () => {
 
     const gate = page.getByRole("dialog", { name: "Secure your wallet with a passkey" });
     await gate.getByRole("button", { name: "Create passkey" }).click({ timeout: 20_000 });
-    await expect(gate.getByTestId("passkey-setup-code")).toContainText(PHONE, { timeout: 20_000 });
+    await expect(gate.getByTestId("passkey-setup-code")).toContainText("+254 7•• ••• 001", { timeout: 20_000 });
     expect(codeSends(state).map((r) => r.body)).toEqual([{ phone: PHONE }]);
-    await enterSetupCode(gate, "123456");
+    await enterSetupCode(gate, "4321");
     await expect(gate.getByText("Your wallet is protected")).toBeVisible({ timeout: 20_000 });
     const body = setupPosts(state)[0].body;
-    expect(body).toMatchObject({ otpCode: "123456", phoneNumber: PHONE });
+    expect(body).toMatchObject({ otpCode: "4321", phoneNumber: PHONE });
     expect(body.email).toBeUndefined();
   });
 
@@ -355,9 +360,14 @@ test.describe("first-passkey step-up code", () => {
     await expect(gate.getByTestId("passkey-setup-code")).toHaveCount(0);
     expect(codeSends(state)).toHaveLength(0);
     expect(setupPosts(state)).toHaveLength(0);
+
+    // Way out: the gate steps aside and opens Support to add a contact.
+    await gate.getByRole("button", { name: "Contact support" }).click();
+    await expect(gate).toHaveCount(0);
+    await expect(page).toHaveURL(/\/app\/support$/);
   });
 
-  test("wrong code → inline error → resend → the SAME passkey is resent with the new code", async ({ page }) => {
+  test("wrong code → inline error → the SAME passkey is resent with the new code", async ({ page }) => {
     await attachVirtualAuthenticator(page);
     const state = await installPasskeyBackend(
       page,
@@ -374,9 +384,9 @@ test.describe("first-passkey step-up code", () => {
       timeout: 20_000,
     });
 
-    await form.getByRole("button", { name: "Resend code" }).click();
-    await expect.poll(() => codeSends(state).length).toBe(2);
-    await expect(form.getByRole("alert")).toHaveCount(0);
+    // Resend stays on its countdown (the first code went out moments ago).
+    await expect(form.getByTestId("resend-countdown")).toBeVisible();
+    await expect(form.getByRole("button", { name: "Resend code" })).toHaveCount(0);
     await enterSetupCode(gate, "1234");
     await expect(gate.getByText("Your wallet is protected")).toBeVisible({ timeout: 20_000 });
 
@@ -417,6 +427,48 @@ test.describe("first-passkey step-up code", () => {
     await expect(gate.getByRole("button", { name: "Create passkey" })).toBeVisible();
     await expect(gate.getByRole("alert")).toHaveText("Passkey setup was cancelled.");
     expect(state.attestations).toHaveLength(0); // nothing stored
+  });
+
+  test("server asks for a code the app didn't send (stale status) → code step → same passkey resent with email + otpCode", async ({ page }) => {
+    await attachVirtualAuthenticator(page);
+    const state = await installPasskeyBackend(
+      page,
+      newState({
+        // The status the app sees says passkey, so it doesn't ask up front;
+        // the server still sees a legacy wallet and wants the code.
+        walletStatus: statusFor("passkey", { needsPasskeySetup: true, passkeyCount: 0 }),
+        serverMode: "legacy",
+        setupMode: "legacy",
+        requireSetupOtp: true,
+      })
+    );
+    await seedSession(page);
+    await page.goto("/app");
+
+    const gate = page.getByRole("dialog", { name: "Secure your wallet with a passkey" });
+    await gate.getByRole("button", { name: "Create passkey" }).click({ timeout: 20_000 });
+
+    // First POST: no code → 400 PASSKEY_SETUP_CONTACT_REQUIRED → code step.
+    const form = gate.getByTestId("passkey-setup-code");
+    await expect(form).toContainText("We sent a code to t•••@example.com.", { timeout: 20_000 });
+    expect(setupPosts(state)).toHaveLength(1);
+    expect(setupPosts(state)[0].body.otpCode).toBeUndefined();
+    expect(codeSends(state).map((r) => r.body)).toEqual([{ email: EMAIL }]);
+    await expect(form.getByRole("alert")).toHaveCount(0);
+
+    await enterSetupCode(gate, "1234");
+    await expect(gate.getByText("Upgrading your wallet").or(gate.getByText("Your wallet is protected")).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Retry = the original body plus email + otpCode; one passkey ceremony.
+    const posts = setupPosts(state);
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).toMatchObject({ otpCode: "1234", email: EMAIL });
+    const rest = Object.fromEntries(Object.entries(posts[1].body).filter(([k]) => k !== "otpCode" && k !== "email"));
+    expect(rest).toEqual(posts[0].body);
+    expect(state.requests.filter((r) => r.path.endsWith("/v1/wallet/passkeys/options"))).toHaveLength(1);
+    expectPossession(state, 1);
   });
 
   test("a code that can't be sent is shown inline and can be resent", async ({ page }) => {

@@ -6,8 +6,10 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Field, INPUT_CLASS } from "@/v2/ui";
 import { isPasskeyEnrolmentSupported } from "@/lib/webauthn";
 import { apiErrorInfo, friendlyApiErrorMessage, type ApiResponseError } from "@/lib/apiError";
+import { maskContact } from "@/lib/maskContact";
 import {
   fetchWalletStatus,
+  isStepUpMissing,
   PASSKEY_SETUP_CONTACT_MESSAGE,
   setupNeedsStepUp,
   setupPasskey,
@@ -40,6 +42,8 @@ type Phase =
   | { kind: "new_wallet"; walletAddress: string; previousAddress?: string };
 
 const POLL_MS = 3000;
+/** The backend refuses a second code to the same address within 60 s (OTP_SEND_COOLDOWN_SECONDS). */
+const RESEND_SECONDS = 60;
 
 /** Why the code (or password) check refused the setup request. */
 function stepUpErrorMessage(e: ApiResponseError | unknown): string {
@@ -78,8 +82,13 @@ function proofFor(identity: StepUpIdentity, code: string, password: string): Set
 export default function PasskeySetup(props: {
   status: WalletStatus | null | undefined;
   onDone: () => void;
+  /**
+   * The account has no email or phone, so no code can be sent. Given by the
+   * shell gate: steps aside and opens Support, where we add a contact.
+   */
+  onContactSupport?: () => void;
 }) {
-  const { status, onDone } = props;
+  const { status, onDone, onContactSupport } = props;
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>({ kind: "intro" });
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +104,11 @@ export default function PasskeySetup(props: {
   const [password, setPassword] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /** When the last code went out; drives the resend countdown. */
+  const [sentAt, setSentAt] = useState<number | null>(null);
   const [preparing, setPreparing] = useState(false);
+  /** No email or phone on the account: no code can be sent. */
+  const [noContact, setNoContact] = useState(false);
   /** Set while the passkey is made and waiting for a corrected code. */
   const retryRef = useRef<{ resolve: (p: SetupStepUp) => void; reject: (e: Error) => void } | null>(null);
 
@@ -111,6 +124,7 @@ export default function PasskeySetup(props: {
     setCodeError(null);
     try {
       await sendOTPMutation.mutateAsync(who.kind === "email" ? { email: who.email } : { phoneNumber: who.phoneNumber });
+      setSentAt(Date.now());
     } catch (e) {
       setCodeError(sendErrorMessage(e));
     } finally {
@@ -118,33 +132,46 @@ export default function PasskeySetup(props: {
     }
   };
 
+  /**
+   * Who gets the code: the account's own email, else its phone (from
+   * /v1/me). Shows the right message and returns null when there is none.
+   */
+  const resolveIdentity = async (): Promise<{ who: StepUpIdentity } | { message: string }> => {
+    const user = userQuery.data ?? (await userQuery.refetch()).data;
+    const who = stepUpIdentityFor(user);
+    if (!who) return { message: "We couldn't load your account details. Refresh the page and try again." };
+    // Username-only accounts: a password is not accepted as the proof
+    // (it is the same credential as the session), so don't make a
+    // passkey on the device that the backend will refuse.
+    if (who.kind === "password") {
+      setNoContact(true);
+      return { message: PASSKEY_SETUP_CONTACT_MESSAGE };
+    }
+    return { who };
+  };
+
+  /** Open the code step for `who` and send the first code. */
+  const askForCode = async (who: StepUpIdentity) => {
+    setIdentity(who);
+    setCode("");
+    setPassword("");
+    setCodeError(null);
+    setPhase({ kind: "code" });
+    await sendCode(who);
+  };
+
   const start = async () => {
     setError(null);
+    setNoContact(false);
     if (!setupNeedsStepUp(status)) {
       await run(undefined);
       return;
     }
     setPreparing(true);
     try {
-      const user = userQuery.data ?? (await userQuery.refetch()).data;
-      const who = stepUpIdentityFor(user);
-      if (!who) {
-        setError("We couldn't load your account details. Refresh the page and try again.");
-        return;
-      }
-      // Username-only accounts: a password is not accepted as the proof
-      // (it is the same credential as the session), so don't make a
-      // passkey on the device that the backend will refuse.
-      if (who.kind === "password") {
-        setError(PASSKEY_SETUP_CONTACT_MESSAGE);
-        return;
-      }
-      setIdentity(who);
-      setCode("");
-      setPassword("");
-      setCodeError(null);
-      setPhase({ kind: "code" });
-      await sendCode(who);
+      const r = await resolveIdentity();
+      if ("who" in r) await askForCode(r.who);
+      else setError(r.message);
     } finally {
       setPreparing(false);
     }
@@ -176,14 +203,31 @@ export default function PasskeySetup(props: {
     setPhase({ kind: "intro" });
   };
 
-  const retryStepUp = (e: ApiResponseError) =>
-    new Promise<SetupStepUp>((resolve, reject) => {
+  /**
+   * The server refused the setup POST's proof (wrong / expired code), or
+   * wanted a code we didn't send (PASSKEY_SETUP_CONTACT_REQUIRED, e.g. the
+   * wallet status said passkey). Either way the passkey already exists: get
+   * a code from the user and resend the same passkey with it.
+   */
+  const retryStepUp = async (e: ApiResponseError): Promise<SetupStepUp> => {
+    const proof = new Promise<SetupStepUp>((resolve, reject) => {
       retryRef.current = { resolve, reject };
+    });
+    if (isStepUpMissing(e)) {
+      const r = identity ? { who: identity } : await resolveIdentity();
+      if (!("who" in r)) {
+        retryRef.current = null;
+        throw new Error(r.message);
+      }
+      await askForCode(r.who);
+    } else {
       setCode("");
       setPassword("");
       setCodeError(stepUpErrorMessage(e));
       setPhase({ kind: "code" });
-    });
+    }
+    return proof;
+  };
 
   const run = async (stepUp: SetupStepUp | undefined) => {
     setError(null);
@@ -192,7 +236,8 @@ export default function PasskeySetup(props: {
       // Each attempt fetches fresh options (single-use challenge).
       const res: SetupResult = await setupPasskey(undefined, {
         confirmGesture: gesture.confirmGesture,
-        ...(stepUp ? { stepUp, retryStepUp } : {}),
+        retryStepUp,
+        ...(stepUp ? { stepUp } : {}),
       });
       if (res.status === "migrating" || res.status === "migrated") {
         const p = migrationProgress(res.chains);
@@ -267,6 +312,11 @@ export default function PasskeySetup(props: {
               {error}
             </div>
           )}
+          {noContact && onContactSupport && (
+            <ActionButton type="button" variant="ghost" className="mt-3" onClick={onContactSupport}>
+              Contact support
+            </ActionButton>
+          )}
           {!supported && (
             <div className="mt-5 rounded-xl border border-warning/35 bg-tint-pending px-3 py-2 text-[13px] text-ink">
               This browser can't create passkeys. Open Rift in an up-to-date browser on your phone or computer.
@@ -295,6 +345,7 @@ export default function PasskeySetup(props: {
           password={password}
           error={codeError}
           sending={sending}
+          sentAt={sentAt}
           onCode={setCode}
           onPassword={setPassword}
           onSubmit={submitCode}
@@ -358,17 +409,22 @@ function StepUpForm(props: {
   password: string;
   error: string | null;
   sending: boolean;
+  sentAt: number | null;
   onCode: (v: string) => void;
   onPassword: (v: string) => void;
   onSubmit: () => void;
   onResend: () => void;
   onCancel: () => void;
 }) {
-  const { identity, code, password, error, sending } = props;
+  const { identity, code, password, error, sending, sentAt } = props;
   const isPassword = identity.kind === "password";
   const length = stepUpCodeLength(identity);
   const ready = isPassword ? password.length > 0 : code.length === length;
-  const destination = identity.kind === "email" ? identity.email : identity.kind === "phone" ? identity.phoneNumber : "";
+  const destination =
+    identity.kind === "email" ? maskContact({ email: identity.email }) : identity.kind === "phone" ? maskContact({ phoneNumber: identity.phoneNumber }) : "";
+  const left = useCountdown(sentAt, RESEND_SECONDS);
+  // Email codes may hold letters; SMS codes are digits.
+  const clean = (v: string) => (identity.kind === "phone" ? v.replace(/\D/g, "") : v.toUpperCase().replace(/[^A-Z0-9]/g, ""));
 
   return (
     <form
@@ -382,15 +438,14 @@ function StepUpForm(props: {
         <ShieldCheck className="w-6 h-6 text-accent-primary" />
       </div>
       <h2 className="font-display text-[22px] font-bold text-ink leading-tight tracking-[-0.02em]">
-        {isPassword ? "Enter your password" : "Enter the code"}
+        Confirm it's you
       </h2>
       <p className="text-[14px] text-ink-2 mt-2 leading-relaxed">
         {isPassword ? (
-          <>Confirm it's you before we set up your passkey.</>
+          <>Enter your password to set up your passkey.</>
         ) : (
           <>
-            Confirm it's you before we set up your passkey. We sent a code to{" "}
-            <span className="font-medium text-accent-primary">{destination}</span>.
+            We sent a code to <span className="font-medium text-ink">{destination}</span>. Enter it to set up your passkey.
           </>
         )}
       </p>
@@ -414,7 +469,7 @@ function StepUpForm(props: {
         <div className="mt-5 flex flex-row items-center justify-center w-full">
           <InputOTP
             value={code}
-            onChange={props.onCode}
+            onChange={(v) => props.onCode(clean(v))}
             maxLength={length}
             inputMode={identity.kind === "phone" ? "numeric" : "text"}
             aria-label="Verification code"
@@ -438,14 +493,19 @@ function StepUpForm(props: {
       {!isPassword && (
         <div className="mt-4 flex flex-row items-center justify-center gap-1 text-[13px]">
           <span className="text-ink-3">Didn't get it?</span>
-          <button
-            type="button"
-            onClick={props.onResend}
-            disabled={sending}
-            className="font-semibold text-accent-primary hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {sending ? "Sending…" : "Resend code"}
-          </button>
+          {sending ? (
+            <span className="font-mono text-ink-3">Sending…</span>
+          ) : left > 0 ? (
+            <span className="font-mono text-ink-3" data-testid="resend-countdown">{`Resend code in ${left}s`}</span>
+          ) : (
+            <button
+              type="button"
+              onClick={props.onResend}
+              className="font-semibold text-accent-primary hover:opacity-80"
+            >
+              Resend code
+            </button>
+          )}
         </div>
       )}
 
@@ -459,6 +519,24 @@ function StepUpForm(props: {
       </div>
     </form>
   );
+}
+
+/** Whole seconds left of `seconds` since `since` (0 when nothing was sent). */
+function useCountdown(since: number | null, seconds: number): number {
+  const calc = () => (since === null ? 0 : Math.max(0, Math.ceil(seconds - (Date.now() - since) / 1000)));
+  const [left, setLeft] = useState(calc);
+  useEffect(() => {
+    setLeft(calc());
+    if (since === null) return;
+    const id = window.setInterval(() => {
+      const n = calc();
+      setLeft(n);
+      if (n <= 0) window.clearInterval(id);
+    }, 1000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [since, seconds]);
+  return left;
 }
 
 function MigrationProgress({ walletAddress, chains }: { walletAddress: string; chains: ChainMigration[] }) {

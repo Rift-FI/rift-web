@@ -95,6 +95,11 @@ export interface MockState {
    * requirePasskeySetupStepUp → verifyOtp.
    */
   requireSetupOtp: boolean;
+  /**
+   * Server-side wallet mode for the step-up, when it differs from what
+   * /v1/wallet/status shows the client (a stale status).
+   */
+  serverMode?: string;
   /** The code the mock "sent". */
   setupOtp: string;
   /** GET /v1/me user. */
@@ -418,8 +423,16 @@ export async function installPasskeyBackend(page: Page, state: MockState): Promi
       return json(route, 200, state.passkeys);
     }
     if (path.endsWith("/v1/wallet/passkeys") && method === "POST") {
-      if (state.requireSetupOtp && state.walletStatus?.mode !== "passkey") {
+      if (state.requireSetupOtp && (state.serverMode ?? state.walletStatus?.mode) !== "passkey") {
         const u = state.user;
+        // requirePasskeySetupStepUp: no email/phone in the body at all.
+        if (!body.email && !body.phoneNumber) {
+          return json(route, 400, {
+            message: "Verify your email or phone number to set up a passkey.",
+            code: "PASSKEY_SETUP_CONTACT_REQUIRED",
+            requiresOTP: true,
+          });
+        }
         const mine =
           (body.email && body.email === u.email) || (body.phoneNumber && body.phoneNumber === u.phoneNumber);
         if ((body.email || body.phoneNumber) && !mine) {

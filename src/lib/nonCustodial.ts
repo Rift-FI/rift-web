@@ -96,6 +96,8 @@ export async function riftRequest<T>(
   return { status: res.status, data: json as T };
 }
 
+const STEP_UP_BODY_CODES = new Set(["PASSKEY_SETUP_CONTACT_REQUIRED", "WEAK_PASSWORD_LOCKED", "PASSWORD_LOGIN_DISABLED"]);
+
 function apiError(status: number, json: unknown, url: string): ApiResponseError {
   const deviceCode = (json as { error?: string } | null)?.error;
   if (deviceCode === "DEVICE_NOT_TRUSTED" || deviceCode === "DEVICE_PROOF_INVALID") {
@@ -116,9 +118,13 @@ function apiError(status: number, json: unknown, url: string): ApiResponseError 
   // Surfacing it as `code` keeps the machine-readable reason available
   // without changing the message any existing caller already shows.
   const reason = typeof b.reason === "string" ? b.reason : undefined;
+  // Step-up refusals carry their reason in `code` (requirePasskeySetupStepUp,
+  // verifyOtp). Without it the setup screen can't tell "send a code" from
+  // "wrong code".
+  const stepUpCode = typeof b.code === "string" && STEP_UP_BODY_CODES.has(b.code) ? b.code : undefined;
   return new ApiResponseError(friendlyPasskeyError(code) ?? raw, {
     status,
-    code: code ?? reason,
+    code: code ?? reason ?? stepUpCode,
     requestId: typeof b.requestId === "string" ? b.requestId : undefined,
     // Step-up OTP refusals (verifyOtp) are 400/429 with requiresOTP: true.
     requiresOTP: b.requiresOTP === true,

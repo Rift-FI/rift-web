@@ -139,6 +139,15 @@ export function isStepUpRejection(e: unknown): e is ApiResponseError {
   return e.status === 400 && /password|user not found/i.test(e.message);
 }
 
+/**
+ * The setup POST went without a code and the server wants one
+ * (400 PASSKEY_SETUP_CONTACT_REQUIRED). Like a wrong code, it is refused
+ * before the passkey is stored, so the same passkey can be resent with one.
+ */
+export function isStepUpMissing(e: unknown): e is ApiResponseError {
+  return e instanceof ApiResponseError && e.code === "PASSKEY_SETUP_CONTACT_REQUIRED";
+}
+
 export interface RegisterHooks {
   /**
    * Called when the browser refused the possession prompt for lack of a
@@ -149,8 +158,9 @@ export interface RegisterHooks {
   /** Sent with the setup POST (first passkey only). See SetupStepUp. */
   stepUp?: SetupStepUp;
   /**
-   * The step-up was refused. Resolve with a new proof (the user typed a new
-   * code) to resend the SAME passkey; reject to give up.
+   * The step-up was refused, or it was left out and the server asked for
+   * it. Resolve with a new proof (the user typed a code) to resend the SAME
+   * passkey; reject to give up.
    */
   retryStepUp?: (error: ApiResponseError) => Promise<SetupStepUp>;
 }
@@ -237,9 +247,10 @@ async function registerPasskey(
         }));
         break;
       } catch (e) {
-        // Wrong or expired code: ask for a new one and resend this same
-        // passkey, so a typo doesn't leave an unused passkey on the device.
-        if (stepUp && hooks.retryStepUp && isStepUpRejection(e)) {
+        // Wrong or expired code, or no code when the server wants one: ask
+        // for one and resend this same passkey, so a typo doesn't leave an
+        // unused passkey on the device.
+        if (hooks.retryStepUp && (stepUp ? isStepUpRejection(e) : isStepUpMissing(e))) {
           stepUp = await hooks.retryStepUp(e);
           continue;
         }
