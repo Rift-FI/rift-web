@@ -11,7 +11,6 @@ import { ChainLogo, Picker } from "@/v2/ui/picker";
 import {
   LP_ASSETS,
   LP_CHAINS,
-  LP_DEPOSIT_ADDRESS,
   chainLabel,
   fmtDate,
   fmtUsd,
@@ -35,7 +34,20 @@ function riftAddress(me: LpMe) {
 }
 
 /** Pay from the Rift balance with the usual two-phase passkey send. */
-function RiftWalletDeposit({ chain, asset, onSent, onBack }: { chain: string; asset: LpAsset; onSent: (hash: string) => void; onBack: () => void }) {
+function RiftWalletDeposit({
+  chain,
+  asset,
+  address,
+  onSent,
+  onBack,
+}: {
+  chain: string;
+  asset: LpAsset;
+  /** The pool address the backend advertises (the vault). Never a hardcoded fallback. */
+  address: string;
+  onSent: (hash: string) => void;
+  onBack: () => void;
+}) {
   const amountId = useId();
   const { data: balance } = useAggregateBalance({ currency: "USD" });
   const available = balance?.breakdown.find((b) => b.token === asset && b.chain === chain)?.amount ?? 0;
@@ -47,8 +59,8 @@ function RiftWalletDeposit({ chain, asset, onSent, onBack }: { chain: string; as
   const amountError = amount && !(amt > 0) ? "Enter an amount" : amt > max + 1e-9 ? `You have ${max.toLocaleString()} ${asset} on ${chainLabel(chain)}` : null;
 
   const send = async () => {
-    if (!(amt > 0) || amountError) return;
-    const lock = checkAndSetTransactionLock("send", amt, LP_DEPOSIT_ADDRESS, asset);
+    if (!(amt > 0) || amountError || !address) return;
+    const lock = checkAndSetTransactionLock("send", amt, address, asset);
     if (lock) {
       setError(lock);
       return;
@@ -56,7 +68,7 @@ function RiftWalletDeposit({ chain, asset, onSent, onBack }: { chain: string; as
     setBusy(true);
     setError(null);
     try {
-      const res = await commitTransaction({ chain, token: asset, recipient: LP_DEPOSIT_ADDRESS, amount: String(amt) });
+      const res = await commitTransaction({ chain, token: asset, recipient: address, amount: String(amt) });
       onSent(res.hash);
     } catch (e: any) {
       setError(e?.message || "The transfer didn't go through.");
@@ -95,7 +107,7 @@ function RiftWalletDeposit({ chain, asset, onSent, onBack }: { chain: string; as
         />
       </Field>
       <p className="text-[13px] text-ink-3">
-        Sends to the pool address <span className="font-mono">{shortHash(LP_DEPOSIT_ADDRESS, 6, 4)}</span>. You{"’"}ll confirm with your passkey, then we register the
+        Sends to the pool address <span className="font-mono">{shortHash(address, 6, 4)}</span>. You{"’"}ll confirm with your passkey, then we register the
         deposit for you.
       </p>
       {error && (
@@ -107,7 +119,7 @@ function RiftWalletDeposit({ chain, asset, onSent, onBack }: { chain: string; as
         <Button variant="ghost" onClick={onBack} disabled={busy}>
           Back
         </Button>
-        <Button onClick={send} disabled={busy || !(amt > 0) || !!amountError} data-testid="lp-rift-send">
+        <Button onClick={send} disabled={busy || !address || !(amt > 0) || !!amountError} data-testid="lp-rift-send">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-4 w-4" aria-hidden="true" />}
           {busy ? "Confirm with your passkey…" : `Deposit ${amt > 0 ? amt.toLocaleString() : ""} ${asset}`}
         </Button>
@@ -152,7 +164,7 @@ export function CryptoDepositSheet({ open, onClose, session, pool, me }: { open:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LpDeposit | null>(null);
-  const address = pool?.depositAddress || LP_DEPOSIT_ADDRESS;
+  const address = pool?.depositAddress || "";
   const from = session.kind === "wallet" ? session.address : riftAddress(me);
 
   useEffect(() => {
@@ -215,12 +227,17 @@ export function CryptoDepositSheet({ open, onClose, session, pool, me }: { open:
             <RiftWalletDeposit
               chain={chain}
               asset={asset}
+              address={address}
               onBack={() => setStage("address")}
               onSent={(h) => {
                 setStage("sending");
                 submit(h);
               }}
             />
+          ) : !address ? (
+            <p className="flex items-center gap-2 text-[13px] text-ink-3" data-testid="lp-address-loading">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading the deposit address…
+            </p>
           ) : (
             <>
               <div className="rounded-lg border border-hairline p-4" data-testid="lp-deposit-address">
@@ -238,7 +255,9 @@ export function CryptoDepositSheet({ open, onClose, session, pool, me }: { open:
                       </code>
                       <CopyButton value={address} label="Copy deposit address" />
                     </div>
-                    <p className="mt-2 text-[12.5px] text-ink-3">Same address on Base, Ethereum, Polygon and Arbitrum.</p>
+                    {chains.length > 1 && (
+                      <p className="mt-2 text-[12.5px] text-ink-3">Same address on {chains.map((c) => c.label).join(", ")}.</p>
+                    )}
                   </div>
                 </div>
               </div>

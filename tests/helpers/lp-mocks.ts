@@ -7,7 +7,7 @@ import type { Page, Route } from "@playwright/test";
  */
 
 export const LP_WALLET = "0xAbC0000000000000000000000000000000001234";
-export const DEPOSIT_ADDRESS = "0x98a4BA4dea75F43a617E9753c0e38521391021b8";
+export const DEPOSIT_ADDRESS = "0x3400d7aD28AdBbc3918f190C2034d1ED912BeC63";
 export const TERMS_VERSION = "lp-2026-11-v3";
 
 const DAY = 86_400_000;

@@ -10,7 +10,6 @@ import { riftRequest } from "@/lib/nonCustodial";
 
 /* ── Constants ─────────────────────────────────────────────────────── */
 
-export const LP_DEPOSIT_ADDRESS = "0x98a4BA4dea75F43a617E9753c0e38521391021b8";
 export const LP_TERMS_VERSION = "lp-2026-11-v3";
 export const LP_FEE_RATE = 0.003; // 0.30% of pool-using volume
 export const LP_LOCK_DAYS = 30;
@@ -215,7 +214,9 @@ export function normalisePool(raw: any): LpPool {
     lpFees30dUsd: num(p.lpFees30dUsd),
     turnover30d: num(p.turnover30d),
     estApy: num(p.estApy),
-    depositAddress: p.depositAddress || LP_DEPOSIT_ADDRESS,
+    // Only ever the address the backend advertises (the vault on Base). No
+    // fallback: the old hardcoded partner wallet sent LP money to Pretium.
+    depositAddress: typeof p.depositAddress === "string" ? p.depositAddress : "",
     chains: arr(p.chains).length ? arr(p.chains).map((c) => String(c).toUpperCase()) : LP_CHAINS.map((c) => c.id),
     assets: arr(p.assets).length ? arr(p.assets).map((a) => String(a).toUpperCase()) : [...LP_ASSETS],
     lockDays: num(p.lockDays) ?? LP_LOCK_DAYS,
