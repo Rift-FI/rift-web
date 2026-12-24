@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Fingerprint, Loader2, Plus } from "lucide-react";
+import { AlertTriangle, Check, Fingerprint, Loader2, Pencil, Plus } from "lucide-react";
 import { WithdrawProvider, useWithdraw, type WithdrawStep } from "./context";
 import useUser from "@/hooks/data/use-user";
 import useUpdateUser from "@/hooks/data/use-update-user";
@@ -13,11 +13,12 @@ import { markAccountDeployed } from "@/hooks/wallet/use-account-deployed";
 import { addPendingWithdrawal } from "@/lib/pending-withdrawal";
 import { useOfframpStatus } from "@/v2/lib/offramp-status";
 import PaymentAccountSetup from "@/components/ui/payment-account-setup";
-import { Button, EmptyState, Page, PageHeader, Row, Skeleton } from "@/v2/ui";
+import { Button, EmptyState, Row, Skeleton } from "@/v2/ui";
 import { FlowSection, SectionActions, type SectionState } from "@/v2/ui/flow";
 import { ReceiptCard } from "@/v2/ui/receipt";
 import { AmountStep, OfframpSourceStep, QuoteRows, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
 import { MicroLabel } from "@/v2/ui/brand";
+import { SheetModal, useCloseSheet } from "@/v2/ui/sheet-modal";
 
 type SectionKey = "account" | "source" | "amount" | "review";
 const SECTION_OF: Record<WithdrawStep, SectionKey> = { source: "source", amount: "amount", confirmation: "review", success: "review" };
@@ -35,10 +36,28 @@ function describeAccount(raw?: string) {
       // Masked, for display on the review/success surfaces (never the account
       // summary, which keeps the full identifier).
       masked: `${a.institution || "Account"}${last4 ? ` •••• ${last4}` : ""}`,
+      name: a.accountName ? String(a.accountName) : "",
     };
   } catch {
-    return { currency: "KES" as SupportedCurrency, label: "Account configured", masked: "Account configured" };
+    return { currency: "KES" as SupportedCurrency, label: "Account configured", masked: "Account configured", name: "" };
   }
+}
+
+/** Compact "TO · account" chip above the amount (mobile DestChip); opens the saved-account editor. */
+function DestChip({ label, onEdit }: { label: string; onEdit: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      data-testid="withdraw-account-chip"
+      aria-label={`To ${label}. Change account`}
+      className="mb-4 inline-flex max-w-full items-center gap-2 rounded-full border border-hairline bg-surface-subtle py-1.5 pl-3 pr-2.5 transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid cursor-pointer"
+    >
+      <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink-3">To</span>
+      <span className="min-w-0 truncate text-[13.5px] font-semibold text-ink">{label}</span>
+      <Pencil className="h-3.5 w-3.5 flex-shrink-0 text-ink-3" aria-hidden="true" />
+    </button>
+  );
 }
 
 interface WithdrawReceipt {
@@ -166,9 +185,8 @@ function WithdrawFlow() {
           <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-success/12 text-success">
             <Check className="h-[30px] w-[30px]" strokeWidth={2.5} aria-hidden="true" />
           </div>
-          <MicroLabel className="mt-4 text-ink-3">{settled ? "Withdrawal complete" : "Withdrawal sent"}</MicroLabel>
-          <h2 className="mt-1.5 font-display text-[28px] font-extrabold leading-[30px] tracking-[-0.02em] text-ink">
-            {settled ? "Done." : "Sent."}
+          <h2 className="mt-4 font-sans text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-ink">
+            {settled ? "Withdrawal complete" : "Withdrawal sent"}
           </h2>
           <p className="mt-2 break-words text-[14px] font-semibold text-ink-2 tabular-numeric">
             {money(receipt.currency, receipt.amount)} · {account?.masked || receipt.source}
@@ -243,6 +261,7 @@ function WithdrawFlow() {
         summary={withdrawData.amount ? money(currency, withdrawData.amount) : undefined}
         onEdit={() => setCurrentStep("amount")}
       >
+        {account && <DestChip label={account.name ? `${account.masked} · ${account.name}` : account.masked} onEdit={() => setSetupOpen(true)} />}
         <AmountStep
           currency={currency}
           initialAmount={withdrawData.amount}
@@ -269,6 +288,7 @@ function WithdrawFlow() {
         state={stateOf("source")}
         summary={sourceLabel(withdrawData.selectedSource)}
         onEdit={() => setCurrentStep("source")}
+        back={() => setCurrentStep("amount")}
       >
         <OfframpSourceStep
           currency={currency}
@@ -281,10 +301,17 @@ function WithdrawFlow() {
         />
       </FlowSection>
 
-      <FlowSection step={4} title="Review and confirm" testId="section-review" description="Check the details. Withdrawals can't be reversed." state={stateOf("review")}>
+      <FlowSection
+        step={4}
+        title="Review and confirm"
+        testId="section-review"
+        description="Check the details. Withdrawals can't be reversed."
+        state={stateOf("review")}
+        back={() => setCurrentStep("source")}
+      >
         <div className="mb-4 rounded-3xl bg-surface-subtle px-4 py-4">
           <MicroLabel>You withdraw</MicroLabel>
-          <p className="mt-1.5 font-display text-[32px] font-extrabold leading-none tracking-[-0.02em] text-ink tabular-numeric">
+          <p className="mt-1.5 font-sans text-[32px] font-extrabold leading-none tracking-[-0.02em] text-ink tabular-numeric">
             {money(currency, withdrawData.amount || 0)}
           </p>
           <p className="mt-2 text-[13px] font-medium text-ink-3">to {account?.masked}</p>
@@ -348,13 +375,17 @@ function WithdrawFlow() {
   );
 }
 
+/**
+ * Withdraw: a bottom-sheet modal over Home, like mobile. One step at a time:
+ * Amount (the saved account rides along as a chip) → Pay from → Review.
+ */
 export default function Withdraw() {
+  const close = useCloseSheet();
   return (
     <WithdrawProvider>
-      <Page width="narrow">
-        <PageHeader title="Withdraw" description="Move money from your balance to your own mobile money or bank account." />
+      <SheetModal title="Withdraw" onClose={close} testId="withdraw-sheet">
         <WithdrawFlow />
-      </Page>
+      </SheetModal>
     </WithdrawProvider>
   );
 }

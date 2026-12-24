@@ -162,7 +162,7 @@ export function OnrampOrderView({ initial, onNew }: { initial: OnrampOrderFull; 
       )}
 
       {status === "processing" && (
-        <div className="flex items-start gap-3 rounded-2xl bg-lime-soft px-4 py-4" role="status">
+        <div className="flex items-start gap-3 rounded-2xl bg-teal-50 px-4 py-4" role="status">
           <Loader2 className="mt-0.5 h-5 w-5 flex-shrink-0 animate-spin text-accent-primary" aria-hidden="true" />
           <div>
             <p className="text-[15px] font-semibold text-ink">{underReview ? "Payment received, under review" : "Payment received"}</p>

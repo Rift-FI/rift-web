@@ -3,7 +3,6 @@ import { useNavigate, useParams } from "react-router";
 import rift from "@/lib/rift";
 import ApprovalCard from "./approval-card";
 import PasskeySetupGate from "@/components/passkey/passkey-setup-gate";
-import { Blob } from "@/v2/ui/brand";
 import { POST_LOGIN_REDIRECT_KEY } from "./redirect";
 
 /**
@@ -46,8 +45,6 @@ export default function ApprovePage() {
         </button>
       </header>
       <main className="relative flex flex-col items-center overflow-hidden px-4 py-10 sm:py-16">
-        <Blob color="violet" variant={1} size={360} className="absolute -right-28 -top-16" opacity={0.12} />
-        <Blob color="lime" variant={2} size={300} className="absolute -bottom-24 -left-24" opacity={0.1} />
         <div className="relative z-10 w-full max-w-[480px]">
           <ApprovalCard id={id} />
         </div>

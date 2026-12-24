@@ -9,7 +9,6 @@
  * estimate and the balance gate. Only the presentation changed.
  */
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ArrowLeftRight, Check, Wallet } from "lucide-react";
@@ -23,7 +22,7 @@ import { SOURCE_CONFIGS, type OfframpSource } from "@/features/withdraw/context"
 import { affordability, totalRequired } from "@/lib/affordability";
 import { Button, EmptyState, Field, INPUT_CLASS, Row, Rows, Skeleton } from "@/v2/ui";
 import { OptionTile, SectionActions } from "@/v2/ui/flow";
-import { Doodle, Keypad, MicroLabel, PosterTitle, TYPE, usePrefersReducedMotion } from "@/v2/ui/brand";
+import { Keypad, MicroLabel, TYPE } from "@/v2/ui/brand";
 import { SmartSourcePicker, sourceKey, useSources, type SourceOption } from "./source-picker";
 import { cn } from "@/lib/utils";
 
@@ -417,17 +416,7 @@ export function QuoteRows({ quote, currency, receiveLabel, extra, footer }: { qu
   );
 }
 
-/* ── Success takeover (brand §6) — exported, shared pattern ─────────── */
-
-/** Decorative burst / sparkles scattered across the lime takeover. Original
- *  SVG doodles only (never emoji); static under prefers-reduced-motion. */
-const CELEBRATION: { kind: "sparkle" | "star" | "burst"; color: "violet" | "cream" | "midnight"; top: string; left: string; size: number; rotate: number }[] = [
-  { kind: "burst", color: "midnight", top: "7%", left: "14%", size: 30, rotate: 0 },
-  { kind: "star", color: "violet", top: "15%", left: "80%", size: 26, rotate: -12 },
-  { kind: "sparkle", color: "cream", top: "33%", left: "9%", size: 22, rotate: 0 },
-  { kind: "sparkle", color: "midnight", top: "58%", left: "87%", size: 20, rotate: 0 },
-  { kind: "star", color: "cream", top: "74%", left: "13%", size: 24, rotate: 10 },
-];
+/* ── Success (brand v3) — exported, shared pattern ─────────────────── */
 
 export interface SuccessAction {
   label: ReactNode;
@@ -436,12 +425,11 @@ export interface SuccessAction {
 }
 
 /**
- * Full-bleed lime success takeover (brand §6), rendered in a portal over the
- * whole shell: a mascot in the success pose, the poster headline in midnight
- * ("Sent."), the amount + recipient summary, the finished receipt, and the
- * flow's own done/again actions. Every money flow — send to a handle, wallet
- * send, payout, withdraw, add-funds — shows the same celebration so success
- * reads the same everywhere.
+ * The calm success moment every money flow shares — send to a handle, wallet
+ * send, payout — rendered IN PLACE (inside the Send sheet, like mobile's
+ * SendSuccess): a success-tint well with a check, a plain title, the amount and
+ * recipient, the finished receipt, and the flow's own done/again actions. No
+ * lime takeover, doodles or poster headline (mobile v3).
  *
  * Presentation ONLY: it shows a result that already happened. It never
  * submits, finalizes or retries anything — the flow owns that and is already
@@ -450,7 +438,7 @@ export interface SuccessAction {
  * immediately present.
  */
 export function SuccessTakeover({
-  title = "Sent.",
+  title = "Sent",
   amount,
   detail,
   receipt,
@@ -459,7 +447,7 @@ export function SuccessTakeover({
   note,
   testId = "success-takeover",
 }: {
-  /** Poster headline, midnight on lime. Defaults to "Sent." */
+  /** Plain headline. Defaults to "Sent". */
   title?: string;
   /** Big amount line under the headline. */
   amount?: ReactNode;
@@ -475,89 +463,40 @@ export function SuccessTakeover({
   note?: ReactNode;
   testId?: string;
 }) {
-  const reduced = usePrefersReducedMotion();
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <div
-      data-testid={testId}
-      role="status"
-      aria-live="polite"
-      className="fixed inset-0 z-[90] overflow-y-auto"
-      style={{ background: "var(--color-lime)", color: "var(--color-midnight)" }}
-    >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        {CELEBRATION.map((c, i) => (
-          <span
-            key={i}
-            className={cn("absolute", !reduced && "animate-in fade-in zoom-in duration-500")}
-            style={{ top: c.top, left: c.left, transform: `rotate(${c.rotate}deg)` }}
-          >
-            <Doodle kind={c.kind} color={c.color} size={c.size} />
-          </span>
-        ))}
-      </div>
-
-      <div className="relative mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(3rem,env(safe-area-inset-top))]">
-        <div
-          aria-hidden="true"
-          className="flex h-[88px] w-[88px] items-center justify-center rounded-full"
-          style={{ background: "var(--color-midnight)" }}
-        >
-          <Check className="h-11 w-11" strokeWidth={2.5} style={{ color: "var(--color-lime)" }} />
+  // Old callers pass the poster form ("Sent.", "Done."): show it plainly.
+  const heading = title.replace(/\.$/, "");
+  return (
+    <div data-testid={testId} role="status" aria-live="polite" className="mx-auto w-full max-w-[520px]">
+      <section className="flex flex-col items-center pb-2 pt-2 text-center">
+        <div aria-hidden="true" className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-success/12 text-success">
+          <Check className="h-[30px] w-[30px]" strokeWidth={2.5} />
         </div>
-        <MicroLabel className="mt-5" style={{ color: "var(--color-midnight)", opacity: 0.55 }}>
-          DONE
-        </MicroLabel>
-        <PosterTitle size="display-xl" className="mt-2 text-center" style={{ color: "var(--color-midnight)" }}>
-          {title}
-        </PosterTitle>
+        <h2 className="mt-4 font-sans text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-ink">{heading}</h2>
         {amount != null && (
-          <p className="mt-4 text-center tabular-numeric" style={{ ...TYPE["display-m"], color: "var(--color-midnight)" }}>
+          <p className="mt-2 text-center font-extrabold text-ink tabular-numeric" style={{ ...TYPE["display-m"] }}>
             {amount}
           </p>
         )}
-        {detail != null && (
-          <p className="mt-1 text-center text-[15px] font-semibold" style={{ color: "var(--color-midnight)", opacity: 0.72 }}>
-            {detail}
-          </p>
-        )}
+        {detail != null && <p className="mt-1 break-words text-center text-[14px] font-semibold text-ink-2">{detail}</p>}
+      </section>
 
-        {receipt && <div className="mt-7 w-full">{receipt}</div>}
-        {note != null && (
-          <p className="mt-3 text-center text-[12.5px]" style={{ color: "var(--color-midnight)", opacity: 0.6 }}>
-            {note}
-          </p>
-        )}
+      {receipt && <div className="mt-5 w-full">{receipt}</div>}
+      {note != null && <p className="mt-3 text-center text-[12.5px] text-ink-3">{note}</p>}
 
-        {(primary || secondary) && (
-          <div className="mt-6 flex w-full flex-col gap-2 sm:flex-row-reverse">
-            {primary && (
-              <button
-                type="button"
-                onClick={primary.onClick}
-                data-testid={primary.testId}
-                className="inline-flex h-14 flex-1 items-center justify-center rounded-pill border-2 border-midnight text-[16px] font-bold shadow-hard transition-transform active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer"
-                style={{ background: "var(--color-midnight)", color: "var(--color-cream)" }}
-              >
-                {primary.label}
-              </button>
-            )}
-            {secondary && (
-              <button
-                type="button"
-                onClick={secondary.onClick}
-                data-testid={secondary.testId}
-                className="inline-flex h-14 flex-1 items-center justify-center rounded-pill border-2 border-midnight text-[16px] font-bold transition-transform active:translate-x-[2px] active:translate-y-[2px] cursor-pointer"
-                style={{ background: "transparent", color: "var(--color-midnight)" }}
-              >
-                {secondary.label}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
+      {(primary || secondary) && (
+        <div className="mt-5 flex w-full flex-col gap-2 sm:flex-row-reverse">
+          {primary && (
+            <Button size="lg" block onClick={primary.onClick} data-testid={primary.testId}>
+              {primary.label}
+            </Button>
+          )}
+          {secondary && (
+            <Button size="lg" block variant="secondary" onClick={secondary.onClick} data-testid={secondary.testId}>
+              {secondary.label}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useRef } from "react";
 import { Check, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./index";
+import { SheetStep, useInSheet } from "./sheet-modal";
 
 export type SectionState = "done" | "active" | "upcoming";
 
@@ -20,6 +21,7 @@ export function FlowSection({
   onEdit,
   children,
   testId,
+  back,
 }: {
   step: number;
   /** Total number of steps, for the mono `STEP n / N` micro-label. */
@@ -31,7 +33,13 @@ export function FlowSection({
   onEdit?: () => void;
   children?: ReactNode;
   testId?: string;
+  /**
+   * Inside a SheetModal only: the step's back arrow (mobile WizardShell).
+   * Omit for the first step, or when the previous step is skipped.
+   */
+  back?: () => void;
 }) {
+  const inSheet = useInSheet();
   const ref = useRef<HTMLElement>(null);
   const first = useRef(true);
   // Bring the newly active section into view as the user moves through the
@@ -43,6 +51,21 @@ export function FlowSection({
     }
     if (state === "active") ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [state]);
+
+  // In a sheet the flow shows ONE step at a time, like mobile: no numbered
+  // accordion, no step counter, done and upcoming steps are not rendered.
+  // Same section/aria-label/testid, so the flow's own logic is untouched.
+  if (inSheet) {
+    if (state !== "active") return null;
+    return (
+      <section ref={ref} aria-label={title} data-testid={testId} data-state={state}>
+        <SheetStep title={title} onBack={back}>
+          {description ? <p className="-mt-2.5 mb-4 text-[13.5px] leading-snug text-ink-3">{description}</p> : null}
+          {children}
+        </SheetStep>
+      </section>
+    );
+  }
 
   return (
     <section

@@ -1,5 +1,6 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { SheetOriginContext } from "@/v2/ui/sheet-modal";
 import { usePWAShortcuts } from "@/hooks/use-pwa-shortcuts";
 import Splash from "@/v2/pages/splash";
 import { LP_ORIGIN, isLpHost, isProdWalletHost } from "@/v2/lib/lpHost";
@@ -91,6 +92,53 @@ function LpHostRoutes() {
   );
 }
 
+/** Home quick actions that open as a bottom sheet over Home (mobile parity). */
+const SHEET_PATHS = ["/app/send", "/app/add-funds", "/app/withdraw", "/app/advanced"];
+const isSheetPath = (p: string) => SHEET_PATHS.includes(p.replace(/\/$/, ""));
+
+/**
+ * /app and its sheet routes. Home stays mounted underneath (inert and hidden
+ * from assistive tech while a sheet is up) and the flow renders in the
+ * <Outlet/> as a SheetModal: the web version of mobile's transparent modals.
+ * A direct link to /app/send?method=… still works: Home renders behind it.
+ */
+function HomeWithSheets() {
+  const { pathname } = useLocation();
+  const sheetOpen = isSheetPath(pathname);
+  const homeRef = useRef<HTMLDivElement>(null);
+  // Opened from Home in this session? Then closing is history back; a
+  // direct link closes onto /app instead (there is nothing behind it).
+  const prev = useRef<string | null>(null);
+  const [fromHome, setFromHome] = useState(false);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = pathname;
+    if (!isSheetPath(pathname)) setFromHome(false);
+    else if (was !== null && !isSheetPath(was)) setFromHome(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    const el = homeRef.current;
+    if (!el) return;
+    if (sheetOpen) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+  }, [sheetOpen]);
+
+  return (
+    <>
+      <div ref={homeRef} aria-hidden={sheetOpen || undefined}>
+        <Home />
+      </div>
+      <SheetOriginContext.Provider value={{ fromHome }}>
+        {/* Own boundary: Home stays put while a sheet's chunk loads. */}
+        <Suspense fallback={null}>
+          <Outlet />
+        </Suspense>
+      </SheetOriginContext.Provider>
+    </>
+  );
+}
+
 /** Keep the query string when redirecting old URLs. */
 function Redirect({ to }: { to: string }) {
   const { search } = useLocation();
@@ -141,12 +189,16 @@ export default function PageContainer() {
           </ConsoleShell>
         }
       >
-      <Route path="/app" element={<Home />} />
+      {/* Home + the four quick actions, which open as sheets over it. */}
+      <Route path="/app" element={<HomeWithSheets />}>
+        <Route index element={null} />
+        <Route path="send" element={<Send />} />
+        <Route path="withdraw" element={<Withdraw />} />
+        <Route path="add-funds" element={<AddFunds />} />
+        <Route path="advanced" element={<Advanced />} />
+      </Route>
       <Route path="/app/payments" element={<Payments />} />
-      <Route path="/app/send" element={<Send />} />
-      <Route path="/app/withdraw" element={<Withdraw />} />
       <Route path="/app/convert" element={<Convert />} />
-      <Route path="/app/add-funds" element={<AddFunds />} />
       <Route path="/app/request" element={<RequestRedirect />} />
       <Route path="/app/receive" element={<Navigate to="/app/add-funds?tab=address" replace />} />
       <Route path="/app/payment-links" element={<PaymentLinks />} />
@@ -157,7 +209,6 @@ export default function PageContainer() {
       {/* Partner dashboard device-link approval. Inside the shell so the
           signed-in nav stays visible; the QR still deep-links to /link-partner. */}
       <Route path="/link-partner" element={<PartnerLink />} />
-      <Route path="/app/advanced" element={<Advanced />} />
       <Route path="/app/advanced/assets" element={<Assets />} />
       {/* Swap was removed: Move funds replaces it. */}
       <Route path="/app/advanced/swap" element={<Redirect to="/app/convert" />} />

@@ -41,7 +41,9 @@ import { cn } from "@/lib/utils";
 
 /* ── Raw palette (theme-independent) ───────────────────────────────── */
 
-const LIME = "var(--color-lime)";
+// Brand v3: the old decorative lime is the cyan action fill. Lime proper is
+// reserved for incoming money / success (text-success, bg-lime-soft).
+const LIME = "var(--color-accent-solid)";
 const VIOLET = "var(--color-violet)";
 const CREAM = "var(--color-cream)";
 const MIDNIGHT = "var(--color-midnight)";
@@ -119,50 +121,12 @@ export function Emphasis({
   color?: AccentColor;
   className?: string;
 }) {
-  const stroke = color === "violet" ? VIOLET : LIME;
-
-  if (mark === "color") {
-    return (
-      <span className={cn("whitespace-nowrap", className)} style={{ color: stroke }}>
-        {children}
-      </span>
-    );
-  }
-
-  return (
-    <span className={cn("relative inline-block whitespace-nowrap", className)}>
-      <span className="relative z-[1]">{children}</span>
-      {mark === "ellipse" ? (
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          viewBox="0 0 200 80"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute z-0"
-          style={{ inset: "-8px -14px" }}
-        >
-          <path
-            d="M20 45C10 15 90 5 150 10S205 40 180 62 40 78 22 55"
-            stroke={stroke}
-            strokeWidth={4}
-            fill="none"
-            strokeLinecap="round"
-          />
-        </svg>
-      ) : (
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          viewBox="0 0 120 12"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute left-0 z-0"
-          style={{ bottom: "-0.14em", width: "100%", height: "0.26em" }}
-        >
-          <path d="M2 9C30 3 60 2 118 5" stroke={stroke} strokeWidth={4} fill="none" strokeLinecap="round" />
-        </svg>
-      )}
-    </span>
-  );
+  // Brand v3 drops the hand-drawn ellipse / squiggle underline marks and the
+  // recolor: the emphasized word renders as plain headline text. `mark` and
+  // `color` are accepted so existing call sites keep compiling.
+  void mark;
+  void color;
+  return <span className={cn("whitespace-nowrap", className)}>{children}</span>;
 }
 
 /**
@@ -987,13 +951,13 @@ export function HoldToConfirm({
   };
 
   const baseCls = cn(
-    "relative inline-flex h-14 w-full select-none items-center justify-center overflow-hidden rounded-pill border-2 text-[16px] font-bold shadow-hard",
+    "relative inline-flex h-14 w-full select-none items-center justify-center overflow-hidden rounded-pill border border-hairline text-[16px] font-bold",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
     disabled ? "opacity-50" : "cursor-pointer",
     className,
   );
 
-  // Reduced motion: plain tap-to-confirm (lime fill, no sweep).
+  // Reduced motion: plain tap-to-confirm (cyan fill, no sweep).
   if (reduced) {
     return (
       <button
@@ -1002,7 +966,7 @@ export function HoldToConfirm({
         onClick={() => !disabled && onConfirm()}
         data-testid={testId}
         className={baseCls}
-        style={{ background: LIME, color: MIDNIGHT, borderColor: MIDNIGHT }}
+        style={{ background: LIME, color: "var(--color-on-accent)" }}
       >
         {label}
       </button>
@@ -1020,7 +984,7 @@ export function HoldToConfirm({
       data-testid={testId}
       aria-label={typeof label === "string" ? `Hold to confirm: ${label}` : "Hold to confirm"}
       className={cn(baseCls, "touch-none")}
-      style={{ background: CREAM, color: MIDNIGHT, borderColor: MIDNIGHT }}
+      style={{ background: "var(--color-surface-subtle)", color: "var(--color-ink)" }}
     >
       <span
         aria-hidden="true"

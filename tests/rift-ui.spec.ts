@@ -71,7 +71,8 @@ test.describe("navigation", () => {
       ["Activity", /\/app\/payments$/, "Activity"],
       ["Payment links", /\/app\/payment-links$/, "Payment links"],
       ["Approvals", /\/app\/approvals$/, "Approvals"],
-      ["Advanced", /\/app\/advanced$/, "Advanced"],
+      // Advanced opens the More sheet over Home (mobile parity); Escape closes it.
+      ["Advanced", /\/app\/advanced$/, "More"],
       ["Settings", /\/app\/settings$/, "Settings"],
       ["Home", /\/app$/, "Home"],
     ];
@@ -79,6 +80,10 @@ test.describe("navigation", () => {
       await sidebar.getByRole("link", { name: label, exact: true }).click();
       await expect(page).toHaveURL(url);
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeAttached();
+      if (label === "Advanced") {
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("more-sheet")).toHaveCount(0);
+      }
     }
     for (const gone of ["Sandbox", "Good morning", "Receive", "Pay"]) {
       await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
@@ -272,15 +277,21 @@ test.describe("send", () => {
     await installConsoleMocks(page, { rich: true });
   });
 
-  test("one Send with six destinations", async ({ page }) => {
+  test("one Send sheet with six destinations", async ({ page }) => {
     await page.goto("/app/send");
-    const dests = page.getByTestId("send-destinations").getByRole("radio");
-    await expect(dests).toHaveCount(6);
-    for (const label of ["Rift", "Mobile", "Bank", "Till", "Paybill", "Wallet"]) await expect(page.getByRole("radio", { name: label })).toBeVisible();
-    // Rift is offered first (free and instant) but Mobile stays the default:
-    // changing a default silently re-routes habits.
-    await expect(page.getByRole("radio", { name: "Mobile" })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByRole("radio", { name: "Rift" })).toHaveAttribute("aria-checked", "false");
+    // Like mobile: the sheet opens on the destination step, nothing pre-picked.
+    const dests = page.getByTestId("send-destinations");
+    const top = ["rift", "mobile", "wallet", "bank"];
+    for (const id of top) await expect(dests.getByTestId(`destination-${id}`)).toBeVisible({ timeout: 15_000 });
+    // Rift is offered first (no fee) but nothing is silently chosen.
+    await expect(dests.getByRole("button").first()).toHaveAttribute("data-testid", "destination-rift");
+    for (const id of top) await expect(dests.getByTestId(`destination-${id}`)).toHaveAttribute("aria-pressed", "false");
+    // Mobile money drills into the M-Pesa payment types.
+    await dests.getByTestId("destination-mobile").click();
+    for (const id of ["mobile", "paybill", "till"]) await expect(page.getByTestId(`destination-${id}`)).toBeVisible();
+    await page.getByTestId("destination-till").click();
+    await expect(page).toHaveURL(/method=till/);
+    await expect(page.getByTestId("change-destination")).toContainText("Till");
   });
 
   test("mobile money: dynamic country list, networks, beneficiary name before amount", async ({ page }) => {
@@ -296,7 +307,8 @@ test.describe("send", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("listbox")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Edit country" }).click();
+    // One step at a time in the sheet: the step's back arrow returns to Country.
+    await page.getByTestId("section-recipient").getByTestId("step-back").click();
     await page.getByTestId("country-picker").click();
     await page.getByTestId("currency-picker").getByRole("option", { name: /Kenya/ }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -318,7 +330,9 @@ test.describe("send", () => {
     await page.goto("/app/send?method=till");
     await page.getByPlaceholder("123456").fill("123456");
     await expect(page.getByTestId("beneficiary")).toContainText("KILIMO FRESH STORES", { timeout: 15_000 });
-    await expect(page.getByTestId("section-destination-summary")).toContainText("Kenya");
+    // Country step was skipped (Kenya is the only till country), so no back arrow to it.
+    await expect(page.getByTestId("section-destination")).toHaveCount(0);
+    await expect(page.getByTestId("section-recipient").getByTestId("step-back")).toHaveCount(0);
 
     await page.goto("/app/send?method=paybill");
     await page.getByPlaceholder("400200").fill("888880");
@@ -371,7 +385,9 @@ test.describe("add funds", () => {
     test.setTimeout(60_000);
     const state = await installConsoleMocks(page, { rich: true });
     await page.goto("/app/add-funds");
-    await expect(page.getByRole("radio", { name: "Buy" })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
+    // The sheet opens on the method picker (mobile parity).
+    await page.getByTestId("fund-buy").click({ timeout: 15_000 });
+    await expect(page).toHaveURL(/tab=buy/);
     await page.getByTestId("buy-currency").click();
     await page.getByTestId("currency-picker").getByRole("option", { name: /Nigeria/ }).click();
     await page.getByLabel("Amount").fill("5000");
@@ -437,9 +453,9 @@ test.describe("add funds", () => {
   test("onramp off: no Buy, only payment link and address", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, onramp: false });
     await page.goto("/app/add-funds");
-    await expect(page.getByRole("radio", { name: "Payment link" })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
-    await expect(page.getByRole("radio", { name: "Buy" })).toHaveCount(0);
-    await expect(page.getByRole("radio", { name: "Address" })).toBeVisible();
+    await expect(page.getByTestId("fund-link")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("fund-buy")).toHaveCount(0);
+    await expect(page.getByTestId("fund-address")).toBeVisible();
   });
 
   test("payment link: link + QR only (no SMS or M-Pesa prompt); address tab", async ({ page }) => {

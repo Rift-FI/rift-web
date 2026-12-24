@@ -78,6 +78,11 @@ posthog.init(POSTHOG_KEY, {
   person_profiles: "always",
   capture_pageview: true,
   capture_pageleave: true,
+  // The CSP deliberately blocks PostHog's add-on scripts (security/csp.mjs:
+  // POSTHOG_ASSETS — replay would run beside the decrypted trading key), so
+  // don't request them: every attempt was a blocked load + console violation.
+  // Core events still flow — the library is bundled and connect-src allows it.
+  disable_external_dependency_loading: true,
   session_recording: {
     maskAllInputs: true,
     maskTextSelector: '[data-mask-text]',

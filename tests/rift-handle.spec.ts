@@ -182,9 +182,9 @@ test.describe("sending to a handle", () => {
   test("Rift is offered as a destination, but is not the default", async ({ page }) => {
     await installConsoleMocks(page, { rich: true, username: null });
     await page.goto("/app/send");
-    await expect(page.getByTestId("method-rift")).toBeVisible();
-    await expect(page.getByTestId("method-rift")).toHaveAttribute("aria-checked", "false");
-    await page.getByTestId("method-rift").click();
+    await expect(page.getByTestId("destination-rift")).toBeVisible();
+    await expect(page.getByTestId("destination-rift")).toHaveAttribute("aria-pressed", "false");
+    await page.getByTestId("destination-rift").click();
     await expect(page.getByTestId("rift-handle")).toBeVisible();
   });
 
@@ -543,13 +543,15 @@ test.describe("the send rails", () => {
     await page.goto(`/app/send?method=rift&to=${PEER.username}&amount=2000&currency=KES`);
     await expect(page.getByTestId("rift-amount")).toHaveValue("2000");
 
-    await page.getByTestId("method-bank").click();
+    await page.getByTestId("change-destination").click();
+    await page.getByTestId("destination-bank").click();
     await expect(page).toHaveURL(new RegExp(`to=${PEER.username}`));
     await expect(page).toHaveURL(/amount=2000/);
     await expect(page).toHaveURL(/currency=KES/);
 
     // Back to Rift and the ask is still there.
-    await page.getByTestId("method-rift").click();
+    await page.getByTestId("change-destination").click();
+    await page.getByTestId("destination-rift").click();
     await expect(page.getByTestId("rift-amount")).toHaveValue("2000");
     await expect(page.getByTestId("rift-currency")).toContainText("KES");
   });

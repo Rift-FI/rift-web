@@ -591,7 +591,9 @@ test.describe("transactions", () => {
     const state = newState();
     const { cred } = await bootWallet(page, state, "/app/withdraw");
 
-    await expect(page.getByTestId("section-account-summary")).toContainText("0700000000", { timeout: 20_000 });
+    // The saved account rides above the amount as a masked chip (mobile parity);
+    // the full identifier is still asserted on the offramp init body below.
+    await expect(page.getByTestId("withdraw-account-chip")).toContainText("•••• 0000", { timeout: 20_000 });
     await page.getByLabel("You receive").fill("1290");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByTestId("source-base-usdc")).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });

@@ -1,7 +1,10 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import posthog from "posthog-js";
-import { ArrowUp, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowUp, Headphones, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { fetchDmUnread } from "@/lib/dm-api";
+import { isAdminEmail } from "@/lib/social";
 import rift from "@/lib/rift";
 import { cn } from "@/lib/utils";
 import useAnalytics from "@/hooks/use-analytics";
@@ -118,6 +121,15 @@ function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
             </div>
           </div>
           <div className="border-t border-hairline p-1">
+            <Link
+              to={supportPath(user?.email)}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left text-[13.5px] font-medium text-ink-2 hover:bg-surface-subtle hover:text-ink"
+            >
+              <Headphones className="h-4 w-4" aria-hidden="true" />
+              Chat with the Rift team
+            </Link>
             <button
               type="button"
               role="menuitem"
@@ -131,6 +143,36 @@ function AccountMenu({ placement = "down" }: { placement?: "down" | "up" }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** amschel lands in the inbox of all threads; everyone else in their own thread (as on mobile). */
+const supportPath = (email?: string | null) => (isAdminEmail(email) ? "/app/dm/inbox" : "/app/support");
+
+/**
+ * Header support button — one tap to the amschel DM, with a red unread badge
+ * (mobile ui/Shell.tsx SupportButton). The unread poll is best-effort (0 on error).
+ */
+function SupportButton() {
+  const { data: user } = useUser();
+  const { data: unread = 0 } = useQuery({ queryKey: ["dm", "unread"], queryFn: fetchDmUnread, refetchInterval: 20_000, staleTime: 8_000, enabled: !!user });
+  return (
+    <Link
+      to={supportPath(user?.email)}
+      data-testid="header-support"
+      aria-label={unread > 0 ? `Chat with Rift support — ${unread} unread` : "Chat with Rift support"}
+      className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-subtle hover:text-ink"
+    >
+      <Headphones className="h-[22px] w-[22px]" aria-hidden="true" />
+      {unread > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-canvas bg-[#FF3B30] px-1 text-[11px] font-extrabold leading-none text-white"
+        >
+          {unread > 9 ? "9+" : unread}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -159,8 +201,9 @@ function Sidebar({ approvals }: { approvals: number }) {
   const navItems = navItemsFor(eventsVisible());
   return (
     <aside aria-label="Sidebar" className="hidden w-[232px] flex-shrink-0 flex-col border-r border-hairline bg-canvas lg:flex">
-      <div className="flex h-16 items-center px-6">
+      <div className="flex h-16 items-center justify-between pl-6 pr-4">
         <Brand />
+        <SupportButton />
       </div>
       <nav aria-label="Primary" className="mt-3 flex-1 space-y-1 px-3">
         {navItems.map((item) => {
@@ -231,12 +274,6 @@ function MobileTabs() {
         <span className={cn("text-[10.5px] leading-none transition-colors", active ? "font-bold text-ink" : "font-medium text-ink-3")}>
           {item.label}
         </span>
-        {/* short lime squiggle under the single active item (brand §5) */}
-        {active && (
-          <svg viewBox="0 0 120 12" className="pointer-events-none absolute -bottom-0.5 h-[6px] w-6" fill="none" aria-hidden="true">
-            <path d="M2 9C30 3 60 2 118 5" className="stroke-accent-solid" strokeWidth="9" strokeLinecap="round" />
-          </svg>
-        )}
       </Link>
     );
   };
@@ -252,8 +289,8 @@ function MobileTabs() {
           --shadow-lg is none on midnight, per brand). */}
       <div className="pointer-events-auto mx-4 flex h-16 items-center gap-1 rounded-hero border border-hairline bg-card px-2 shadow-lg">
         {left.map(renderTab)}
-        {/* Promoted Send action — not a nav item; an always-present 64px lime
-            FAB (midnight icon, raised) linking to the existing /app/send
+        {/* Promoted Send action — not a nav item; an always-present 64px cyan
+            FAB (dark icon, raised) linking to the existing /app/send
             route. The card-colored ring lets it read as punched through the
             bar while it rises into the content above. */}
         <Link
@@ -342,7 +379,10 @@ export default function ConsoleShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="z-40 flex h-14 flex-shrink-0 items-center justify-between bg-canvas px-4 sm:px-6 lg:hidden">
           <Brand />
-          <AccountMenu />
+          <div className="flex items-center gap-2">
+            <SupportButton />
+            <AccountMenu />
+          </div>
         </header>
         <PasskeySetupGate />
         <PendingApprovalsBanner />

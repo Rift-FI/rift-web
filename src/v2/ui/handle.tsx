@@ -60,7 +60,7 @@ export function HandleCard({
         {displayName ? <p className="truncate text-[13px] text-ink-3">{displayName}</p> : null}
         {note ? <p className="truncate text-[12.5px] text-ink-3">{note}</p> : null}
       </div>
-      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 border-midnight bg-accent-solid text-on-accent">
+      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent">
         <Check className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
       <span className="sr-only">On Rift</span>

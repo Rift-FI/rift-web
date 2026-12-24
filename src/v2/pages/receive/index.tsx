@@ -35,16 +35,16 @@ export function AddressPanel() {
 
   return (
     <div className="flex flex-col items-center text-center" data-testid="address-panel">
-      {/* Cream sticker card framing the QR. The QR squares stay dark-on-white
-          (never themed) so every scanner reads them; only the frame is brand. */}
-      <div className="relative w-full max-w-[420px] overflow-hidden rounded-hero border-2 border-hairline-strong bg-cream p-6 shadow-hard">
-        <MicroLabel className="!text-midnight/60">Scan to receive</MicroLabel>
+      {/* Flat card framing the QR (brand v3, no sticker). The QR squares stay
+          dark-on-white (never themed) so every scanner reads them. */}
+      <div className="relative w-full max-w-[420px] overflow-hidden rounded-3xl border border-hairline bg-surface-subtle p-6">
+        <MicroLabel className="text-ink-3">Scan to receive</MicroLabel>
         <div className="mt-4 flex justify-center">
-          <div className="rounded-3xl bg-white p-4 ring-1 ring-midnight/10" data-testid="receive-qr">
+          <div className="rounded-3xl bg-white p-4 ring-1 ring-black/10" data-testid="receive-qr">
             {address ? (
               <QRCodeSVG value={address} size={196} level="M" fgColor="#10181a" bgColor="#ffffff" aria-label="Wallet address QR code" role="img" />
             ) : (
-              <Skeleton className="h-[196px] w-[196px] !bg-midnight/5" />
+              <Skeleton className="h-[196px] w-[196px] !bg-black/5" />
             )}
           </div>
         </div>

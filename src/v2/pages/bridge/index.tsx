@@ -11,7 +11,7 @@ import {
 import useTokenBalance from "@/hooks/data/use-token-balance";
 import { Button, Page, Row, Rows, SideSheet } from "@/v2/ui";
 import { FlowSection } from "@/v2/ui/flow";
-import { Emphasis, HoldToConfirm, MicroLabel, PosterTitle } from "@/v2/ui/brand";
+import { HoldToConfirm, MicroLabel, PosterTitle } from "@/v2/ui/brand";
 import {
   Drawer,
   DrawerContent,
@@ -593,9 +593,7 @@ export function MoveFunds({ initial, embedded, onDone }: { initial?: MoveFundsIn
         </button>        <PosterTitle as="h1" size="display-l">
           Move{" "}
           <span className="whitespace-nowrap">
-            <Emphasis mark="squiggle" color="lime">
-              funds
-            </Emphasis>
+            funds
             .
           </span>
         </PosterTitle>

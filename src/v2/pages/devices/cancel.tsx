@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { cancelDevice } from "@/v2/lib/devices";
 import { Button } from "@/v2/ui";
-import { Blob, MicroLabel } from "@/v2/ui/brand";
+import { MicroLabel } from "@/v2/ui/brand";
 
 /**
  * /devices/cancel?d=<deviceId>&t=<token>: the "Not you? Cancel" link from
@@ -29,8 +29,6 @@ export default function CancelDevice() {
 
   return (
     <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-canvas px-4 py-10 text-ink">
-      <Blob color="violet" variant={2} size={320} className="absolute -left-24 -top-24" opacity={0.14} />
-      <Blob color="lime" variant={3} size={280} className="absolute -bottom-24 -right-24" opacity={0.14} />
       <div className="relative w-full max-w-[420px] rounded-hero border border-hairline bg-card p-7 shadow-modal" data-testid="device-cancel">
         <MicroLabel className="mb-4 block">Account security</MicroLabel>
         {state === "done" ? (

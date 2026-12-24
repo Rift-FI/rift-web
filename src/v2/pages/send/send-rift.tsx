@@ -31,7 +31,7 @@ import { NOTE_MAX, normalizeHandle } from "@/lib/username";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { explorerTxUrl } from "@/v2/lib/payments";
 import { Button, Card, CardHeader, Field, INPUT_CLASS, Row, Rows, SideSheet, shortHash } from "@/v2/ui";
-import { Keypad, MicroLabel, TYPE } from "@/v2/ui/brand";
+import { Keypad, TYPE } from "@/v2/ui/brand";
 import { CurrencyPicker } from "@/v2/ui/currency-picker";
 import { HandleAvatar, HandleCard, HandleEmpty } from "@/v2/ui/handle";
 import { ReceiptCard } from "@/v2/ui/receipt";
@@ -376,7 +376,6 @@ export default function SendRift() {
     <div className="mx-auto max-w-[560px] space-y-5">
       {/* Step 1 · To */}
       <div>
-        <MicroLabel className="mb-2 ml-1 text-ink-3">STEP 1 / 2</MicroLabel>
         <Card>
           <CardHeader
             title="To"
@@ -439,7 +438,6 @@ export default function SendRift() {
       {/* Step 2 · Amount — keypad-forward (brand §5): big figure + currency
           toggle + Max/balance + a Keypad writing the same amount state. */}
       <div>
-        <MicroLabel className="mb-2 ml-1 text-ink-3">STEP 2 / 2</MicroLabel>
         <Card>
           <CardHeader title="Amount" />
           <div className="space-y-4 p-5">

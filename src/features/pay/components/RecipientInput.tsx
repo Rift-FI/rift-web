@@ -373,7 +373,7 @@ export default function RecipientInput() {
                   className={cn(
                     "flex h-12 items-center justify-center gap-2 rounded-xl border text-[14px] font-semibold transition-colors cursor-pointer",
                     active
-                      ? "border-midnight bg-accent-solid text-on-accent"
+                      ? "border-accent-solid bg-accent-solid text-on-accent"
                       : "border-hairline bg-card text-ink-2 hover:border-hairline-strong hover:text-ink"
                   )}
                 >

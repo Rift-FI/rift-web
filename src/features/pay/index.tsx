@@ -226,6 +226,10 @@ function PayFlow() {
     );
   }
 
+  // Till and paybill auto-skip the country step (one country), so a back
+  // arrow to it would bounce straight back here: don't offer one.
+  const countrySkipped = (method === "till" || method === "paybill") && countries.filter((c) => c.offrampActive && supportsRail(c, method)).length === 1;
+
   const destinationSummary = paymentData.currency
     ? `${COUNTRY_NAMES[currency] || currency}${paymentData.type && currency === "KES" ? ` · ${TYPE_LABEL[paymentData.type] || paymentData.type}` : ""}`
     : undefined;
@@ -263,6 +267,7 @@ function PayFlow() {
           )
         }
         onEdit={() => setCurrentStep("recipient")}
+        back={countrySkipped ? undefined : () => setCurrentStep("country")}
       >
         <RecipientInput />
       </FlowSection>
@@ -275,6 +280,7 @@ function PayFlow() {
         state={stateOf("amount")}
         summary={paymentData.amount ? money(currency, paymentData.amount) : undefined}
         onEdit={() => setCurrentStep("amount")}
+        back={() => setCurrentStep("recipient")}
       >
         <AmountStep
           currency={currency}
@@ -295,6 +301,7 @@ function PayFlow() {
         state={stateOf("source")}
         summary={sourceLabel(paymentData.selectedSource)}
         onEdit={() => setCurrentStep("source")}
+        back={() => setCurrentStep("amount")}
       >
         <OfframpSourceStep
           currency={currency}
@@ -307,7 +314,15 @@ function PayFlow() {
         />
       </FlowSection>
 
-      <FlowSection step={5} total={5} title="Review and confirm" testId="section-review" description="Check the details. Payouts can't be reversed." state={stateOf("review")}>
+      <FlowSection
+        step={5}
+        total={5}
+        title="Review and confirm"
+        testId="section-review"
+        description="Check the details. Payouts can't be reversed."
+        state={stateOf("review")}
+        back={() => setCurrentStep("source")}
+      >
         <QuoteRows
           quote={quote}
           currency={currency}

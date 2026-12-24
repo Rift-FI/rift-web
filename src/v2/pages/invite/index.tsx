@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Loader2 } from "lucide-react";
-import { Blob, MicroLabel } from "@/v2/ui/brand";
+import { MicroLabel } from "@/v2/ui/brand";
 
 /**
  * Smart invite link: wallet.riftfi.com/r/:code
@@ -63,8 +63,6 @@ export default function Invite() {
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-canvas px-6 text-center">
-      <Blob color="lime" variant={1} size={340} className="absolute -left-24 -top-24" opacity={0.16} />
-      <Blob color="violet" variant={3} size={300} className="absolute -bottom-24 -right-24" opacity={0.16} />
       <div className="relative z-10 flex flex-col items-center gap-4">
         <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-teal-50 text-accent-secondary">
           <Loader2 className="h-[30px] w-[30px] animate-spin" aria-hidden="true" />

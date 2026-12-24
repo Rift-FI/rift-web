@@ -17,7 +17,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "rec
 import { cn } from "@/lib/utils";
 import { usePrefersReducedMotion } from "@/v2/ui/brand";
 
-const LIME = "var(--color-lime)";
+const LIME = "var(--color-accent-solid)"; // brand v3: chart line is cyan
 const CREAM = "var(--color-cream)";
 const MIDNIGHT = "var(--color-midnight)";
 const INK_3 = "var(--color-ink-3)";

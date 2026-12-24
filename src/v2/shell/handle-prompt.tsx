@@ -15,7 +15,6 @@ import { AtSign, X } from "lucide-react";
 import { useMyHandle } from "@/hooks/data/use-username";
 import useWalletStatus from "@/hooks/wallet/use-wallet-status";
 import { passkeySetupDeferred } from "@/lib/passkeyBlocked";
-import { SpeechBubble } from "@/v2/ui/brand";
 import HandleClaimForm from "@/v2/pages/profile/handle-claim-form";
 import { dismissHandlePrompt, handlePromptDismissed, shouldPromptForHandle } from "./handle-prompt-state";
 
@@ -93,9 +92,7 @@ export default function HandlePrompt({ enabled = true }: { enabled?: boolean }) 
           </button>
         </div>
 
-        <SpeechBubble tail="top-left" className="mt-3">
-          People pay you by your @name.
-        </SpeechBubble>
+        <p className="mt-1.5 text-[14px] text-ink-2">People send you money with your username.</p>
 
         <div className="mt-4">
           {/*
