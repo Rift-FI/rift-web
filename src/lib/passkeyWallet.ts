@@ -251,7 +251,8 @@ async function registerPasskey(
         // for one and resend this same passkey, so a typo doesn't leave an
         // unused passkey on the device.
         if (hooks.retryStepUp && (stepUp ? isStepUpRejection(e) : isStepUpMissing(e))) {
-          stepUp = await hooks.retryStepUp(e);
+          // Both guards prove e is an ApiResponseError; TS can't narrow through the ternary.
+          stepUp = await hooks.retryStepUp(e as ApiResponseError);
           continue;
         }
         throw e;
