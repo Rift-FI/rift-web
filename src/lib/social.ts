@@ -26,6 +26,16 @@ export interface Reaction {
 
 export const reactionCount = (r: Reaction) => r.users.length;
 
+/** A server-built link card (team posts only). `image` = the link is a picture. */
+export interface LinkPreview {
+  url: string;
+  kind: "page" | "image";
+  title?: string;
+  description?: string;
+  image?: string;
+  siteName?: string;
+}
+
 export interface ArenaMsg {
   id: string;
   /** Set when this message is a reply — points at the message it answers. */
@@ -41,6 +51,8 @@ export interface ArenaMsg {
   stickerLabel?: string;
   reactions: Reaction[];
   mine?: boolean;
+  /** Link cards — only ever set on team (admin) posts. */
+  links?: LinkPreview[];
 }
 
 /**

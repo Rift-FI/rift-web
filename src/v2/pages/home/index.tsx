@@ -25,13 +25,18 @@ type EventName = "SEND_BUTTON_CLICKED" | "RECEIVE_BUTTON_CLICKED" | "TOPUP_BUTTO
 const RATES: { code: SupportedCurrency; iso: string }[] = [
   { code: "KES", iso: "ke" },
   { code: "NGN", iso: "ng" },
-  { code: "UGX", iso: "ug" },
+  { code: "GHS", iso: "gh" },
   { code: "TZS", iso: "tz" },
+  { code: "UGX", iso: "ug" },
+  { code: "RWF", iso: "rw" },
   { code: "MWK", iso: "mw" },
-  { code: "BRL", iso: "br" },
 ];
 
-const DISPLAY_CURRENCIES: SupportedCurrency[] = ["USD", "KES", "NGN", "UGX", "TZS", "CDF", "MWK", "BRL"];
+/**
+ * Balance display currencies: USD plus exactly the currencies Rift pays out
+ * to (same list as the mobile app). A saved choice outside it reads as USD.
+ */
+const DISPLAY_CURRENCIES: SupportedCurrency[] = ["USD", "KES", "NGN", "GHS", "TZS", "UGX", "RWF", "MWK"];
 
 // Hero balance type — Plus Jakarta 800, tabular. Shrinks on narrow screens
 // like the mobile app's `adjustsFontSizeToFit` (56px on the centered column).
@@ -275,7 +280,7 @@ export default function Home() {
           )}
         </div>
 
-        {balance && displayCurrency !== "USD" && !hidden && (
+        {balance && displayCurrency !== "USD" && !hidden && balance.exchangeRate > 0 && Number.isFinite(balance.localAmount) && (
           <p className="mt-1.5 text-[15px] text-ink-2 tabular-numeric">&asymp; {formatMoney(balance.localAmount, displayCurrency)}</p>
         )}
 

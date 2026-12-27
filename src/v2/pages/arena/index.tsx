@@ -321,8 +321,8 @@ export default function Arena() {
       {/* room header */}
       <header className="flex flex-shrink-0 items-center gap-3 border-b border-hairline px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-[20px] font-extrabold leading-none tracking-[-0.02em] text-ink">Rift Arena</h1>
-          <p className="mt-1 truncate text-[12px] text-ink-3">Public room · anyone can chat</p>
+          <h1 className="font-display text-[20px] font-extrabold leading-none tracking-[-0.02em] text-ink">Rift Chat</h1>
+          <p className="mt-1 truncate text-[12px] text-ink-3">Get Rift updates from the team and help from the community</p>
         </div>
         {faces.length > 0 && (
           <div className="flex items-center" aria-hidden="true">
@@ -346,7 +346,7 @@ export default function Arena() {
           </div>
         ) : errored ? (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 py-16 text-center" data-testid="arena-error">
-            <p className="text-[15px] text-ink-2">Couldn't load the Arena.</p>
+            <p className="text-[15px] text-ink-2">Couldn't load Rift Chat.</p>
             <button type="button" onClick={() => arenaQ.refetch()} className="text-[15px] font-bold text-accent-solid hover:underline">
               Try again
             </button>

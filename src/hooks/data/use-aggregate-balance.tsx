@@ -73,7 +73,8 @@ function summarise(breakdown: ChainTokenBalance[], currency: SupportedCurrency, 
   const totalUsd = totalUsdc + totalUsdt;
   return {
     totalUsd,
-    localAmount: currency === "USD" ? totalUsd : totalUsd * rate,
+    // Unknown rate (0) → NaN, never the USD figure dressed up as local money.
+    localAmount: currency === "USD" ? totalUsd : rate > 0 ? totalUsd * rate : NaN,
     exchangeRate: rate,
     currency,
     totalUsdc,
@@ -158,8 +159,8 @@ async function fetchAggregateBalance(currency: SupportedCurrency): Promise<Aggre
       exchangeRate = rateResponse.rate;
       lastGoodRate[currency] = exchangeRate;
     } catch {
-      // Use last known good rate instead of falling back to USD
-      exchangeRate = lastGoodRate[currency] ?? 1;
+      // Last known good rate; with none, the rate is unknown (0), not 1.
+      exchangeRate = lastGoodRate[currency] ?? 0;
     }
   }
 

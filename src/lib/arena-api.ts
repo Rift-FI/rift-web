@@ -9,7 +9,7 @@
  * handle (unique), so the server never leaks user ids into a public broadcast.
  */
 import { socialApi } from "./social-http";
-import type { ArenaMsg, Reaction } from "./social";
+import type { ArenaMsg, LinkPreview, Reaction } from "./social";
 
 interface ReactionDTO {
   emoji: string;
@@ -28,6 +28,16 @@ interface ArenaMessageDTO {
   stickerLabel: string | null;
   reactions: ReactionDTO[];
   createdAt: string;
+  links?: LinkPreview[];
+}
+
+/** Keep only well-formed cards with https images; the server sends them for team posts only. */
+function safeLinks(d: ArenaMessageDTO): LinkPreview[] | undefined {
+  if (!d.admin || !Array.isArray(d.links)) return undefined;
+  const ok = d.links.filter(
+    (l) => l && typeof l.url === "string" && /^https?:\/\//i.test(l.url) && (!l.image || /^https:\/\//i.test(l.image)) && (l.kind === "page" || (l.kind === "image" && !!l.image)),
+  );
+  return ok.length ? ok.slice(0, 3) : undefined;
 }
 
 const toMsg = (d: ArenaMessageDTO): ArenaMsg => ({
@@ -41,6 +51,7 @@ const toMsg = (d: ArenaMessageDTO): ArenaMsg => ({
   sticker: d.sticker ?? undefined,
   stickerLabel: d.stickerLabel ?? undefined,
   reactions: d.reactions.map((r) => ({ emoji: r.emoji, users: r.users })),
+  links: safeLinks(d),
 });
 
 /** The public feed, oldest-first (ready to render top-to-bottom). */

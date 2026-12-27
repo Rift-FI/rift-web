@@ -13,7 +13,7 @@
  * never recomputed on the client — see lib/social.ts.
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, CornerUpLeft, Search, SmilePlus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, CornerUpLeft, ExternalLink, Search, SmilePlus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserAvatar, parseConfig } from "@/v2/ui/avatar";
 import {
@@ -23,6 +23,7 @@ import {
   reactionCount,
   searchStickers,
   type ArenaMsg,
+  type LinkPreview,
   type Reaction,
   type Sticker,
 } from "@/lib/social";
@@ -62,6 +63,35 @@ export function Tick({ admin, size = 15 }: { admin?: boolean; size?: number }) {
 
 /** Handle token inside a message body — mirrors the backend's mention parser. */
 const MENTION_RE = /@([a-zA-Z0-9_]{2,30})/g;
+
+const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
+
+/**
+ * Message text with @handles highlighted. With `linkify` (team posts only)
+ * URLs become links too; everyone else's URLs stay plain text.
+ */
+export function renderRichText(text: string | null | undefined, linkify: boolean): ReactNode {
+  if (!text) return null;
+  if (!linkify) return renderWithMentions(text);
+  const out: ReactNode[] = [];
+  let last = 0;
+  let i = 0;
+  URL_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = URL_RE.exec(text)) !== null) {
+    const url = m[0].replace(/[),.;:!?\]}]+$/, "");
+    if (m.index > last) out.push(<span key={`t-${i}`}>{renderWithMentions(text.slice(last, m.index))}</span>);
+    out.push(
+      <a key={`link-${i++}`} href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="text-accent-solid underline underline-offset-2 break-all">
+        {url}
+      </a>,
+    );
+    last = m.index + url.length;
+    URL_RE.lastIndex = last;
+  }
+  if (last < text.length) out.push(<span key="t-end">{renderWithMentions(text.slice(last))}</span>);
+  return out;
+}
 
 /** Render message text with @handles highlighted in the accent colour. */
 function renderWithMentions(text: string | null | undefined): ReactNode {
@@ -253,7 +283,7 @@ export function ArenaMessage({
 
   const confirmDelete = () => {
     if (!canDelete || !onDelete) return;
-    if (window.confirm("Delete this message? It's removed from the Arena for everyone.")) onDelete();
+    if (window.confirm("Delete this message? It's removed from Rift Chat for everyone.")) onDelete();
   };
 
   const avatar =
@@ -299,10 +329,11 @@ export function ArenaMessage({
           >
             <p className={cn("whitespace-pre-wrap break-words text-ink", compact ? "text-[14.5px] leading-[20px]" : "text-[15px] leading-[21px]")}>
               {replyingTo ? <span className="font-bold text-accent-solid">@{replyingTo} </span> : null}
-              {renderWithMentions(msg.text)}
+              {renderRichText(msg.text, !!msg.admin)}
             </p>
           </div>
         )}
+        {msg.admin && msg.links?.length ? <LinkCards links={msg.links} compact={compact} /> : null}
 
         {/* actions: reactions + add + reply + delete */}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -358,6 +389,42 @@ export function ArenaMessage({
 }
 
 /* ── Sheets (reaction picker + reactors) ───────────────────────────────── */
+
+const hostOf = (url: string) => (url.match(/^https?:\/\/([^/?#]+)/i)?.[1] ?? url).replace(/^www\./, "");
+
+/** Thumbnail cards under a team post: a picture link shows the picture, a page shows its card. */
+export function LinkCards({ links, compact }: { links: LinkPreview[]; compact?: boolean }) {
+  return (
+    <div className={cn("mt-2 flex w-full flex-col gap-2", compact ? "max-w-[300px]" : "max-w-[360px]")}>
+      {links.map((l) =>
+        l.kind === "image" && l.image ? (
+          <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" aria-label="Open picture" data-testid="arena-link-image" className="block overflow-hidden rounded-2xl border border-hairline bg-surface-subtle hover:opacity-90 transition-opacity">
+            <img src={l.image} alt="" loading="lazy" referrerPolicy="no-referrer" data-testid="arena-link-picture" className="block max-h-[420px] w-full object-cover" />
+          </a>
+        ) : (
+          <a
+            key={l.url}
+            href={l.url}
+            target="_blank"
+            rel="noopener noreferrer nofollow ugc"
+            data-testid="arena-link-card"
+            className="block overflow-hidden rounded-2xl border border-hairline bg-card hover:bg-surface-subtle transition-colors cursor-pointer"
+          >
+            {l.image ? <img src={l.image} alt="" loading="lazy" referrerPolicy="no-referrer" data-testid="arena-link-thumb" className="block aspect-[1.91/1] w-full bg-surface-subtle object-cover" /> : null}
+            <div className="flex flex-col gap-0.5 px-3 py-2.5">
+              <span className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-[0.05em] text-ink-3">
+                <ExternalLink className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">{l.siteName || hostOf(l.url)}</span>
+              </span>
+              {l.title ? <span className="line-clamp-2 text-[14px] font-bold leading-[19px] text-ink">{l.title}</span> : null}
+              {l.description ? <span className="line-clamp-2 text-[12.5px] leading-[17px] text-ink-2">{l.description}</span> : null}
+            </div>
+          </a>
+        ),
+      )}
+    </div>
+  );
+}
 
 function SheetShell({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
