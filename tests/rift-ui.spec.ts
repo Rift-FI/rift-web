@@ -212,7 +212,7 @@ test.describe("home", () => {
     const sheet = page.getByTestId("currency-picker");
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("option", { name: /US Dollar/ })).toHaveAttribute("aria-selected", "true");
-    await sheet.getByPlaceholder("Search").fill("nai");
+    await sheet.getByPlaceholder("Search").fill("naira"); // "nai" also matches Ghanaian Cedi
     await expect(sheet.getByRole("option")).toHaveCount(1);
     await sheet.getByRole("option", { name: /Nigerian Naira/ }).click();
     await expect(sheet).toBeHidden();
