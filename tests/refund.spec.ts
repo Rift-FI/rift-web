@@ -77,3 +77,36 @@ test("failed Rift-run payout → Retry payment (main action), no stuck refund", 
   await expect(page.getByTestId("retry-action")).toContainText("sending it again");
   expect(retryCalls).toHaveLength(1);
 });
+
+// Paycrest refunds failed payouts on its own: no refund button, and the
+// receipt says the money comes back without the user doing anything.
+test("failed Paycrest payout says the money returns automatically", async ({ page }) => {
+  await installConsoleMocks(page, { rich: true });
+  const failed = {
+    id: "lpc1",
+    createdAt: new Date(Date.now() - 3600_000).toISOString(),
+    type: "offramp",
+    direction: "debit",
+    status: "failed",
+    providerStatus: "refunded",
+    amount: 40.1,
+    token: "USDC",
+    chain: "BASE",
+    fiatAmount: 500,
+    fiatCurrency: "GHS",
+    counterparty: { phone: "233241234567" },
+    reference: "v3_paycrest_1",
+    txHash: "0xpcfailed",
+    provider: "paycrest",
+    orderId: "v3_paycrest_1",
+    refundable: false,
+    retryable: false,
+  };
+  await page.route(/\/v1\/ledger(\?.*)?$/, (route) => route.fulfill({ json: { entries: [failed], nextCursor: null } }));
+  await page.goto("/app/payments");
+  await page.getByPlaceholder("Reference, address, amount").fill("v3_paycrest_1");
+  await page.locator("[data-testid=payment-row]:visible").first().click();
+  await expect(page.getByTestId("auto-refund-note")).toContainText("The money returns to your wallet automatically");
+  await expect(page.getByTestId("refund-button")).toHaveCount(0);
+  await expect(page.getByTestId("retry-action")).toHaveCount(0);
+});

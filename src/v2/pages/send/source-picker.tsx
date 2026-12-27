@@ -100,6 +100,7 @@ export function SmartSourcePicker({
   value,
   onChange,
   allowed,
+  allowedNote,
   sources,
   isLoading,
   onRefresh,
@@ -111,6 +112,8 @@ export function SmartSourcePicker({
   value?: string;
   onChange: (key: string) => void;
   allowed?: (s: SourceOption) => boolean;
+  /** Which balances `allowed` accepts, in words ("Ghana payouts accept USDC on Base"). */
+  allowedNote?: string;
   sources: SourceOption[];
   isLoading: boolean;
   onRefresh: () => void;
@@ -119,7 +122,8 @@ export function SmartSourcePicker({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const usable = sources.filter((s) => !allowed || allowed(s));
-  const total = sources.reduce((a, s) => a + s.balance, 0);
+  // With a published asset restriction, only accepted balances count.
+  const total = (allowedNote ? usable : sources).reduce((a, s) => a + s.balance, 0);
   const best = bestSource(sources, needed, allowed);
   const plan = best ? null : planTopUp(sources, needed, allowed);
   const [sheet, setSheet] = useState<TopUpPlan | null>(null);
@@ -144,7 +148,8 @@ export function SmartSourcePicker({
     return (
       <EmptyState
         icon={<Wallet className="h-5 w-5" />}
-        title="No funds to send"
+        title={allowedNote && sources.length > 0 ? "No balance that can pay this out" : "No funds to send"}
+        description={allowedNote ? `${allowedNote}.` : undefined}
         action={<Button onClick={() => navigate("/app/add-funds")}>Add funds</Button>}
       />
     );
@@ -186,6 +191,11 @@ export function SmartSourcePicker({
           );
         })}
       </ul>
+      {allowedNote && (
+        <p className="mt-2 text-[12.5px] text-ink-3" data-testid="accepted-assets">
+          {allowedNote}.
+        </p>
+      )}
 
       {!best && plan && (
         <div className="mt-4 rounded-xl bg-tint-pending px-4 py-4" role="status" data-testid="move-first">

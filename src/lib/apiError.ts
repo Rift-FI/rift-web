@@ -27,13 +27,16 @@ export class ApiResponseError extends Error {
   requestId?: string;
   requiresOTP?: boolean;
   code?: string;
-  constructor(message: string, info: { status: number; requestId?: string; requiresOTP?: boolean; code?: string }) {
+  /** Numbers that came with a limit / liquidity refusal (payout init). */
+  details?: { min?: number; max?: number; currency?: string };
+  constructor(message: string, info: { status: number; requestId?: string; requiresOTP?: boolean; code?: string; details?: { min?: number; max?: number; currency?: string } }) {
     super(message);
     this.name = "ApiResponseError";
     this.status = info.status;
     this.requestId = info.requestId;
     this.requiresOTP = info.requiresOTP;
     this.code = info.code;
+    if (info.details) this.details = info.details;
   }
 }
 

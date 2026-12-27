@@ -5,64 +5,9 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { riftRequest } from "@/lib/nonCustodial";
+import { normalise, FALLBACK_COUNTRIES, type PayoutCountry } from "./countries-data";
 
-export interface PayoutCountry {
-  country: string; // ISO alpha-2, e.g. "KE"
-  currency: string; // KES
-  name?: string;
-  phoneCode: string; // +254
-  rails: { mobile: string[]; bank: boolean; till: boolean; paybill: boolean };
-  offrampActive: boolean;
-  onrampActive: boolean;
-  /** "paycrest" | "pretium"; derived from the currency when absent. */
-  onrampProvider?: string;
-  /** "paused" = temporarily unavailable (Rift is short on liquidity), back soon. */
-  offrampStatus?: "available" | "paused" | "unsupported";
-  onrampStatus?: "available" | "paused" | "unsupported";
-  /** What the onramp can deliver (Tanzania: Base USDC only). */
-  onrampAssets?: { token: string; chain: string }[];
-}
-
-export const FALLBACK_COUNTRIES: PayoutCountry[] = [
-  { country: "KE", currency: "KES", name: "Kenya", phoneCode: "+254", rails: { mobile: ["Safaricom", "Airtel"], bank: true, till: true, paybill: true }, offrampActive: true, onrampActive: false },
-  { country: "NG", currency: "NGN", name: "Nigeria", phoneCode: "+234", rails: { mobile: [], bank: true, till: false, paybill: false }, offrampActive: true, onrampActive: false },
-  { country: "UG", currency: "UGX", name: "Uganda", phoneCode: "+256", rails: { mobile: ["MTN", "Airtel"], bank: false, till: false, paybill: false }, offrampActive: true, onrampActive: false },
-  { country: "TZ", currency: "TZS", name: "Tanzania", phoneCode: "+255", rails: { mobile: ["Vodacom", "Halotel", "Airtel", "Yas"], bank: false, till: false, paybill: false }, offrampActive: true, onrampActive: false },
-  { country: "MW", currency: "MWK", name: "Malawi", phoneCode: "+265", rails: { mobile: ["TNM"], bank: true, till: false, paybill: false }, offrampActive: true, onrampActive: false },
-  { country: "BR", currency: "BRL", name: "Brazil", phoneCode: "+55", rails: { mobile: [], bank: true, till: false, paybill: false }, offrampActive: true, onrampActive: false },
-];
-
-const NAMES: Record<string, string> = { KE: "Kenya", NG: "Nigeria", UG: "Uganda", TZ: "Tanzania", GH: "Ghana", CD: "DR Congo", MW: "Malawi", BR: "Brazil", ET: "Ethiopia", ZA: "South Africa", RW: "Rwanda" };
-
-/** Not offered in the app at all (send, buy or KYC). */
-export const REMOVED_COUNTRIES = new Set(["ZM", "ET", "CD", "RW", "ZA", "MA"]);
-export const REMOVED_CURRENCIES = new Set(["ZMW", "ETB", "CDF", "RWF", "ZAR", "MAD", "USD"]);
-
-function normalise(raw: any): PayoutCountry | null {
-  if (!raw?.currency) return null;
-  if (REMOVED_CURRENCIES.has(String(raw.currency).toUpperCase())) return null;
-  if (REMOVED_COUNTRIES.has(String(raw.country ?? raw.countryCode ?? "").toUpperCase())) return null;
-  const country = String(raw.country ?? raw.countryCode ?? "").toUpperCase();
-  const r = raw.rails ?? {};
-  return {
-    country,
-    currency: String(raw.currency).toUpperCase(),
-    name: raw.name ?? NAMES[country] ?? country,
-    phoneCode: raw.phoneCode ?? "",
-    rails: {
-      mobile: Array.isArray(r.mobile) ? r.mobile.map(String) : [],
-      bank: !!r.bank,
-      till: !!r.till,
-      paybill: !!r.paybill,
-    },
-    offrampActive: raw.offrampActive !== false,
-    onrampActive: !!raw.onrampActive,
-    onrampProvider: raw.onrampProvider ?? raw.onramp?.provider,
-    ...(raw.offrampStatus ? { offrampStatus: raw.offrampStatus } : {}),
-    ...(raw.onrampStatus ? { onrampStatus: raw.onrampStatus } : {}),
-    ...(Array.isArray(raw.onrampAssets) && raw.onrampAssets.length ? { onrampAssets: raw.onrampAssets.map((a: any) => ({ token: String(a.token).toUpperCase(), chain: String(a.chain).toUpperCase() })) } : {}),
-  };
-}
+export * from "./countries-data";
 
 export function useCountries() {
   const q = useQuery({
@@ -78,6 +23,12 @@ export function useCountries() {
     staleTime: 10 * 60_000,
   });
   return { countries: q.data ?? (q.isError ? FALLBACK_COUNTRIES : []), isLoading: q.isLoading };
+}
+
+/** The payout row for a currency, if the country is offered. */
+export function usePayoutCountry(currency?: string) {
+  const { countries } = useCountries();
+  return currency ? countries.find((c) => c.currency === currency) : undefined;
 }
 
 export type Rail = "mobile" | "bank" | "till" | "paybill";

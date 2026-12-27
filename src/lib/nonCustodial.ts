@@ -19,6 +19,7 @@ import { DEVICE_MESSAGE, signedFetch } from "@/lib/device";
 import { getApiBase } from "./apiBase";
 import { pickPaymasterToken } from "./paymaster";
 import { ApiResponseError } from "./apiError";
+import { payoutLimitInfo } from "./payoutRules";
 import {
   friendlyPasskeyError,
   friendlyWebAuthnError,
@@ -122,9 +123,11 @@ function apiError(status: number, json: unknown, url: string): ApiResponseError 
   // verifyOtp). Without it the setup screen can't tell "send a code" from
   // "wrong code".
   const stepUpCode = typeof b.code === "string" && STEP_UP_BODY_CODES.has(b.code) ? b.code : undefined;
+  const limit = payoutLimitInfo(b);
   return new ApiResponseError(friendlyPasskeyError(code) ?? raw, {
     status,
-    code: code ?? reason ?? stepUpCode,
+    code: code ?? reason ?? stepUpCode ?? limit?.code,
+    ...(limit?.details ? { details: limit.details } : {}),
     requestId: typeof b.requestId === "string" ? b.requestId : undefined,
     // Step-up OTP refusals (verifyOtp) are 400/429 with requiresOTP: true.
     requiresOTP: b.requiresOTP === true,

@@ -45,6 +45,8 @@ const PAYOUT_METHOD: Record<string, string> = {
   TZS: "Mobile money",
   CDF: "Mobile money",
   MWK: "Mobile money",
+  GHS: "Mobile money",
+  RWF: "Mobile money",
   BRL: "PIX",
 };
 

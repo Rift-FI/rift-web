@@ -5,7 +5,9 @@ import { AlertTriangle, Check, Fingerprint, Loader2, Pencil, Plus } from "lucide
 import { WithdrawProvider, useWithdraw, type WithdrawStep } from "./context";
 import useUser from "@/hooks/data/use-user";
 import useUpdateUser from "@/hooks/data/use-update-user";
-import useCreateWithdrawalOrder from "@/hooks/data/use-create-withdrawal-order";
+import { useOfframpInit } from "@/v2/lib/offramp-init";
+import type { OfframpInitParams } from "@/lib/v3Offramp";
+import type { PayoutLimits } from "@/lib/payoutRules";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import useAnalytics from "@/hooks/use-analytics";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
@@ -16,7 +18,7 @@ import PaymentAccountSetup from "@/components/ui/payment-account-setup";
 import { Button, EmptyState, Row, Skeleton } from "@/v2/ui";
 import { FlowSection, SectionActions, type SectionState } from "@/v2/ui/flow";
 import { ReceiptCard } from "@/v2/ui/receipt";
-import { AmountStep, OfframpSourceStep, QuoteRows, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
+import { AmountStep, InitStatus, OfframpSourceStep, QuoteRows, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
 import { MicroLabel } from "@/v2/ui/brand";
 import { SheetModal, useCloseSheet } from "@/v2/ui/sheet-modal";
 
@@ -83,21 +85,34 @@ function WithdrawFlow() {
   const { withdrawData, updateWithdrawData, currentStep, setCurrentStep, resetWithdraw } = useWithdraw();
   const { data: user, isLoading: userLoading } = useUser();
   const updateUser = useUpdateUser();
-  const createOrderMutation = useCreateWithdrawalOrder();
   const { logEvent, updatePersonProperties } = useAnalytics();
   const [setupOpen, setSetupOpen] = useState(false);
   const [receipt, setReceipt] = useState<WithdrawReceipt | null>(null);
+  const [serverLimits, setServerLimits] = useState<PayoutLimits | undefined>(undefined);
   const live = useOfframpStatus(receipt?.orderId, receipt?.status);
 
   const paymentAccount: string | undefined = user?.paymentAccount || user?.payment_account;
   const account = describeAccount(paymentAccount);
   const currency = (withdrawData.currency as SupportedCurrency) || account?.currency || "KES";
 
+  const buildInitParams = (): OfframpInitParams | null => {
+    const sourceConfig = quote.sourceConfig;
+    const localAmount = withdrawData.amount;
+    if (!localAmount || !sourceConfig || !paymentAccount) return null;
+    // The estimate, never the backend's answer: init is asked once per visit.
+    const est = quote.estimate;
+    const rate = est?.exchangeRate || null;
+    const usdAmountToSend = est?.usdcAmount || (rate ? Math.round((localAmount / rate) * 1e6) / 1e6 : 0);
+    if (!usdAmountToSend) return null;
+    return { token: sourceConfig.token, amount: usdAmountToSend, localAmount, currency, chain: sourceConfig.sdkChain, recipient: paymentAccount };
+  };
+  const initQuote = useOfframpInit(buildInitParams, !!account && currentStep === "confirmation");
   const quote = useOfframpQuote({
     currency,
     sourceId: withdrawData.selectedSource,
     amount: withdrawData.amount,
     feeBreakdownIn: withdrawData.feeBreakdown,
+    backend: initQuote.init,
   });
 
   const active: SectionKey = !account ? "account" : SECTION_OF[currentStep] ?? "source";
@@ -107,66 +122,59 @@ function WithdrawFlow() {
     return i < a ? "done" : i === a ? "active" : "upcoming";
   };
 
-  const executeWithdrawal = async (verification: { otpCode?: string; password?: string } = {}) => {
+  const executeWithdrawal = async () => {
     const sourceConfig = quote.sourceConfig;
-    const exchangeRate = quote.exchangeRate;
-    if (!exchangeRate || !withdrawData.amount || !sourceConfig) {
+    const init = initQuote.init;
+    if (!withdrawData.amount || !sourceConfig) {
       toast.error("Missing withdrawal information");
       return;
     }
-    const localAmount = withdrawData.amount;
-    const feeData = quote.display;
     if (!paymentAccount) {
       toast.error("No withdrawal account configured");
       return;
     }
-    const usdAmountToSend = feeData?.usdcAmount || Math.round((localAmount / exchangeRate) * 1e6) / 1e6;
-    const lockError = checkAndSetTransactionLock("withdraw", usdAmountToSend, paymentAccount, currency);
+    if (!init || quote.displayedTotal == null || quote.serviceFeeLocal == null) return;
+    const lockError = checkAndSetTransactionLock("withdraw", init.transferAmount, paymentAccount, currency);
     if (lockError) {
       toast.error(lockError);
       return;
     }
+    // What the user approved, captured before the passkey prompt.
+    const approved = { fiat: init.fiatAmount, fee: quote.serviceFeeLocal + quote.networkFeeInLocal, total: quote.displayedTotal };
     try {
-      const response = await createOrderMutation.mutateAsync({
-        token: sourceConfig.token as any,
-        amount: usdAmountToSend,
-        localAmount,
-        currency: currency as any,
-        chain: sourceConfig.sdkChain as any,
-        recipient: paymentAccount,
-        ...verification,
-      } as any);
+      const response = await initQuote.approve();
+      if (!response) return; // the quote expired; a fresh one is on screen to approve
       logEvent("WITHDRAW_COMPLETED", {
-        amount_usd: usdAmountToSend,
-        amount_local: localAmount,
+        amount_usd: init.transferAmount,
+        amount_local: approved.fiat,
         currency,
-        exchange_rate: exchangeRate,
-        fee_local: feeData?.feeLocal || 0,
-        fee_percentage: feeData?.feePercentage || 0,
+        exchange_rate: init.exchangeRate,
+        fee_local: init.feeFiat,
+        fee_percentage: init.feePercentage,
         source: withdrawData.selectedSource,
         chain: sourceConfig.sdkChain,
         token: sourceConfig.token,
       });
       updatePersonProperties({ has_withdrawn: true });
       markAccountDeployed(sourceConfig.chain);
-      addPendingWithdrawal({ amount: localAmount, currency, transactionCode: response.order?.transactionCode });
+      addPendingWithdrawal({ amount: approved.fiat, currency, transactionCode: response.transactionCode });
       setReceipt({
-        amount: localAmount,
+        amount: approved.fiat,
         currency,
         account: account?.label || "",
-        reference: response.order?.transactionCode,
-        orderId: response.order?.id,
-        status: response.order?.status || "PENDING",
+        reference: response.transactionCode,
+        orderId: response.orderId,
+        status: response.status || "PENDING",
         at: new Date(),
-        totalDeducted: quote.displayedTotal,
-        fee: quote.serviceFeeLocal + quote.networkFeeInLocal,
+        totalDeducted: approved.total,
+        fee: approved.fee,
         source: sourceLabel(withdrawData.selectedSource),
       });
       setCurrentStep("success");
     } catch (error: any) {
       logEvent("WITHDRAW_FAILED", {
-        amount_usd: usdAmountToSend,
-        amount_local: localAmount,
+        amount_usd: init.transferAmount,
+        amount_local: approved.fiat,
         currency,
         error: error.message || "Unknown error",
         source: withdrawData.selectedSource,
@@ -266,6 +274,7 @@ function WithdrawFlow() {
           currency={currency}
           initialAmount={withdrawData.amount}
           label="You receive"
+          serverLimits={serverLimits}
           onContinue={(amount, feeBreakdown, { exchangeRate }) => {
             logEvent("WITHDRAW_INITIATED", {
               amount_local: amount,
@@ -327,6 +336,17 @@ function WithdrawFlow() {
             </>
           }
         />
+        <InitStatus
+          status={initQuote.status}
+          problem={initQuote.problem}
+          refreshed={initQuote.refreshed}
+          onRetry={initQuote.retry}
+          onChangeAmount={() => {
+            if (initQuote.problem?.kind === "below_min" && initQuote.problem.min) setServerLimits({ min: initQuote.problem.min });
+            else if (initQuote.problem?.kind === "unavailable" && initQuote.problem.max) setServerLimits({ max: initQuote.problem.max });
+            setCurrentStep("amount");
+          }}
+        />
         <p className="mt-3 rounded-2xl bg-tint-pending px-3 py-2 text-[12.5px] font-medium text-ink">
           Withdrawals can't be reversed — check the details before you confirm.
         </p>
@@ -344,15 +364,24 @@ function WithdrawFlow() {
           </p>
         )}
         <SectionActions onBack={() => setCurrentStep("source")}>
-          <Button size="lg" onClick={() => executeWithdrawal({})} disabled={quote.isLoading || createOrderMutation.isPending || quote.balanceInsufficient || quote.gasUnknown}>
-            {createOrderMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-4 w-4" aria-hidden="true" />}
-            {quote.gasUnknown
-              ? "Network fee unavailable"
-              : quote.balanceInsufficient && quote.sourceConfig
-              ? `Insufficient ${quote.sourceConfig.token}`
-              : createOrderMutation.isPending
-                ? "Waiting for passkey…"
-                : `Approve ${money(currency, quote.displayedTotal || withdrawData.amount || 0)} with passkey`}
+          <Button
+            size="lg"
+            onClick={() => executeWithdrawal()}
+            data-testid="approve-withdrawal"
+            disabled={initQuote.status !== "ready" || quote.displayedTotal == null || initQuote.approving || quote.balanceInsufficient || quote.gasUnknown}
+          >
+            {initQuote.approving || initQuote.status === "loading" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-4 w-4" aria-hidden="true" />}
+            {initQuote.status === "loading"
+              ? "Getting quote…"
+              : quote.gasUnknown
+                ? "Network fee unavailable"
+                : quote.balanceInsufficient && quote.sourceConfig
+                  ? `Insufficient ${quote.sourceConfig.token}`
+                  : initQuote.approving
+                    ? "Waiting for passkey…"
+                    : quote.displayedTotal != null
+                      ? `Approve ${money(currency, quote.displayedTotal)} with passkey`
+                      : "Approve with passkey"}
           </Button>
         </SectionActions>
       </FlowSection>

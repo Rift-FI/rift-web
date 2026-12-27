@@ -6,7 +6,9 @@ import { AlertTriangle, Fingerprint, Loader2 } from "lucide-react";
 import { PayProvider, usePay, type PayMethod, type PayStep } from "./context";
 import CountrySelector from "./components/CountrySelector";
 import RecipientInput from "./components/RecipientInput";
-import usePayment from "@/hooks/data/use-payment";
+import { useOfframpInit } from "@/v2/lib/offramp-init";
+import type { OfframpInitParams } from "@/lib/v3Offramp";
+import type { PayoutLimits } from "@/lib/payoutRules";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import { checkAndSetTransactionLock } from "@/utils/transaction-lock";
 import { markAccountDeployed } from "@/hooks/wallet/use-account-deployed";
@@ -31,12 +33,12 @@ function beneficiaryDraft(r: RecipientData, currency: string, country?: string):
     identifier: r.accountIdentifier,
     ...(r.accountNumber ? { accountNumber: r.accountNumber } : {}),
     ...(type === "mobile" && r.institution ? { network: r.institution } : {}),
-    ...(type === "bank" && r.institution ? { bankName: r.institution } : {}),
+    ...(type === "bank" && r.institution ? { bankName: r.institutionName ?? r.institution } : {}),
     ...(r.bankCode ? { bankCode: r.bankCode } : {}),
     ...(name ? { accountName: name } : {}),
   };
 }
-import { AmountStep, COUNTRY_NAMES, OfframpSourceStep, QuoteRows, SuccessTakeover, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
+import { AmountStep, COUNTRY_NAMES, InitStatus, OfframpSourceStep, QuoteRows, SuccessTakeover, money, sourceLabel, useOfframpQuote } from "@/v2/pages/send/offramp";
 
 type SectionKey = "destination" | "recipient" | "source" | "amount" | "review";
 const SECTION_OF: Record<PayStep, SectionKey> = {
@@ -91,16 +93,44 @@ function PayFlow() {
       setCurrentStep("recipient");
     }
   }, [method, countries, currentStep]);
-  const paymentMutation = usePayment();
   const [receipt, setReceipt] = useState<PayReceipt | null>(null);
+  const [serverLimits, setServerLimits] = useState<PayoutLimits | undefined>(undefined);
   const live = useOfframpStatus(receipt?.orderId, receipt?.status);
 
   const currency = (paymentData.currency || "KES") as SupportedCurrency;
+  // Limits from a refused quote belong to that country only.
+  useEffect(() => setServerLimits(undefined), [currency]);
+  // The estimate decides what init is asked for; init's answer is what the
+  // review shows and what the passkey approves.
+  const localAmount = paymentData.amount || 0;
+
+  const buildInitParams = (): OfframpInitParams | null => {
+    const sourceConfig = quote.sourceConfig;
+    if (!paymentData.amount || !paymentData.recipient || !sourceConfig) return null;
+    // The estimate, never the backend's answer: init is asked once per visit.
+    const est = quote.estimate;
+    const exchangeRate = est?.exchangeRate || null;
+    const usdAmountToSend =
+      est?.usdcAmount || (currency === "USD" ? localAmount : exchangeRate ? Math.round((localAmount / exchangeRate) * 1e6) / 1e6 : 0);
+    if (!usdAmountToSend) return null;
+    return {
+      token: sourceConfig.token,
+      amount: usdAmountToSend,
+      localAmount,
+      currency,
+      chain: sourceConfig.sdkChain,
+      recipient: JSON.stringify(paymentData.recipient),
+      ...(paymentData.recipient.beneficiaryId ? { beneficiaryId: paymentData.recipient.beneficiaryId } : {}),
+    };
+  };
+  const reviewing = currentStep === "confirmation";
+  const initQuote = useOfframpInit(buildInitParams, reviewing);
   const quote = useOfframpQuote({
     currency,
     sourceId: paymentData.selectedSource,
     amount: paymentData.amount,
     feeBreakdownIn: paymentData.feeBreakdown,
+    backend: initQuote.init,
   });
 
   const active = SECTION_OF[currentStep] ?? "destination";
@@ -117,10 +147,9 @@ function PayFlow() {
     return `${r.accountIdentifier}${r.accountName ? ` (${r.accountName})` : ""}`;
   })();
 
-  const localAmount = paymentData.amount || 0;
-
-  const executePayment = async (verification: { otpCode?: string; password?: string } = {}) => {
+  const executePayment = async () => {
     const sourceConfig = quote.sourceConfig;
+    const init = initQuote.init;
     if (!paymentData.amount || !paymentData.recipient) {
       toast.error("Missing payment information");
       return;
@@ -129,43 +158,33 @@ function PayFlow() {
       toast.error("No payment source selected");
       return;
     }
-    const feeData = quote.display;
-    const exchangeRate = feeData?.exchangeRate || quote.exchangeRate || null;
-    const usdAmountToSend =
-      feeData?.usdcAmount ||
-      (currency === "USD" ? localAmount : exchangeRate ? Math.round((localAmount / exchangeRate) * 1e6) / 1e6 : localAmount);
+    if (!init || quote.displayedTotal == null || quote.serviceFeeLocal == null) return;
     const recipientString = JSON.stringify(paymentData.recipient);
 
-    const lockError = checkAndSetTransactionLock("pay", usdAmountToSend, recipientString, currency);
+    const lockError = checkAndSetTransactionLock("pay", init.transferAmount, recipientString, currency);
     if (lockError) {
       toast.error(lockError);
       return;
     }
 
+    // What the user approved, captured before the passkey prompt.
+    const approved = { fiat: init.fiatAmount, fee: quote.serviceFeeLocal + quote.networkFeeInLocal, total: quote.displayedTotal };
     try {
-      const res = await paymentMutation.mutateAsync({
-        token: sourceConfig.token as any,
-        amount: usdAmountToSend,
-        localAmount,
-        currency: currency as any,
-        chain: sourceConfig.sdkChain as any,
-        recipient: recipientString,
-        ...(paymentData.recipient.beneficiaryId ? { beneficiaryId: paymentData.recipient.beneficiaryId } : {}),
-        ...verification,
-      } as any);
+      const res = await initQuote.approve();
+      if (!res) return; // the quote expired; a fresh one is on screen to approve
       markAccountDeployed(sourceConfig.chain);
-      addPendingWithdrawal({ amount: localAmount, currency });
+      addPendingWithdrawal({ amount: approved.fiat, currency });
       setReceipt({
-        amount: localAmount,
+        amount: approved.fiat,
         currency,
         recipient: recipientDisplay,
-        institution: paymentData.recipient.institution,
-        reference: res.order?.transactionCode,
-        orderId: res.order?.id,
-        status: res.order?.status || "PENDING",
+        institution: paymentData.recipient.institutionName ?? paymentData.recipient.institution,
+        reference: res.transactionCode,
+        orderId: res.orderId,
+        status: res.status || "PENDING",
         at: new Date(),
-        totalDeducted: quote.displayedTotal,
-        fee: quote.serviceFeeLocal + quote.networkFeeInLocal,
+        totalDeducted: approved.total,
+        fee: approved.fee,
         source: sourceLabel(paymentData.selectedSource),
         beneficiaryId: paymentData.recipient.beneficiaryId,
         draft: beneficiaryDraft(paymentData.recipient, currency, countries.find((c) => c.currency === currency)?.country),
@@ -262,7 +281,7 @@ function PayFlow() {
           paymentData.recipient && (
             <>
               {recipientDisplay}
-              {paymentData.recipient.institution && <span className="text-ink-3">{" · "}{paymentData.recipient.institution}</span>}
+              {paymentData.recipient.institution && <span className="text-ink-3">{" · "}{paymentData.recipient.institutionName ?? paymentData.recipient.institution}</span>}
             </>
           )
         }
@@ -285,6 +304,7 @@ function PayFlow() {
         <AmountStep
           currency={currency}
           initialAmount={paymentData.amount}
+          serverLimits={serverLimits}
           onBack={() => setCurrentStep("recipient")}
           onContinue={(amount, feeBreakdown) => {
             updatePaymentData({ amount, feeBreakdown });
@@ -331,12 +351,23 @@ function PayFlow() {
             <>
               <Row label="To">
                 <span className="block">{recipientDisplay}</span>
-                {paymentData.recipient?.institution && <span className="block text-[12.5px] text-ink-3">via {paymentData.recipient.institution}</span>}
+                {paymentData.recipient?.institution && <span className="block text-[12.5px] text-ink-3">via {paymentData.recipient.institutionName ?? paymentData.recipient.institution}</span>}
               </Row>
               {paymentData.type && currency === "KES" && <Row label="Payment type">{TYPE_LABEL[paymentData.type]}</Row>}
             </>
           }
           footer={<Row label="Arrival">Usually within a few minutes</Row>}
+        />
+        <InitStatus
+          status={initQuote.status}
+          problem={initQuote.problem}
+          refreshed={initQuote.refreshed}
+          onRetry={initQuote.retry}
+          onChangeAmount={() => {
+            if (initQuote.problem?.kind === "below_min" && initQuote.problem.min) setServerLimits({ min: initQuote.problem.min });
+            else if (initQuote.problem?.kind === "unavailable" && initQuote.problem.max) setServerLimits({ max: initQuote.problem.max });
+            setCurrentStep("amount");
+          }}
         />
         {quote.balanceInsufficient && quote.sourceConfig && (
           <p role="alert" className="mt-3 flex gap-2 text-[13px] text-danger">
@@ -352,15 +383,24 @@ function PayFlow() {
           </p>
         )}
         <SectionActions onBack={() => setCurrentStep("source")}>
-          <Button size="lg" onClick={() => executePayment({})} disabled={quote.isLoading || paymentMutation.isPending || quote.balanceInsufficient || quote.gasUnknown}>
-            {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-4 w-4" aria-hidden="true" />}
-            {quote.gasUnknown
-              ? "Network fee unavailable"
-              : quote.balanceInsufficient && quote.sourceConfig
-              ? `Insufficient ${quote.sourceConfig.token}`
-              : paymentMutation.isPending
-                ? "Waiting for passkey…"
-                : `Approve ${money(currency, quote.displayedTotal || localAmount)} with passkey`}
+          <Button
+            size="lg"
+            onClick={() => executePayment()}
+            data-testid="approve-payout"
+            disabled={initQuote.status !== "ready" || quote.displayedTotal == null || initQuote.approving || quote.balanceInsufficient || quote.gasUnknown}
+          >
+            {initQuote.approving || initQuote.status === "loading" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Fingerprint className="h-4 w-4" aria-hidden="true" />}
+            {initQuote.status === "loading"
+              ? "Getting quote…"
+              : quote.gasUnknown
+                ? "Network fee unavailable"
+                : quote.balanceInsufficient && quote.sourceConfig
+                  ? `Insufficient ${quote.sourceConfig.token}`
+                  : initQuote.approving
+                    ? "Waiting for passkey…"
+                    : quote.displayedTotal != null
+                      ? `Approve ${money(currency, quote.displayedTotal)} with passkey`
+                      : "Approve with passkey"}
           </Button>
         </SectionActions>
       </FlowSection>

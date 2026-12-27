@@ -38,7 +38,9 @@ export function useBeneficiary(input: ValidateInput | null): Validation {
     }
     // Wait until the number looks complete.
     const id = input.phone ?? input.till ?? input.paybill ?? input.accountNumber ?? "";
-    if (id.replace(/\D/g, "").length < (input.type === "mobile" ? 9 : 4)) {
+    // Phones count digits; account numbers can carry letters, so count both.
+    const significant = input.type === "mobile" ? id.replace(/\D/g, "") : id.replace(/[^A-Za-z0-9]/g, "");
+    if (significant.length < (input.type === "mobile" ? 9 : 4)) {
       setV({ state: "idle" });
       return;
     }

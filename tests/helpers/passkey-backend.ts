@@ -72,6 +72,10 @@ export interface MockState {
   confirmBodies: any[];
   removalBodies: any[];
   publicKeys: Map<string, KeyObject>;
+  /** GET /v1/payouts/countries rows (unset = the app's built-in fallback). */
+  countries?: any[];
+  /** GET /v1/rails/{CUR}/institutions?type=bank rows, by currency. */
+  railBanks?: Record<string, Array<{ name: string; code: string }>>;
   /** force a status + error body on the next matching path */
   failNext: Map<string, { status: number; body: any }>;
   migrationPolls: number;
@@ -507,9 +511,23 @@ export async function installPasskeyBackend(page: Page, state: MockState): Promi
     }
     if (path.endsWith("/v1/offramps/init")) {
       const p = previewBody(state, "offramp");
+      // The backend's quote: 1.55% fee on the payout, all of it in the
+      // token transfer (fiat at 129 per USDC).
+      const fiat = Number(body.localAmount) > 0 ? Number(body.localAmount) : 1290;
+      const fee = Math.round(fiat * 0.0155);
       return json(route, 200, {
         success: true,
-        data: { ...p, orderId: "ord_1", provider: "pretium", fiatAmount: 1290, exchangeRate: 129 },
+        data: {
+          ...p,
+          orderId: "ord_1",
+          provider: "pretium",
+          fiatAmount: fiat,
+          exchangeRate: 129,
+          feeFiat: fee,
+          feePercentage: 1.55,
+          totalDeductedFiat: fiat + fee,
+          transferAmount: Number(((fiat + fee) / 129).toFixed(6)),
+        },
       });
     }
     if (path.endsWith("/v1/offramps/finalize")) {
@@ -625,6 +643,11 @@ export async function installPasskeyBackend(page: Page, state: MockState): Promi
       }
       return json(route, 200, { beneficiaries: list });
     }
+
+    // ── payout countries / banks ─────────────────────────────────────
+    if (path.endsWith("/v1/payouts/countries") && state.countries) return json(route, 200, { countries: state.countries });
+    const railBanks = path.match(/\/v1\/rails\/([A-Z]{3})\/institutions$/);
+    if (railBanks && state.railBanks) return json(route, 200, { institutions: state.railBanks[railBanks[1]] ?? [] });
 
     // ── misc app data ────────────────────────────────────────────────
     // Balances: 100 USDC on Base so the console's send form can proceed.

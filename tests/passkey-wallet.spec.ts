@@ -547,11 +547,22 @@ test.describe("transactions", () => {
     await page.getByRole("button", { name: "Continue to review" }).click();
     const review = page.getByRole("region", { name: "Review and confirm" });
     await expect(review).toContainText("Total deducted", { timeout: 20_000 });
-    await expect(review).toContainText("Service fee");
-    await review.getByRole("button", { name: /with passkey/ }).click();
+    // The backend's quote (init) is on screen BEFORE the passkey prompt:
+    // its fee and percentage, and its total (+ the network fee estimate).
+    await expect(review.getByTestId("quote-fee")).toHaveText("KSh 20", { timeout: 20_000 });
+    await expect(review).toContainText("Fee (1.55%)");
+    // The mock's network fee is 0, so the total is the backend's totalDeductedFiat.
+    await expect(review.getByTestId("quote-total")).toHaveText("KSh 1,310");
+    await expect(review).not.toContainText("0.3%");
+    expect(state.requests.filter((r) => r.path.endsWith("/v1/offramps/init"))).toHaveLength(1);
+    expect(state.submits.some((s) => s.path.endsWith("/v1/offramps/finalize"))).toBe(false);
+    await review.getByRole("button", { name: "Approve KSh 1,310 with passkey" }).click();
     const receipt = page.getByTestId("receipt");
     await expect(receipt).toContainText("Payout submitted", { timeout: 20_000 });
     await expect(receipt).toContainText("KSh 1,290");
+    await expect(receipt).toContainText("KSh 1,310");
+    // One init for the whole review: the quote arriving doesn't re-quote.
+    expect(state.requests.filter((r) => r.path.endsWith("/v1/offramps/init"))).toHaveLength(1);
     await expect(receipt).toContainText("TX123");
 
     const init = state.requests.find((r) => r.path.endsWith("/v1/offramps/init"));
@@ -606,6 +617,149 @@ test.describe("transactions", () => {
     const init = state.requests.find((r) => r.path.endsWith("/v1/offramps/init"));
     expect(JSON.parse(init?.body.recipient)).toMatchObject({ accountIdentifier: "0700000000", currency: "KES" });
     expectBound(state.submits.find((s) => s.path.endsWith("/v1/offramps/finalize")), cred.credentialId);
+  });
+
+  test("payout init refused below the minimum: backend message inline, no passkey, amount step blocks it", async ({ page }) => {
+    const state = newState();
+    state.failNext.set("/v1/offramps/init", {
+      status: 400,
+      body: { success: false, error: "The least you can send to this country is 1,500 KES", code: "AMOUNT_BELOW_MINIMUM", min: 1500, currency: "KES" },
+    });
+    await bootWallet(page, state, "/app/send?method=mobile");
+    await page.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Safaricom" }).click();
+    await page.getByPlaceholder("0712 345 678").fill("0700000000");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("Recipient gets").fill("1290");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to review" }).click({ timeout: 20_000 });
+    const review = page.getByRole("region", { name: "Review and confirm" });
+    await expect(review.getByTestId("quote-error")).toContainText("The least you can send to this country is 1,500 KES", { timeout: 20_000 });
+    await expect(review.getByTestId("approve-payout")).toBeDisabled();
+    await review.getByRole("button", { name: "Change amount" }).click();
+    await expect(page.getByText("The least you can send to Kenya is KSh 1,500.")).toBeVisible();
+    await expect(page.getByTestId("section-amount").getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+    expect(state.submits.some((s) => s.path.endsWith("/v1/offramps/finalize"))).toBe(false);
+  });
+
+  test("Ghana bank payout: live bank list (public, no api key), sent by bank code", async ({ page }) => {
+    const state = newState({
+      countries: [
+        {
+          country: "GH",
+          currency: "GHS",
+          name: "Ghana",
+          phoneCode: "+233",
+          rails: { mobile: ["MTN", "AirtelTigo", "Telecel"], bank: true },
+          offrampActive: true,
+          onrampActive: false,
+          payoutProvider: "paycrest",
+          offrampAssets: [
+            { token: "USDC", chain: "BASE" },
+            { token: "USDC", chain: "ARBITRUM" },
+          ],
+          limits: { min: 10, max: 6250 },
+        },
+      ],
+      railBanks: { GHS: [{ name: "GCB Bank", code: "GCBLGHAC" }, { name: "Absa Bank Ghana", code: "BARCGHAC" }] },
+    });
+    await bootWallet(page, state, "/app/send?method=bank");
+    await page.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 20_000 });
+    await page.getByTestId("institution-picker").click({ timeout: 20_000 });
+    await page.getByRole("combobox").fill("gcb");
+    await page.getByRole("listbox").getByRole("option", { name: /GCB Bank/ }).click();
+    await page.getByPlaceholder("1234567890").fill("1020304050");
+    await page.getByPlaceholder("e.g., John Doe").fill("Ama Mensah");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    // Above the live max: blocked inline.
+    await page.getByLabel("Recipient gets").fill("7000");
+    await expect(page.getByText("The most you can send to Ghana right now is GH₵ 6,250.")).toBeVisible();
+    await page.getByLabel("Recipient gets").fill("500");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByTestId("source-base-usdc")).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+    await expect(page.getByTestId("accepted-assets")).toHaveText("Ghana payouts accept USDC on Base or Arbitrum.");
+    await page.getByRole("button", { name: "Continue to review" }).click();
+    const review = page.getByRole("region", { name: "Review and confirm" });
+    await expect(review.getByTestId("quote-fee")).toBeVisible({ timeout: 20_000 });
+    await expect(review).toContainText("via GCB Bank");
+    await review.getByTestId("approve-payout").click();
+    await expect(page.getByTestId("receipt")).toContainText("Payout submitted", { timeout: 20_000 });
+
+    const init = state.requests.find((r) => r.path.endsWith("/v1/offramps/init"));
+    expect(init?.body).toMatchObject({ currency: "GHS", token: "USDC", chain: "base", localAmount: 500 });
+    expect(JSON.parse(init?.body.recipient)).toMatchObject({
+      type: "BANK",
+      institution: "GCBLGHAC",
+      bankCode: "GCBLGHAC",
+      accountNumber: "1020304050",
+      accountIdentifier: "1020304050",
+      accountName: "Ama Mensah",
+    });
+    const banks = state.requests.find((r) => r.path.endsWith("/v1/rails/GHS/institutions"));
+    expect(banks, "bank list fetched").toBeTruthy();
+    expect(banks?.headers?.["x-api-key"]).toBeUndefined();
+    expect(banks?.headers?.authorization).toBeUndefined();
+  });
+
+  test("Ghana payout when no balance is in an accepted asset: says which ones are accepted", async ({ page }) => {
+    const state = newState({
+      countries: [
+        {
+          country: "GH",
+          currency: "GHS",
+          name: "Ghana",
+          phoneCode: "+233",
+          rails: { mobile: ["MTN", "AirtelTigo", "Telecel"], bank: true },
+          offrampActive: true,
+          onrampActive: false,
+          payoutProvider: "paycrest",
+          offrampAssets: [{ token: "USDT", chain: "POLYGON" }],
+        },
+      ],
+    });
+    await bootWallet(page, state, "/app/send?method=mobile");
+    await page.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 20_000 });
+    await page.getByTestId("institution-picker").click({ timeout: 20_000 });
+    await page.getByRole("listbox").getByRole("option", { name: /MTN/ }).click();
+    await page.getByPlaceholder("024 123 4567").fill("024 123 4567");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("Recipient gets").fill("100");
+    // Only Base USDC is funded, and Ghana takes USDT on Polygon right now:
+    // the amount step says so instead of a bare "more than your balance".
+    await expect(page.getByText("Ghana payouts accept USDT on Polygon. You have none of those right now.")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("section-amount").getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+    expect(state.requests.some((r) => r.path.endsWith("/v1/offramps/init"))).toBe(false);
+  });
+
+  test("Rwanda mobile money: 9-digit number check, MTN sent by name", async ({ page }) => {
+    const state = newState({
+      countries: [
+        { country: "Rwanda", currency: "RWF", phoneCode: "250", rails: { mobile: ["MTN", "Airtel Money"], bank: false }, offrampActive: true, onrampActive: false, payoutProvider: "paycrest" },
+      ],
+    });
+    await bootWallet(page, state, "/app/send?method=mobile");
+    await page.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 20_000 });
+    await page.getByTestId("institution-picker").click({ timeout: 20_000 });
+    await page.getByRole("listbox").getByRole("option", { name: /MTN/ }).click();
+    const phone = page.getByPlaceholder("0788 123 456");
+    await phone.fill("0788 123");
+    await expect(page.getByTestId("phone-error")).toHaveText("Enter a Rwanda mobile number, e.g. 0788 123 456");
+    await expect(page.getByTestId("section-recipient").getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+    await phone.fill("0788 123 456");
+    await expect(page.getByTestId("phone-error")).toHaveCount(0);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByLabel("Recipient gets")).toBeVisible();
+    await expect(page.getByTestId("section-amount")).toContainText("FRw");
+    await page.getByLabel("Recipient gets").fill("5000");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to review" }).click({ timeout: 20_000 });
+    const review = page.getByRole("region", { name: "Review and confirm" });
+    await expect(review.getByTestId("quote-fee")).toHaveText("FRw 78", { timeout: 20_000 });
+    await review.getByTestId("approve-payout").click();
+    await expect(page.getByTestId("receipt")).toContainText("Payout submitted", { timeout: 20_000 });
+    const init = state.requests.find((r) => r.path.endsWith("/v1/offramps/init"));
+    expect(init?.body).toMatchObject({ currency: "RWF", localAmount: 5000 });
+    expect(JSON.parse(init?.body.recipient)).toMatchObject({ type: "MOBILE", institution: "MTN", accountIdentifier: "0788 123 456" });
   });
 
   // WalletConnect dapps (not the removed in-app swap UI) still send

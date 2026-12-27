@@ -52,6 +52,16 @@ export interface OfframpFinalizeResponse {
   currency: string;
 }
 
+/** expiresAtMs, else the ISO expiresAt, else now + ttlMs (NaN when none is sent). */
+function expiryMs(data: any): number {
+  const ms = Number(data?.expiresAtMs);
+  if (Number.isFinite(ms) && ms > 0) return ms;
+  const iso = typeof data?.expiresAt === "string" ? Date.parse(data.expiresAt) : NaN;
+  if (Number.isFinite(iso)) return iso;
+  const ttl = Number(data?.ttlMs);
+  return Number.isFinite(ttl) && ttl > 0 ? Date.now() + ttl : NaN;
+}
+
 /** Phase A: reserve the on-chain intent, get the hash to sign. */
 export async function initOfframp(
   params: OfframpInitParams
@@ -79,7 +89,7 @@ export async function initOfframp(
     userOpHashHex: ticket.hashToSign,
     allowCredentials: ticket.allowCredentials,
     ...(ticket.rpId ? { rpId: ticket.rpId } : {}),
-    expiresAtMs: Number(data.expiresAtMs),
+    expiresAtMs: expiryMs(data),
     ttlMs: Number(data.ttlMs),
     chainId: Number(data.chainId),
     provider: data.provider,
@@ -106,8 +116,26 @@ export async function finalizeOfframp(args: {
 }
 
 /**
+ * Phases B + C for an init the user has already seen and accepted: passkey
+ * prompt, then finalize. The review screens call init first, show the
+ * backend's fee / total / payout, and only then call this.
+ */
+export async function confirmOfframp(init: OfframpInitResponse): Promise<OfframpFinalizeResponse> {
+  const authProof = await signTicket({
+    hashToSign: init.userOpHashHex,
+    allowCredentials: init.allowCredentials ?? [],
+    ...(init.rpId ? { rpId: init.rpId } : {}),
+  });
+  return await finalizeOfframp({
+    orderId: init.orderId,
+    ticketId: init.ticketId,
+    authProof,
+  });
+}
+
+/**
  * All-in-one helper — init → sign → finalize — for callers that want
- * the legacy one-call ergonomics.
+ * the legacy one-call ergonomics (no quote shown before the passkey).
  */
 export async function runV3Offramp(
   params: OfframpInitParams

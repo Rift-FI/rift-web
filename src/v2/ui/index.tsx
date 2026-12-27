@@ -32,16 +32,21 @@ const SYMBOLS: Record<string, string> = {
   MWK: "MK",
   BRL: "R$",
   ETB: "Br",
-  GHS: "₵",
+  GHS: "GH₵",
+  RWF: "FRw",
 };
+
+/** Currencies quoted in whole units (Rwanda: the rates feed sends 0 decimals). */
+export const ZERO_DECIMAL_CURRENCIES = new Set(["RWF"]);
 
 /** "$1,234.50", "KSh 12,000.00", "25.00 USDC". */
 export function formatMoney(amount: number | string | null | undefined, currency = "USD", opts: { signed?: boolean } = {}) {
   const n = Number(amount ?? 0);
   const safe = Number.isFinite(n) ? n : 0;
-  const abs = Math.abs(safe).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const sign = opts.signed ? (safe < 0 ? "−" : "+") : safe < 0 ? "−" : "";
   const code = (currency || "USD").toUpperCase();
+  const dp = ZERO_DECIMAL_CURRENCIES.has(code) ? 0 : 2;
+  const abs = Math.abs(safe).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const sign = opts.signed ? (safe < 0 ? "−" : "+") : safe < 0 ? "−" : "";
   if (code === "USD") return `${sign}$${abs}`;
   if (SYMBOLS[code]) return `${sign}${SYMBOLS[code]} ${abs}`;
   return `${sign}${abs} ${code}`;
@@ -402,7 +407,7 @@ export function SideSheet({
         data-testid={testId}
         className={cn(
           "absolute flex flex-col bg-card text-ink outline-none shadow-modal",
-          "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[36px] border-t border-hairline animate-in slide-in-from-bottom-4 duration-200",
+          "inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[min(92dvh,calc(var(--vv-height,100dvh)-8px))] rounded-t-[36px] border-t border-hairline animate-in slide-in-from-bottom-4 duration-200",
           "md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[460px] md:rounded-none md:border-l md:border-t-0 md:slide-in-from-right-4"
         )}
       >

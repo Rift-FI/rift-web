@@ -13,6 +13,8 @@ import { BeneficiaryStatus, useBeneficiary } from "@/v2/pages/send/beneficiary";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import useDesktopDetection from "@/hooks/use-desktop-detection";
 import { useKenyaBankPaybills } from "@/hooks/data/use-kenya-bank-paybills";
+import { useRailBanks } from "@/hooks/data/use-rail-institutions";
+import { phoneError, phonePlaceholder } from "@/lib/payoutRules";
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   KES: "KSh",
@@ -22,11 +24,25 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   CDF: "FC",
   MWK: "MK",
   BRL: "R$",
+  GHS: "GH\u20B5",
+  RWF: "FRw",
   USD: "$",
 };
 
-// Institutions per currency with type info
-const INSTITUTIONS: Record<string, { name: string; type: "mobile" | "bank" | "pix" }[]> = {
+/** Countries whose banks come from GET /v1/rails/{CUR}/institutions (sent by code). */
+const BANK_LIST_CURRENCIES = new Set(["GHS", "TZS"]);
+
+interface InstitutionOption {
+  name: string;
+  type: "mobile" | "bank" | "pix";
+  /** Bank code, when the recipient sends a code rather than the name. */
+  code?: string;
+}
+const instValue = (i: InstitutionOption) => i.code ?? i.name;
+
+// Institutions per currency with type info. Mobile networks for every
+// country come from the live payout-countries rails when available.
+const INSTITUTIONS: Record<string, InstitutionOption[]> = {
   KES: [
     { name: "Safaricom", type: "mobile" },
     { name: "Airtel", type: "mobile" },
@@ -52,13 +68,6 @@ const INSTITUTIONS: Record<string, { name: string; type: "mobile" | "bank" | "pi
   UGX: [
     { name: "MTN", type: "mobile" },
     { name: "Airtel Money", type: "mobile" },
-  ],
-  TZS: [
-    // Only mobile-money rails are currently supported for Tanzania off-ramp.
-    // M-Pesa and bank transfers are temporarily disabled per integrator
-    // limitations — only Airtel Money and Tigo Pesa go through.
-    { name: "Tigo Pesa", type: "mobile" },
-    { name: "Airtel", type: "mobile" },
   ],
   CDF: [
     { name: "Orange Money", type: "mobile" },
@@ -101,6 +110,8 @@ const COUNTRY_NAMES: Record<string, string> = {
   CDF: "DR Congo",
   MWK: "Malawi",
   BRL: "Brazil",
+  GHS: "Ghana",
+  RWF: "Rwanda",
   USD: "International",
 };
 
@@ -127,19 +138,25 @@ export default function RecipientInput() {
 
   const { countries } = useCountries();
   const countryRow = countries.find((c) => c.currency === currency);
-  const institutions = useMemo(() => {
+  // Ghana / Tanzania banks: the live list, sent by bank code.
+  const usesBankList = BANK_LIST_CURRENCIES.has(currency) && !!countryRow?.rails.bank && method !== "mobile";
+  const { data: railBanks = [], isLoading: railBanksLoading, error: railBanksError } = useRailBanks(currency, usesBankList);
+  const institutions = useMemo<InstitutionOption[]>(() => {
     const staticList = INSTITUTIONS[currency] || [];
     // Mobile networks come from the live countries list when we have it.
-    const networks = countryRow?.rails.mobile.length
+    const networks: InstitutionOption[] = countryRow?.rails.mobile.length
       ? countryRow.rails.mobile.map((name) => ({ name, type: "mobile" as const }))
       : staticList.filter((i) => i.type === "mobile");
-    const others = staticList.filter((i) => i.type !== "mobile");
+    const others: InstitutionOption[] = usesBankList
+      ? railBanks.map((b) => ({ name: b.name, code: b.code, type: "bank" as const }))
+      : staticList.filter((i) => i.type !== "mobile");
     const forMethod = method === "bank" ? others : method === "mobile" ? networks : [...networks, ...others];
     if (currency !== "KES") return forMethod;
     return [...networks, ...kenyaBanks.map((b) => ({ name: b.name, type: "bank" as const }))];
-  }, [currency, kenyaBanks, countryRow, method]);
+  }, [currency, kenyaBanks, countryRow, method, usesBankList, railBanks]);
 
-  const selectedInst = institutions.find((i) => i.name === selectedInstitution);
+  const selectedInst = institutions.find((i) => instValue(i) === selectedInstitution);
+  const isListBank = usesBankList && selectedInst?.type === "bank";
 
   const handleBack = () => setCurrentStep("country");
 
@@ -159,7 +176,7 @@ export default function RecipientInput() {
     setAccountIdentifier(b.identifier);
     setAccountNumber(b.accountNumber ?? "");
     setAccountName(b.accountName ?? "");
-    const inst = b.type === "bank" ? b.bankName : b.network;
+    const inst = b.type === "bank" ? (usesBankList ? b.bankCode ?? b.bankName : b.bankName) : b.network;
     if (inst) setSelectedInstitution(inst);
   };
 
@@ -202,7 +219,10 @@ export default function RecipientInput() {
       : null;
   const validation = useBeneficiary(isBrazil ? null : validationInput);
   const validatedName = validation.state === "valid" ? validation.name : undefined;
-  const needsAccountName = (selectedInst?.type === "bank" || (isKenya && paymentData.type === "BANK")) && !validatedName;
+  // Ghana / Tanzania banks: the name is optional (sent when typed).
+  const needsAccountName = ((selectedInst?.type === "bank" && !isListBank) || (isKenya && paymentData.type === "BANK")) && !validatedName;
+  const showAccountName = needsAccountName || (isListBank && !validatedName);
+  const mobilePhoneError = !isKenya && !isBrazil && selectedInst?.type === "mobile" ? phoneError(currency, accountIdentifier) : null;
 
   const handleNext = () => {
     if (!accountIdentifier.trim()) return;
@@ -210,6 +230,7 @@ export default function RecipientInput() {
     if (isKenya && paymentData.type === "BANK" && !selectedInstitution) return;
     if (!isKenya && !isBrazil && !selectedInstitution) return;
     if (needsAccountName && !accountName.trim()) return;
+    if (mobilePhoneError) return;
 
     // Format phone number for Kenya MOBILE type
     const formattedIdentifier =
@@ -231,6 +252,13 @@ export default function RecipientInput() {
     } else if (isBrazil) {
       recipient.institution = "Pix";
       recipient.type = "MOBILE";
+    } else if (isListBank && selectedInst?.code) {
+      // Ghana / Tanzania bank: the backend routes by bank code.
+      recipient.type = "BANK";
+      recipient.institution = selectedInst.code;
+      recipient.bankCode = selectedInst.code;
+      recipient.accountNumber = formattedIdentifier;
+      recipient.institutionName = selectedInst.name;
     } else {
       recipient.institution = selectedInstitution;
       recipient.type = "MOBILE"; // Backend uses MOBILE for all non-Kenya
@@ -259,6 +287,7 @@ export default function RecipientInput() {
     if (isKenya && paymentData.type === "BANK" && !selectedInstitution) return false;
     if (!isKenya && !isBrazil && !selectedInstitution) return false;
     if (needsAccountName && !accountName.trim()) return false;
+    if (mobilePhoneError) return false;
     return true;
   };
 
@@ -290,6 +319,8 @@ export default function RecipientInput() {
     const placeholders: Record<string, string> = {
       UGX: "0771234567",
       TZS: isBank ? "1234567890" : "0651234567",
+      GHS: isBank ? "1234567890" : phonePlaceholder("GHS") ?? "",
+      RWF: phonePlaceholder("RWF") ?? "",
       CDF: "0991234567",
       MWK: isBank ? "1234567890" : "0881234567",
     };
@@ -321,26 +352,40 @@ export default function RecipientInput() {
   const formFields = (
     <div className="w-full space-y-4">
       {/* Institution Selector (Non-Kenya, Non-Brazil) */}
-      {!isKenya && !isBrazil && (
-        <div>
-          <label className="block text-[13px] font-medium text-ink-2 mb-1.5">
-            {currency === "NGN" ? "Bank" : "Provider"} <span className="text-danger">*</span>
-          </label>
-          <Picker
-            value={selectedInstitution}
-            onChange={setSelectedInstitution}
-            label={currency === "NGN" ? "Bank" : "Provider"}
-            placeholder={`Select ${currency === "NGN" ? "bank" : "provider"}`}
-            testId="institution-picker"
-            options={institutions.map((inst) => ({
-              value: inst.name,
-              label: inst.name,
-              description: inst.type === "bank" ? "Bank" : inst.type === "mobile" ? "Mobile money" : undefined,
-              icon: <Monogram text={inst.name} />,
-            }))}
-          />
-        </div>
-      )}
+      {!isKenya && !isBrazil && (() => {
+        const bankWord = currency === "NGN" || (usesBankList && method === "bank");
+        const banksPending = usesBankList && railBanksLoading;
+        return (
+          <div>
+            <label className="block text-[13px] font-medium text-ink-2 mb-1.5">
+              {bankWord ? "Bank" : "Provider"} <span className="text-danger">*</span>
+            </label>
+            {usesBankList && railBanksError && method === "bank" ? (
+              <p className="rounded-md bg-tint-danger px-3 py-2.5 text-[13px] text-danger" data-testid="banks-error">
+                Couldn't load banks. Check your connection and try again.
+              </p>
+            ) : (
+              <Picker
+                value={selectedInstitution}
+                onChange={setSelectedInstitution}
+                label={bankWord ? "Bank" : "Provider"}
+                placeholder={banksPending && method === "bank" ? "Loading banks…" : `Select ${bankWord ? "bank" : "provider"}`}
+                disabled={banksPending && method === "bank"}
+                searchable={usesBankList || undefined}
+                searchPlaceholder={usesBankList ? "Search banks" : undefined}
+                testId="institution-picker"
+                options={institutions.map((inst) => ({
+                  value: instValue(inst),
+                  label: inst.name,
+                  description: inst.type === "bank" ? "Bank" : inst.type === "mobile" ? "Mobile money" : undefined,
+                  keywords: normalizeSearch(inst.name),
+                  icon: <Monogram text={inst.type === "bank" ? bankInitials(inst.name) : inst.name} />,
+                }))}
+              />
+            )}
+          </div>
+        );
+      })()}
 
       {/* Kenya bank selector (for BANK type) */}
       {isKenya && paymentData.type === "BANK" && (
@@ -397,7 +442,20 @@ export default function RecipientInput() {
           placeholder={labels.primaryPlaceholder}
           className={cn(INPUT_CLASS, "tabular-numeric")}
           autoFocus={isKenya || isBrazil}
+          // Bank account numbers can have letters: plain text, no digit filter.
+          // Phone numbers keep the phone keypad.
+          {...(labels.primary === "Account Number"
+            ? { inputMode: "text" as const, autoCapitalize: "characters", autoComplete: "off", spellCheck: false, "data-testid": "account-number" }
+            : labels.primary === "Phone Number" || labels.primary === "Mobile Number"
+              ? { inputMode: "tel" as const, autoComplete: "tel" }
+              : {})}
+          aria-invalid={!!mobilePhoneError}
         />
+        {mobilePhoneError && (
+          <p className="text-[12px] text-danger mt-1.5" data-testid="phone-error">
+            {mobilePhoneError}
+          </p>
+        )}
         {isBrazil && (
           <p className="text-[12px] text-ink-3 mt-1.5">Your PIX key can be email, CPF, phone number, or random key</p>
         )}
@@ -415,12 +473,15 @@ export default function RecipientInput() {
             onChange={(e) => setAccountNumber(e.target.value)}
             placeholder={labels.secondaryPlaceholder || ""}
             className={cn(INPUT_CLASS, "tabular-numeric")}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
           />
         </div>
       )}
 
       {/* Account name only when the beneficiary lookup can't supply it (banks). */}
-      {!isBrazil && needsAccountName && (
+      {!isBrazil && showAccountName && (
         <div>
           <label className="block text-[13px] font-medium text-ink-2 mb-1.5">
             Account Name{" "}

@@ -120,7 +120,7 @@ export function SheetModal({
   if (typeof document === "undefined") return null;
   return createPortal(
     <InSheetContext.Provider value={true}>
-      <div className="fixed inset-0 z-[60] flex items-end justify-center lg:items-center lg:p-6">
+      <div className="fixed inset-0 z-[60] flex items-end justify-center pb-[var(--kb-inset,0px)] lg:items-center lg:p-6">
         {/* Dimmed scrim (Home shows through); tap to close. */}
         <div
           aria-hidden="true"
@@ -139,7 +139,7 @@ export function SheetModal({
           onKeyDown={onKeyDown}
           className={cn(
             "animate-in fade-in slide-in-from-bottom-10 duration-300 ease-out relative flex w-full flex-col overflow-hidden bg-card text-ink outline-none shadow-modal",
-            "max-h-[92dvh] rounded-t-[28px] border-t border-hairline",
+            "max-h-[min(92dvh,calc(var(--vv-height,100dvh)-8px))] rounded-t-[28px] border-t border-hairline",
             "lg:max-h-[88dvh] lg:max-w-[560px] lg:rounded-[28px] lg:border"
           )}
         >

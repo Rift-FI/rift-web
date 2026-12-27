@@ -5,7 +5,7 @@ import { handleSuspension } from "@/utils/api-suspension-handler";
 // Cache last known good exchange rate per currency
 const lastGoodRate: Record<string, number> = {};
 
-export type SupportedCurrency = "KES" | "NGN" | "UGX" | "TZS" | "CDF" | "MWK" | "BRL" | "USD";
+export type SupportedCurrency = "KES" | "NGN" | "UGX" | "TZS" | "CDF" | "MWK" | "BRL" | "GHS" | "RWF" | "USD";
 
 export interface BaseUSDCBalance {
   usdcAmount: number;

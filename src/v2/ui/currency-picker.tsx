@@ -21,6 +21,7 @@ export const CURRENCIES: CurrencyMeta[] = [
   { code: "MWK", name: "Malawian Kwacha", iso: "mw" },
   { code: "BRL", name: "Brazilian Real", iso: "br" },
   { code: "GHS", name: "Ghanaian Cedi", iso: "gh" },
+  { code: "RWF", name: "Rwandan Franc", iso: "rw" },
 ];
 
 export const currencyMeta = (code: string) => CURRENCIES.find((c) => c.code === code) ?? { code, name: code, iso: "un" };

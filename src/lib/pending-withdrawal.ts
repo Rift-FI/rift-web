@@ -9,7 +9,7 @@ const TTL_MS = 3 * 60 * 1000; // 3 minutes
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   KES: "KSh", NGN: "\u20A6", UGX: "USh", TZS: "TSh",
-  CDF: "FC", MWK: "MK", BRL: "R$", USD: "$",
+  CDF: "FC", MWK: "MK", BRL: "R$", GHS: "GH\u20B5", RWF: "FRw", USD: "$",
 };
 
 export interface PendingWithdrawal {

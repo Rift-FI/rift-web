@@ -694,6 +694,7 @@ export default function PaymentAccountSetup({
                         onChange={(e) => setAccountIdentifier(e.target.value)}
                         placeholder={labels.primaryPlaceholder}
                         className={INPUT_CLASS}
+                        {...(labels.primary === "Account Number" ? { autoCapitalize: "characters", autoComplete: "off", spellCheck: false } : {})}
                       />
                     </div>
 
@@ -709,6 +710,9 @@ export default function PaymentAccountSetup({
                           onChange={(e) => setAccountNumber(e.target.value)}
                           placeholder="Account number"
                           className={INPUT_CLASS}
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          spellCheck={false}
                         />
                       </div>
                     )}

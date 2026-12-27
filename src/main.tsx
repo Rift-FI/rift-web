@@ -16,10 +16,12 @@ import { SuspensionProvider } from "./contexts/SuspensionContext.tsx";
 import { OnboardingDemoProvider } from "./contexts/OnboardingDemoContext.tsx";
 import rift from "./lib/rift.ts";
 import { initTheme } from "./v2/lib/theme.ts";
+import { installVisualViewport } from "./v2/lib/visual-viewport.ts";
 import "./styles/index.scss";
 import "./styles/tailwind.css";
 
 initTheme();
+installVisualViewport();
 
 try {
   init();

@@ -20,7 +20,10 @@ import useUser from "@/hooks/data/use-user";
 import useAccountDeployed from "@/hooks/wallet/use-account-deployed";
 import { SOURCE_CONFIGS, type OfframpSource } from "@/features/withdraw/context";
 import { affordability, totalRequired } from "@/lib/affordability";
-import { Button, EmptyState, Field, INPUT_CLASS, Row, Rows, Skeleton } from "@/v2/ui";
+import { Button, EmptyState, Field, INPUT_CLASS, Row, Rows, Skeleton, ZERO_DECIMAL_CURRENCIES } from "@/v2/ui";
+import { usePayoutCountry } from "@/v2/lib/countries";
+import { acceptedAssetsText, assetAllowed, limitError, mergeLimits, type PayoutLimits } from "@/lib/payoutRules";
+import type { OfframpInitResponse } from "@/lib/v3Offramp";
 import { OptionTile, SectionActions } from "@/v2/ui/flow";
 import { Keypad, MicroLabel, TYPE } from "@/v2/ui/brand";
 import { SmartSourcePicker, sourceKey, useSources, type SourceOption } from "./source-picker";
@@ -35,7 +38,8 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   MWK: "MK",
   BRL: "R$",
   ETB: "Br",
-  GHS: "₵",
+  GHS: "GH₵",
+  RWF: "FRw",
   USD: "$",
 };
 
@@ -47,12 +51,15 @@ export const COUNTRY_NAMES: Record<string, string> = {
   CDF: "DR Congo",
   MWK: "Malawi",
   BRL: "Brazil",
+  GHS: "Ghana",
+  RWF: "Rwanda",
   USD: "International",
 };
 
-export const formatLocal = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+export const formatLocal = (n: number, currency?: string) =>
+  n.toLocaleString(undefined, { maximumFractionDigits: currency && ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2 });
 export const money = (currency: string, n: number) =>
-  currency === "USD" ? "$" + formatLocal(n) : `${CURRENCY_SYMBOLS[currency] || currency} ${formatLocal(n)}`;
+  currency === "USD" ? "$" + formatLocal(n) : `${CURRENCY_SYMBOLS[currency] || currency} ${formatLocal(n, currency)}`;
 
 export function sourceLabel(id?: OfframpSource) {
   const s = SOURCE_CONFIGS.find((c) => c.id === id);
@@ -69,6 +76,8 @@ const QUICK_AMOUNTS: Record<string, number[]> = {
   CDF: [5000, 10000, 50000, 100000, 500000],
   MWK: [1000, 5000, 10000, 50000, 100000],
   BRL: [20, 50, 100, 500, 1000],
+  GHS: [20, 50, 100, 500, 1000],
+  RWF: [2000, 5000, 10000, 20000, 50000],
   USD: [3, 5, 10, 20, 50, 100],
 };
 
@@ -76,12 +85,15 @@ export function AmountStep({
   currency,
   initialAmount,
   label = "Recipient gets",
+  serverLimits,
   onBack,
   onContinue,
 }: {
   currency: SupportedCurrency;
   initialAmount?: number;
   label?: string;
+  /** Limits the backend reported on a refused quote (min / max right now). */
+  serverLimits?: PayoutLimits;
   onBack?: () => void;
   onContinue: (amount: number, feeBreakdown: FeeBreakdown | undefined, ctx: { exchangeRate: number }) => void;
 }) {
@@ -89,14 +101,19 @@ export function AmountStep({
   const symbol = CURRENCY_SYMBOLS[currency];
   const { data: feePreview, isLoading: feeLoading } = useOfframpFeePreview(currency, currency !== "USD");
   const { data: balanceData } = useAggregateBalance({ currency });
+  const country = usePayoutCountry(currency);
+  const countryName = country?.name ?? COUNTRY_NAMES[currency] ?? currency;
+  const limits = useMemo(() => mergeLimits(country?.limits, serverLimits), [country?.limits, serverLimits]);
 
-  // Everything that can pay out directly, across tokens and networks.
+  // Everything that can pay out directly, across tokens and networks — and,
+  // where the country publishes them, only the assets it accepts right now.
   const totalBalance = useMemo(() => {
     if (!balanceData?.breakdown) return 0;
     return balanceData.breakdown
       .filter((b) => SOURCE_CONFIGS.some((c) => c.token === b.token && c.chain === b.chain))
+      .filter((b) => assetAllowed(country?.offrampAssets, b.token, b.chain))
       .reduce((a, b) => a + b.amount, 0);
-  }, [balanceData?.breakdown]);
+  }, [balanceData?.breakdown, country?.offrampAssets]);
   const exchangeRate = balanceData?.exchangeRate || 1;
   const buyingRate = feePreview?.buying_rate || feePreview?.rate || (currency === "USD" ? 1 : null);
 
@@ -104,8 +121,9 @@ export function AmountStep({
     if (!feePreview || totalBalance <= 0) return 0;
     const rate = feePreview.buying_rate || feePreview.rate;
     const feePercent = (feePreview.feeBps || 100) / 10000;
-    return Math.floor((totalBalance * rate) / (1 + feePercent));
-  }, [feePreview, totalBalance]);
+    const byBalance = Math.floor((totalBalance * rate) / (1 + feePercent));
+    return limits.max ? Math.min(byBalance, Math.floor(limits.max)) : byBalance;
+  }, [feePreview, totalBalance, limits.max]);
 
   const feeBreakdown = useMemo(() => {
     const amount = parseFloat(localAmount);
@@ -117,7 +135,14 @@ export function AmountStep({
   const hasEntered = !!localAmount && !isNaN(entered) && entered > 0;
   const needed = feeBreakdown ? feeBreakdown.usdcNeeded : currency === "USD" ? entered : 0;
   const overTotal = hasEntered && !!balanceData && needed > totalBalance + 1e-9;
-  const error = overTotal ? `That's more than your balance. You can send up to ${symbol} ${maxPayableLocal.toLocaleString()}.` : null;
+  const outOfLimits = hasEntered && currency !== "USD" ? limitError(entered, limits, countryName, (n) => money(currency, n)) : null;
+  const acceptedNote = acceptedAssetsText(country?.offrampAssets, countryName);
+  const overMessage = acceptedNote
+    ? maxPayableLocal > 0
+      ? `${acceptedNote}. You can send up to ${symbol} ${maxPayableLocal.toLocaleString()} from those.`
+      : `${acceptedNote}. You have none of those right now.`
+    : `That's more than your balance. You can send up to ${symbol} ${maxPayableLocal.toLocaleString()}.`;
+  const error = outOfLimits ?? (overTotal ? overMessage : null);
   const usd = (n: number) => "$" + n.toFixed(2);
 
   const handleNext = () => {
@@ -126,6 +151,7 @@ export function AmountStep({
       toast.error("Please enter a valid amount");
       return;
     }
+    if (outOfLimits) return;
     if (overTotal) {
       toast.error(`Insufficient balance. You need ${usd(needed)} but only have ${usd(totalBalance)}.`);
       return;
@@ -150,7 +176,11 @@ export function AmountStep({
             id="offramp-amount"
             inputMode="decimal"
             value={localAmount}
-            onChange={(e) => setLocalAmount(e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
+            onChange={(e) =>
+              setLocalAmount(
+                ZERO_DECIMAL_CURRENCIES.has(currency) ? e.target.value.replace(/[^0-9]/g, "") : e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1")
+              )
+            }
             onKeyDown={(e) => e.key === "Enter" && handleNext()}
             aria-invalid={!!error}
             placeholder="0"
@@ -251,17 +281,20 @@ export function OfframpSourceStep({
   onContinue: () => void;
 }) {
   const { sources, isLoading, refetch } = useSources(currency);
-  const symbol = CURRENCY_SYMBOLS[currency];
+  const country = usePayoutCountry(currency);
+  const acceptedNote = acceptedAssetsText(country?.offrampAssets, country?.name ?? COUNTRY_NAMES[currency] ?? currency);
   const needed = feeBreakdown?.usdcNeeded ?? (currency === "USD" ? amount : 0);
   const usdAmount = feeBreakdown?.usdcAmount ?? (currency === "USD" ? amount : 0);
   const selected = sources.find((s) => s.key === offrampKey(value));
-  const canPayOut = (s: SourceOption) => !!offrampId(s.key);
+  // A payout source must be one the offramp can pull from AND, where the
+  // country publishes `offrampAssets`, one its provider accepts right now.
+  const canPayOut = (s: SourceOption) => !!offrampId(s.key) && assetAllowed(country?.offrampAssets, s.token, s.chain);
   const usd = (n: number) => "$" + n.toFixed(2);
 
   const handleNext = () => {
     const cfg = SOURCE_CONFIGS.find((c) => c.id === value);
-    if (!cfg || !selected) {
-      toast.error("Choose a balance to pay from");
+    if (!cfg || !selected || !canPayOut(selected)) {
+      toast.error(acceptedNote ? `${acceptedNote}.` : "Choose a balance to pay from");
       return;
     }
     if (selected.balance < needed) {
@@ -282,12 +315,13 @@ export function OfframpSourceStep({
           if (id) onSelect(id);
         }}
         allowed={canPayOut}
+        allowedNote={acceptedNote ?? undefined}
         sources={sources}
         isLoading={isLoading}
         onRefresh={() => refetch()}
       />
       <SectionActions onBack={onBack}>
-        <Button size="lg" onClick={handleNext} disabled={!selected || selected.balance < needed}>
+        <Button size="lg" onClick={handleNext} disabled={!selected || !canPayOut(selected) || selected.balance < needed}>
           Continue to review
         </Button>
       </SectionActions>
@@ -302,11 +336,14 @@ export function useOfframpQuote({
   sourceId,
   amount,
   feeBreakdownIn,
+  backend,
 }: {
   currency: SupportedCurrency;
   sourceId?: OfframpSource;
   amount?: number;
   feeBreakdownIn?: FeeBreakdown;
+  /** The init response for this review: once present, every number shown comes from it. */
+  backend?: OfframpInitResponse | null;
 }) {
   const sourceConfig = SOURCE_CONFIGS.find((s) => s.id === sourceId);
   const { data: balanceData, isLoading: balanceLoading } = useAggregateBalance({ currency });
@@ -319,18 +356,18 @@ export function useOfframpQuote({
     return calculateOfframpFeeBreakdown(a, feePreview);
   }, [feeBreakdownIn, amount, feePreview]);
 
+  // Token amount to ask init for when the fee preview is unavailable: the
+  // plain conversion. Its fee is never shown — the review waits for init.
   const fallbackFeeBreakdown = useMemo(() => {
     if (feeBreakdown) return null;
     if (!balanceData?.exchangeRate || !amount) return null;
-    const feePercentage = 1;
-    const feeLocal = Math.ceil(amount * (feePercentage / 100));
-    const totalLocalDeducted = amount + feeLocal;
     const usdcAmount = Math.ceil((amount / balanceData.exchangeRate) * 1e6) / 1e6;
-    const usdcNeeded = Math.ceil((totalLocalDeducted / balanceData.exchangeRate) * 1e6) / 1e6;
-    return { localAmount: amount, feeLocal, totalLocalDeducted, usdcAmount, usdcNeeded, exchangeRate: balanceData.exchangeRate, feePercentage, feeBps: 100 };
+    return { localAmount: amount, feeLocal: 0, totalLocalDeducted: amount, usdcAmount, usdcNeeded: usdcAmount, exchangeRate: balanceData.exchangeRate, feePercentage: 0, feeBps: 0 };
   }, [feeBreakdown, balanceData?.exchangeRate, amount]);
 
-  const display = feeBreakdown || fallbackFeeBreakdown;
+  /** Client-side estimate: only what is sent to init, never what is approved. */
+  const estimate = feeBreakdown || fallbackFeeBreakdown;
+  const display = useMemo(() => (backend ? backendBreakdown(backend, estimate) : estimate), [backend, estimate]);
   const exchangeRate = display?.exchangeRate ?? balanceData?.exchangeRate ?? 0;
 
   const sourceBalance = useMemo(() => {
@@ -339,8 +376,9 @@ export function useOfframpQuote({
   }, [balanceData?.breakdown, sourceConfig]);
 
   // Paymaster gas, paid in the same token, on top of the post-fee spend.
+  // The spend is the backend's transferAmount once init has answered.
   const { data: user } = useUser();
-  const onchainSpend = display?.usdcNeeded ?? display?.usdcAmount ?? 0;
+  const onchainSpend = backend && backend.transferAmount > 0 ? backend.transferAmount : display?.usdcNeeded ?? display?.usdcAmount ?? 0;
   const gasFeeArgs =
     onchainSpend > 0 && user?.address && sourceConfig
       ? { recipient: user.address, amount: onchainSpend, chain: sourceConfig.sdkChain as string, token: sourceConfig.token as string }
@@ -362,18 +400,22 @@ export function useOfframpQuote({
   const balanceInsufficient = !!display && verdict === "short";
   const networkFeeInLocal = exchangeRate > 0 ? paymasterFeeInToken * exchangeRate : 0;
 
-  const SERVICE_FEE_RATE = 0.003; // 0.3%
-  const serviceFeeLocal = display ? display.localAmount * SERVICE_FEE_RATE : 0;
-  const displayedTotal = display ? display.localAmount + serviceFeeLocal + networkFeeInLocal : 0;
+  // Fee and total are the backend's (init) numbers; until init answers there
+  // are none to show, so they stay null rather than a guessed percentage.
+  const serviceFeeLocal = backend ? backend.feeFiat : null;
+  const displayedTotal = backend ? backend.totalDeductedFiat + networkFeeInLocal : null;
 
   return {
     sourceConfig,
     sourceBalance,
+    estimate,
     display,
+    backend: backend ?? null,
     exchangeRate,
     serviceFeeLocal,
     networkFeeInLocal,
     displayedTotal,
+    totalUsdcRequired,
     isGasDegraded: gasFeeQuery.data?.degraded === true,
     gasUnknown,
     balanceInsufficient,
@@ -381,10 +423,31 @@ export function useOfframpQuote({
   };
 }
 
+/** The init response as a FeeBreakdown, so every reader sees the backend's numbers. */
+export function backendBreakdown(init: OfframpInitResponse, estimate?: FeeBreakdown | null): FeeBreakdown {
+  return {
+    localAmount: init.fiatAmount,
+    feeLocal: init.feeFiat,
+    totalLocalDeducted: init.totalDeductedFiat,
+    usdcAmount: estimate?.usdcAmount ?? init.transferAmount,
+    usdcNeeded: init.transferAmount,
+    exchangeRate: init.exchangeRate,
+    feePercentage: init.feePercentage,
+    feeBps: Math.round(init.feePercentage * 100),
+  };
+}
+
+/** "Fee (1.55%)" when the backend sent a percentage, else "Fee". */
+export function feeLabel(feePercentage?: number) {
+  return typeof feePercentage === "number" && Number.isFinite(feePercentage) && feePercentage > 0
+    ? `Fee (${Number(feePercentage.toFixed(2))}%)`
+    : "Fee";
+}
+
 export type OfframpQuote = ReturnType<typeof useOfframpQuote>;
 
 export function QuoteRows({ quote, currency, receiveLabel, extra, footer }: { quote: OfframpQuote; currency: string; receiveLabel: string; extra?: ReactNode; footer?: ReactNode }) {
-  const { display } = quote;
+  const { display, backend } = quote;
   if (!display) {
     return (
       <div className="space-y-2 py-2" role="status" aria-label="Calculating fees">
@@ -393,27 +456,78 @@ export function QuoteRows({ quote, currency, receiveLabel, extra, footer }: { qu
       </div>
     );
   }
+  const pending = <Skeleton className="ml-auto h-4 w-20" />;
   return (
     <Rows>
       {extra}
       <Row label={receiveLabel}>{money(currency, display.localAmount)}</Row>
       {currency !== "USD" && quote.exchangeRate > 0 && <Row label="Rate">1 USD = {formatLocal(quote.exchangeRate)} {currency}</Row>}
-      <Row label="Service fee (0.3%)">{money(currency, quote.serviceFeeLocal)}</Row>
+      <Row label={feeLabel(backend?.feePercentage)}>{backend && quote.serviceFeeLocal != null ? <span data-testid="quote-fee">{money(currency, quote.serviceFeeLocal)}</span> : pending}</Row>
       {/* Network fee is always shown — even at 0 — so the total is never a surprise. */}
       <Row label={quote.isGasDegraded ? "Network fee (estimated)" : "Network fee"}>
         {quote.networkFeeInLocal > 0 ? `${quote.isGasDegraded ? "~ " : ""}${money(currency, quote.networkFeeInLocal)}` : money(currency, 0)}
       </Row>
       <Row label="Total deducted" strong>
-        {money(currency, quote.displayedTotal)}
+        {quote.displayedTotal != null ? <span data-testid="quote-total">{money(currency, quote.displayedTotal)}</span> : pending}
       </Row>
       {quote.sourceConfig && (
         <Row label="Paid from">
           {quote.sourceConfig.token} on {quote.sourceConfig.chainLabel}
+          {backend && backend.transferAmount > 0 && (
+            <span className="block text-[12.5px] text-ink-3 tabular-numeric">
+              {Number(backend.transferAmount.toFixed(6))} {quote.sourceConfig.token}
+            </span>
+          )}
         </Row>
       )}
       {footer}
     </Rows>
   );
+}
+
+/**
+ * What the review shows while init runs or after it refused: a status line,
+ * or the backend's own message with the one action that fixes it.
+ */
+export function InitStatus({
+  status,
+  problem,
+  refreshed,
+  onRetry,
+  onChangeAmount,
+}: {
+  status: "idle" | "loading" | "ready" | "error";
+  problem?: { kind: string; message: string };
+  refreshed?: boolean;
+  onRetry: () => void;
+  onChangeAmount: () => void;
+}) {
+  if (status === "loading") {
+    return (
+      <p role="status" className="mt-3 flex items-center gap-2 text-[13px] text-ink-3" data-testid="quote-loading">
+        Getting your quote…
+      </p>
+    );
+  }
+  if (status === "error" && problem) {
+    const aboutAmount = problem.kind === "below_min" || problem.kind === "unavailable";
+    return (
+      <div role="alert" className="mt-3 rounded-2xl bg-tint-danger px-4 py-3" data-testid="quote-error">
+        <p className="text-[13.5px] font-medium text-ink">{problem.message}</p>
+        <Button className="mt-2.5" size="sm" variant="secondary" onClick={aboutAmount ? onChangeAmount : onRetry}>
+          {aboutAmount ? "Change amount" : "Try again"}
+        </Button>
+      </div>
+    );
+  }
+  if (status === "ready" && refreshed) {
+    return (
+      <p role="status" className="mt-3 rounded-2xl bg-tint-pending px-3 py-2 text-[12.5px] font-medium text-ink" data-testid="quote-refreshed">
+        Your last quote expired, so here's a new one. Check it and approve again.
+      </p>
+    );
+  }
+  return null;
 }
 
 /* ── Success (brand v3) — exported, shared pattern ─────────────────── */

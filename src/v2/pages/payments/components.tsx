@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { autoRefundMessage } from "@/lib/payoutRules";
 import { ArrowDownLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { explorerTxUrl, paymentTitle, type Payment } from "@/v2/lib/payments";
@@ -179,6 +180,7 @@ export function PaymentDrawer({ payment, onClose }: { payment: Payment | null; o
             reference={p.reference ?? p.txHash ?? p.id}
           />
           <AttentionNote payment={p} />
+          <AutoRefundNote payment={p} />
           <RetryAction payment={p} />
           {!(p.raw as any)?.retryable || (p.raw as any)?.refundable ? <RefundAction payment={p} /> : null}
         </div>
@@ -246,6 +248,17 @@ export function AttentionNote({ payment }: { payment: Payment }) {
   return (
     <div className="border-t border-hairline px-5 py-4" data-testid="attention-note">
       <p className="text-[13px] text-ink-2" role="status">We're checking this payment. Your money is safe and we'll update it shortly.</p>
+    </div>
+  );
+}
+
+/** Failed Paycrest payout: the provider refunds it on its own (see autoRefundMessage). */
+export function AutoRefundNote({ payment }: { payment: Payment }) {
+  const message = autoRefundMessage(payment);
+  if (!message) return null;
+  return (
+    <div className="border-t border-hairline px-5 py-4" data-testid="auto-refund-note">
+      <p className="text-[13px] text-ink-2" role="status">{message}</p>
     </div>
   );
 }

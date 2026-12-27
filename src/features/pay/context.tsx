@@ -17,6 +17,8 @@ export interface RecipientData {
   type?: PaymentType; // Only for Kenya (MOBILE, PAYBILL, BUY_GOODS)
   currency: SupportedCurrency;
   bankCode?: string; // For NGN bank transfers via Pretium
+  /** Display name when `institution` is a code (Ghana / Tanzania banks send the bank code). */
+  institutionName?: string;
   validatedName?: string; // Registered name from /v1/payouts/validate
   beneficiaryId?: string; // Saved beneficiary picked from "Recent & saved"
 }

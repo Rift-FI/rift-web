@@ -122,7 +122,7 @@ export function PickerSurface({
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className="rift-sheet-in absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-[36px] bg-card pb-[max(env(safe-area-inset-bottom),12px)] text-ink shadow-modal"
+        className="rift-sheet-in absolute inset-x-0 bottom-[var(--kb-inset,0px)] flex max-h-[min(85dvh,calc(var(--vv-height,100dvh)-12px))] flex-col rounded-t-[36px] bg-card pb-[max(env(safe-area-inset-bottom),12px)] text-ink shadow-modal"
       >
         <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 flex-shrink-0 rounded-full bg-ink/20" />
         <div className="flex flex-shrink-0 items-center justify-between px-5 pb-1 pt-2">
