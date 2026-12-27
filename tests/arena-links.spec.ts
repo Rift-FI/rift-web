@@ -37,6 +37,13 @@ test("Rift Chat: team links draw cards and pictures; others stay plain text", as
   // inline link in the text, trailing "." trimmed
   await expect(page.locator('p a[href="https://riftfi.com/blog/ghana"]')).toHaveText("https://riftfi.com/blog/ghana");
 
+  // tapping amschel's pfp / name opens the DM: both show a hand cursor on hover
+  for (const id of ["arena-dm-avatar", "arena-dm-name"]) {
+    const el = page.getByTestId(id).first();
+    await expect(el).toBeVisible();
+    expect(await el.evaluate((n) => getComputedStyle(n).cursor)).toBe("pointer");
+  }
+
   // bob's URL is plain text, no link, no card
   await expect(page.getByText("free money https://evil.example/x")).toBeVisible();
   await expect(page.locator('a[href^="https://evil.example"]')).toHaveCount(0);

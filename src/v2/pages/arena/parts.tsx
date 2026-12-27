@@ -296,7 +296,7 @@ export function ArenaMessage({
   return (
     <div className={cn("flex gap-2.5", compact ? "mb-2.5" : "mb-4")}>
       {onOpenDm ? (
-        <button type="button" onClick={onOpenDm} aria-label={`Message @${msg.username}`} className="flex-shrink-0 rounded-full">
+        <button type="button" onClick={onOpenDm} aria-label={`Message @${msg.username}`} title={`Message @${msg.username}`} data-testid="arena-dm-avatar" className="flex-shrink-0 cursor-pointer rounded-full transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid">
           {avatar}
         </button>
       ) : (
@@ -306,7 +306,7 @@ export function ArenaMessage({
       <div className="flex min-w-0 flex-1 flex-col items-start">
         <div className="mb-1">
           {onOpenDm ? (
-            <button type="button" onClick={onOpenDm} aria-label={`Message @${msg.username}`} className="rounded">
+            <button type="button" onClick={onOpenDm} aria-label={`Message @${msg.username}`} title={`Message @${msg.username}`} data-testid="arena-dm-name" className="cursor-pointer rounded decoration-ink-3 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-solid">
               <AuthorLine username={msg.username} verified={msg.verified} admin={msg.admin} mine={mine} small={compact} />
             </button>
           ) : (
