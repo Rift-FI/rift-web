@@ -87,11 +87,21 @@ test.describe("the content security policy", () => {
     // secp256k1 key: no inline, no eval, no remote script origins.
     expect(enforced).toContain("script-src 'self'");
     expect(enforced).not.toContain("unsafe-inline");
-    expect(enforced).not.toContain("unsafe-eval");
+    // The exact token: 'wasm-unsafe-eval' (WebAssembly only, for the KYC
+    // camera) is a different, narrower permission and is allowed.
+    expect(enforced).not.toMatch(/(^|\s)'unsafe-eval'/);
     // base-uri stops a injected <base> redirecting our own relative
     // script URLs to an attacker; object-src kills plugin-based execution.
     expect(enforced).toContain("base-uri 'self'");
     expect(enforced).toContain("object-src 'none'");
+  });
+
+  test("Smile ID's KYC camera can load its face models, and only from Smile's model host", async () => {
+    const { enforced } = await policy();
+    const script = enforced.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src "))!;
+    // Blocked here from 2026-12-07: no KYC reached SmileID until this was allowed.
+    expect(script.split(" ")).toEqual(["script-src", "'self'", "https://accounts.google.com", "https://web-models.smileidentity.com", "'wasm-unsafe-eval'"]);
+    expect(enforced).toContain("worker-src 'self' blob:");
   });
 
   test("Farcaster can still embed the wallet", async () => {

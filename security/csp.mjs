@@ -115,6 +115,23 @@ const GOOGLE = ["https://accounts.google.com"];
  */
 const POSTHOG_ASSETS = ["https://us-assets.i.posthog.com"];
 
+/**
+ * Smile ID KYC. The bundled <smart-camera-web> (@smileid/web-components)
+ * loads MediaPipe face detection at capture time from Smile's model host:
+ * a script (vision_wasm_internal.js, injected as a <script> tag and also
+ * importScripts'd in a blob: worker), WebAssembly, and the model file.
+ * Without this host in script-src, 'wasm-unsafe-eval' and blob: workers the
+ * selfie step never loads -- which is what happened from 2026-12-07, when
+ * the enforced policy first reached wallet.riftfi.com, until this change:
+ * no KYC reached SmileID after Dec 6. Found by loading the real script
+ * under the real policy in Chromium, not by reading code.
+ *
+ * Accepted trade: this is ONE host, Smile's own model CDN, not a general
+ * CDN. 'wasm-unsafe-eval' only allows compiling WebAssembly; it does not
+ * re-enable eval()/Function for JavaScript ('unsafe-eval' stays out).
+ */
+const SMILE_MODELS = ["https://web-models.smileidentity.com"];
+
 const IMG = [
   "'self'",
   "data:",
@@ -138,7 +155,9 @@ export function csp(opts = {}) {
 
   const enforced = {
     // Verified against dist/index.html: no inline <script> bodies.
-    "script-src": ["'self'", ...GOOGLE],
+    "script-src": ["'self'", ...GOOGLE, ...SMILE_MODELS, "'wasm-unsafe-eval'"],
+    // Without it workers fall back to script-src, which has no blob:.
+    "worker-src": ["'self'", "blob:"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
@@ -148,13 +167,14 @@ export function csp(opts = {}) {
   // the vite client, so production only.
   if (!dev) enforced["upgrade-insecure-requests"] = [];
 
-  const connect = ["'self'", ...RIFT, ...RPC, ...THIRD_PARTY, ...GOOGLE, ...POSTHOG_ASSETS];
+  // unpkg: the camera's dotLottie player falls back there for its .wasm.
+  const connect = ["'self'", ...RIFT, ...RPC, ...THIRD_PARTY, ...GOOGLE, ...POSTHOG_ASSETS, ...SMILE_MODELS, "https://unpkg.com"];
   // Vite HMR, and the dev server's own origin on http.
   if (dev) connect.push("ws:", "wss:", "http://localhost:5173", "http://127.0.0.1:5173");
 
   const reportOnly = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", ...GOOGLE],
+    "script-src": ["'self'", ...GOOGLE, ...SMILE_MODELS, "'wasm-unsafe-eval'"],
     // React sets style attributes and Tailwind injects a <style>; there is
     // no nonce path for either here. Style injection cannot read the
     // trading key, so this is the one relaxation worth making.
@@ -198,7 +218,7 @@ export function csp(opts = {}) {
     // "the enforced policy blocks the things that would steal a trading key",
     // which reads the production config and fails if 'unsafe-eval' ever
     // leaks out of this branch. Everything else in the policy IS exercised here.
-    const devScript = ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...GOOGLE];
+    const devScript = ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...GOOGLE, ...SMILE_MODELS];
     enforced["script-src"] = devScript;
     reportOnly["script-src"] = devScript;
   }
