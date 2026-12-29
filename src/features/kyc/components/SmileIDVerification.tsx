@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import ActionButton from "@/components/ui/action-button";
 import { Country } from "../types";
 import { CgSpinner } from "react-icons/cg";
-import { FiAlertTriangle, FiCamera, FiCheckCircle, FiClock, FiSlash, FiSun, FiXCircle } from "react-icons/fi";
+import { FiAlertTriangle, FiCheckCircle, FiClock, FiSlash, FiXCircle } from "react-icons/fi";
 import { MicroLabel } from "@/v2/ui/brand";
 import useUser from "@/hooks/data/use-user";
 import { ID_TYPES_BY_COUNTRY } from "../constants";
@@ -501,8 +501,13 @@ export default function SmileIDVerification({
 
     
 
-    // Handler for when images are captured and confirmed by user
+    // Handler for when images are captured and confirmed by user. It is bound
+    // on both the element and the document, and a bubbling event reaches both:
+    // submit each capture once.
+    let published = false;
     const handlePublish = (event: Event) => {
+      if (published) return;
+      published = true;
       const customEvent = event as CustomEvent;
       submitRef.current(customEvent.detail);
     };
@@ -1051,62 +1056,24 @@ export default function SmileIDVerification({
         </div>
       </div>
 
-      {/* Instructions */}
+      {/* Smile ID camera. Smile draws its own instructions ("Move closer",
+          "Turn your head left") in dark text on a transparent background, so it
+          gets a white card of its own: on the dark theme those hints were
+          near-invisible and people could not get through the selfie. The camera
+          sits right under the header so it starts on screen. */}
       <div className="px-5 pb-4">
-        <div className="bg-surface-subtle border border-hairline rounded-2xl p-4">
-          <p className="text-[14px] font-semibold text-ink mb-2">
-            What you'll need
-          </p>
-          <ul className="text-[12.5px] text-ink-2 space-y-1.5">
-            {["Your face clearly visible", `Your ${ID_TYPE_LABELS[idType] || "ID"} document`, "Good lighting", "A steady hand"].map((t) => (
-              <li key={t} className="flex items-center gap-2">
-                <span aria-hidden="true" className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-accent-primary" />
-                {t}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-        {/* Selfie Tips */}
-        <div className="px-5 pb-4">
-          <h3 className="font-display text-[18px] font-bold tracking-[-0.01em] text-ink mb-3">Next, we'll take a quick selfie</h3>
-          <div className="space-y-3">
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-violet-soft text-accent-primary">
-                <FiSun className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-[14px] font-semibold text-ink">Good light</p>
-                <p className="text-[12.5px] text-ink-3">
-                  Make sure you are in a well-lit environment.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-violet-soft text-accent-primary">
-                <FiCamera className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-[14px] font-semibold text-ink">Clear image</p>
-                <p className="text-[12.5px] text-ink-3">
-                  Hold your phone steady so the selfie is clear and sharp.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      {/* Smile ID Component Container */}
-        <div className="px-5 pb-4">
         <div
           ref={containerRef}
           id="smile-id-container"
-            className="w-full min-h-[400px]"
+          data-testid="smile-camera"
+          className="w-full min-h-[400px] overflow-hidden rounded-3xl border border-hairline bg-white text-[#131417] [color-scheme:light]"
         >
-          <smart-camera-web capture-id theme-color="#000" />
-          </div>
+          {/* allow-legacy-selfie-fallback: if the face model can't load on this
+              phone within 20s, Smile falls back to its manual selfie instead
+              of a dead "setup error". */}
+          <smart-camera-web capture-id allow-legacy-selfie-fallback theme-color="#131417" />
         </div>
+      </div>
       </div>
     </motion.div>
   );
