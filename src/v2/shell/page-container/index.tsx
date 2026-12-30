@@ -24,6 +24,9 @@ const PaymentLinks = lazy(() => import("@/v2/pages/payment-links"));
 const PayHandle = lazy(() => import("@/v2/pages/pay-handle"));
 const Settings = lazy(() => import("@/v2/pages/profile"));
 const Passkeys = lazy(() => import("@/v2/pages/profile/passkeys"));
+const WalletRecoverySettings = lazy(() => import("@/v2/pages/recovery"));
+const RecoverWallet = lazy(() => import("@/v2/pages/recovery/start"));
+const StopRecovery = lazy(() => import("@/v2/pages/recovery/stop"));
 const Approvals = lazy(() => import("@/v2/pages/approvals"));
 const ApprovePage = lazy(() => import("@/v2/pages/approvals/approve"));
 const PartnerLink = lazy(() => import("@/v2/pages/partner-link"));
@@ -171,6 +174,7 @@ export default function PageContainer() {
       <Route path="/suspended" element={<SuspendedPage />} />
       <Route path="/approve/:id" element={<ApprovePage />} />
       <Route path="/devices/cancel" element={<CancelDevice />} />
+      <Route path="/recovery/stop" element={<StopRecovery />} />
       <Route path="/kyc" element={<KycPage />} />
       {/* Yield (LP pool) lives on lp.riftfi.com; here only for dev/previews */}
       <Route path="/lp" element={isProdWalletHost() ? <ToYield /> : <LpPage />} />
@@ -205,6 +209,8 @@ export default function PageContainer() {
       <Route path="/app/approvals" element={<Approvals />} />
       <Route path="/app/settings" element={<Settings />} />
       <Route path="/app/settings/security/passkeys" element={<Passkeys />} />
+      <Route path="/app/settings/security/recovery" element={<WalletRecoverySettings />} />
+      <Route path="/app/recovery" element={<RecoverWallet />} />
       <Route path="/app/settings/devices" element={<Devices />} />
       {/* Partner dashboard device-link approval. Inside the shell so the
           signed-in nav stays visible; the QR still deep-links to /link-partner. */}

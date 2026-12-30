@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Button, Card, Page, PageHeader, SkeletonRows, StatusPill } from "@/v2/ui";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
+import { Link } from "react-router";
+import { AlertTriangle, ChevronRight, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { addPasskey, listPasskeys, removePasskey, resumeAddPasskey, type PasskeyRecord } from "@/lib/passkeyWallet";
 import { WALLET_STATUS_KEY } from "@/hooks/wallet/use-wallet-status";
 import { ConfirmPasskeyPrompt, useGestureConfirm } from "@/components/passkey/confirm-passkey";
@@ -221,6 +222,19 @@ export default function Passkeys() {
             </>
           )}
         </Button>
+
+        <Link
+          to="/app/settings/security/recovery"
+          className="flex items-center gap-3 rounded-3xl border border-hairline bg-card px-5 py-4 hover:bg-surface-subtle"
+          data-testid="passkeys-recovery-link"
+        >
+          <ShieldCheck className="h-5 w-5 flex-shrink-0 text-accent-primary" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14.5px] font-semibold text-ink">Wallet recovery</span>
+            <span className="block text-[12.5px] text-ink-3">Get your wallet back if you lose every passkey</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-ink-3" aria-hidden="true" />
+        </Link>
       </div>
 
       {confirmRemove && (

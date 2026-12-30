@@ -403,8 +403,10 @@ export default function PasskeySetup(props: {
   );
 }
 
-function StepUpForm(props: {
+export function StepUpForm(props: {
   identity: StepUpIdentity;
+  /** What the code unlocks, for the copy ("set up your passkey"). */
+  action?: string;
   code: string;
   password: string;
   error: string | null;
@@ -417,6 +419,7 @@ function StepUpForm(props: {
   onCancel: () => void;
 }) {
   const { identity, code, password, error, sending, sentAt } = props;
+  const action = props.action ?? "set up your passkey";
   const isPassword = identity.kind === "password";
   const length = stepUpCodeLength(identity);
   const ready = isPassword ? password.length > 0 : code.length === length;
@@ -442,10 +445,10 @@ function StepUpForm(props: {
       </h2>
       <p className="text-[14px] text-ink-2 mt-2 leading-relaxed">
         {isPassword ? (
-          <>Enter your password to set up your passkey.</>
+          <>Enter your password to {action}.</>
         ) : (
           <>
-            We sent a code to <span className="font-medium text-ink">{destination}</span>. Enter it to set up your passkey.
+            We sent a code to <span className="font-medium text-ink">{destination}</span>. Enter it to {action}.
           </>
         )}
       </p>
