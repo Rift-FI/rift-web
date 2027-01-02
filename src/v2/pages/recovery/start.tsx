@@ -18,7 +18,7 @@ import {
   useRecovery,
   type RecoveryCase,
 } from "@/v2/lib/walletRecovery";
-import { caseHeadline, leftText, useNow, whenText } from "./shared";
+import { NetworkStates, caseHeadline, leftText, networkList, useNow, whenText } from "./shared";
 
 const KYCFlow = lazy(() => import("@/features/kyc"));
 
@@ -26,6 +26,7 @@ const KYC_MESSAGES: Record<string, string> = {
   pending: "Your ID check is being reviewed. This usually takes a few minutes.",
   failed: "Your ID check didn't pass. Try again with a clear photo of your ID.",
   id_mismatch: "That ID doesn't match the one already on this account. Use the same ID you verified with before.",
+  id_in_use: "That ID is already registered to another Rift account. Contact support.",
   not_started: "We haven't received your ID check yet.",
 };
 
@@ -61,7 +62,7 @@ export default function RecoverWallet() {
         </Card>
       ) : !open ? (
         c?.status === "completed" ? (
-          <Done onHome={() => navigate("/app")} />
+          <Done missed={c.unrecoveredChains ?? []} onHome={() => navigate("/app")} />
         ) : (
           <Intro onStarted={update} previous={c} />
         )
@@ -207,7 +208,7 @@ function KycStep({ c, onUpdate }: { c: RecoveryCase; onUpdate: (c: RecoveryCase)
       const r = await checkRecoveryKyc(c.id);
       if (r.status !== "kyc_required") return onUpdate(r);
       if (r.kyc && (!quiet || r.kyc !== "not_started")) setMessage(KYC_MESSAGES[r.kyc] ?? null);
-      if (r.kyc === "failed" || r.kyc === "id_mismatch") setShowFlow(false);
+      if (r.kyc === "failed" || r.kyc === "id_mismatch" || r.kyc === "id_in_use") setShowFlow(false);
     } catch (e: any) {
       if (!quiet) setMessage(recoveryErrorMessage(e));
     } finally {
@@ -318,29 +319,42 @@ function Waiting({ c }: { c: RecoveryCase }) {
     <Card className="p-6" data-testid="recovery-waiting">
       <MicroLabel className="mb-3 block">{c.status === "grace" ? "Almost done" : "Waiting period"}</MicroLabel>
       <h2 className="font-display text-[24px] font-bold tracking-[-0.02em] text-ink">{h.title}</h2>
-      {c.nextStepAt && (
+      {c.nextStepAt && !c.stopping && (
         <p className="mt-3 font-display text-[40px] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums" data-testid="recovery-countdown">
           {leftText(c.nextStepAt, now)}
         </p>
       )}
       <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
-        {c.status === "proposed"
+        {c.stopping
+          ? h.body
+          : c.status === "proposed"
           ? `Next step on ${whenText(c.nextStepAt)}. Then a final 3-day wait before your new passkey takes over.`
           : `Your new passkey takes over on ${whenText(c.nextStepAt)}.`}
       </p>
+      <NetworkStates c={c} />
+      {!!c.unrecoveredChains?.length && (
+        <p className="mt-3 text-[13px] leading-snug text-ink-2" data-testid="recovery-missed">
+          Your new passkey won't work on {networkList(c.unrecoveredChains)} yet. If you have money there, contact support.
+        </p>
+      )}
       <p className="mt-4 text-[13px] text-ink-3">You can close this page. We'll email you when your wallet is ready.</p>
     </Card>
   );
 }
 
-function Done({ onHome }: { onHome: () => void }) {
+function Done({ onHome, missed }: { onHome: () => void; missed: number[] }) {
   return (
     <Card className="p-6 text-center" data-testid="recovery-done">
       <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-lime-soft text-success">
         <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
       </span>
       <h2 className="mt-4 font-display text-[26px] font-bold tracking-[-0.02em] text-ink">Wallet recovered</h2>
-      <p className="mt-2 text-[14px] text-ink-2">Your new passkey now controls your wallet.</p>
+      <p className="mt-2 text-[14px] text-ink-2">Your new passkey now controls your wallet{missed.length ? `, except on ${networkList(missed)}` : ""}.</p>
+      {missed.length > 0 && (
+        <p className="mt-3 rounded-2xl bg-tint-pending px-4 py-3 text-left text-[13px] leading-snug text-ink" data-testid="recovery-missed">
+          Recovery didn't go through there. If you have money on {missed.length > 1 ? "those networks" : "that network"}, contact support.
+        </p>
+      )}
       <Button size="lg" block className="mt-6" onClick={onHome}>
         Go to wallet
       </Button>

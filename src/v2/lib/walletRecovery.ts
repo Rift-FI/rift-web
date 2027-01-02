@@ -2,6 +2,7 @@
  * Passkey-loss wallet recovery (backend services/recovery).
  *
  *   GET  /v1/wallet/recovery                         overview + latest case
+ *   GET  /v1/wallet/recovery/open-case               { case } only (home banner)
  *   POST /v1/wallet/recovery/enable                  tickets to sign (turn on)
  *   POST /v1/wallet/recovery/enable/confirm          { signatures }
  *   POST /v1/wallet/recovery/cases                   { otpCode, email | phoneNumber }
@@ -40,8 +41,12 @@ export interface RecoveryCase {
   createdAt: string;
   completedAt: string | null;
   cancelledAt: string | null;
+  /** Stop was pressed; some networks haven't confirmed it yet. */
+  stopping?: boolean;
+  /** Networks this recovery doesn't hand to the new passkey. */
+  unrecoveredChains?: number[];
   /** Only on kyc-check replies. */
-  kyc?: "not_started" | "pending" | "failed" | "id_mismatch" | "verified";
+  kyc?: "not_started" | "pending" | "failed" | "id_mismatch" | "id_in_use" | "verified";
 }
 
 export interface RecoveryOverview {
@@ -71,6 +76,21 @@ export function useRecovery(opts: { poll?: boolean } = {}) {
   });
 }
 
+/** The open case only, for the home banner. Quiet on failure. */
+export function useOpenRecovery() {
+  return useQuery({
+    queryKey: [...RECOVERY_KEY, "open-case"],
+    queryFn: async (): Promise<RecoveryCase | null> => {
+      const { data } = await riftRequest<{ case: RecoveryCase | null }>("GET", "/v1/wallet/recovery/open-case");
+      return data?.case && OPEN_CASE.includes(data.case.status) ? data.case : null;
+    },
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+}
+
+/** Covers the overview and the open case (the key is a prefix of both). */
 export function useInvalidateRecovery() {
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: RECOVERY_KEY });
@@ -175,10 +195,12 @@ export async function cancelRecoveryCase(caseId: string): Promise<RecoveryCase> 
 }
 
 /** After the veto window: stop it with a current passkey (on-chain cancel). */
-export async function cancelRecoveryWithPasskey(): Promise<void> {
+export async function cancelRecoveryWithPasskey(caseId: string): Promise<void> {
   const { data } = await riftRequest<TicketSet>("POST", "/v1/wallet/recovery/cancel-on-chain", {});
-  if (!data?.tickets?.length) return;
+  // Nothing left to sign: have the server close it, or say why it can't.
+  if (!data?.tickets?.length) return void (await cancelRecoveryCase(caseId));
   const signatures = await signAll(data);
+  // Refused (502/409) unless every network confirmed the stop.
   await riftRequest("POST", "/v1/wallet/recovery/cancel-on-chain/confirm", { signatures });
 }
 
@@ -215,7 +237,9 @@ export function recoveryErrorMessage(e: any): string {
     case "RECOVERY_NEEDS_PASSKEY":
       return "This recovery is past the 12-hour window. Stop it with your current passkey.";
     case "RECOVERY_VETO_FAILED":
-      return "We couldn't stop it just now. Try again.";
+      return "We couldn't stop it on every network yet. We'll keep trying, and you can try again now.";
+    case "RECOVERY_CLOSED":
+      return "This recovery is already closed.";
     default:
       return e?.message || "Something went wrong. Try again.";
   }

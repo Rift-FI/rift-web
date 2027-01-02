@@ -123,10 +123,12 @@ function apiError(status: number, json: unknown, url: string): ApiResponseError 
   // verifyOtp). Without it the setup screen can't tell "send a code" from
   // "wrong code".
   const stepUpCode = typeof b.code === "string" && STEP_UP_BODY_CODES.has(b.code) ? b.code : undefined;
+  // Wallet recovery names its refusals in `error`; its screens have copy for each.
+  const recoveryCode = typeof b.error === "string" && /^RECOVERY_[A-Z_]+$/.test(b.error) ? b.error : undefined;
   const limit = payoutLimitInfo(b);
   return new ApiResponseError(friendlyPasskeyError(code) ?? raw, {
     status,
-    code: code ?? reason ?? stepUpCode ?? limit?.code,
+    code: code ?? reason ?? stepUpCode ?? recoveryCode ?? limit?.code,
     ...(limit?.details ? { details: limit.details } : {}),
     requestId: typeof b.requestId === "string" ? b.requestId : undefined,
     // Step-up OTP refusals (verifyOtp) are 400/429 with requiresOTP: true.

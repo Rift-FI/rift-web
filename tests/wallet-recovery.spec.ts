@@ -30,6 +30,7 @@ interface RecoveryMock {
   case: Case | null;
   calls: Array<{ method: string; path: string; body: any; auth?: string }>;
   kycAnswer: Case | null;
+  stopFails?: boolean;
 }
 
 async function mockRecovery(page: Page, init: Partial<RecoveryMock> = {}) {
@@ -49,6 +50,7 @@ async function mockRecovery(page: Page, init: Partial<RecoveryMock> = {}) {
     }
     m.calls.push({ method, path, body, auth: req.headers().authorization });
     if (method === "OPTIONS") return route.fulfill({ status: 204 });
+    if (path.endsWith("/recovery/open-case")) return json(route, { case: m.case });
     if (path.endsWith("/v1/wallet/recovery") && method === "GET") {
       return json(route, {
         available: true,
@@ -71,6 +73,10 @@ async function mockRecovery(page: Page, init: Partial<RecoveryMock> = {}) {
     }
     if (path.endsWith("/kyc-check")) return json(route, m.kycAnswer ?? { ...m.case, kyc: "pending" });
     if (/\/cases\/[^/]+\/cancel$/.test(path)) {
+      if (m.stopFails) {
+        m.case = { ...m.case, stopping: true };
+        return json(route, { error: "RECOVERY_VETO_FAILED", message: "x" }, 502);
+      }
       m.case = baseCase({ status: "cancelled", cancelledAt: new Date().toISOString() });
       return json(route, m.case);
     }
@@ -145,6 +151,39 @@ test.describe("wallet recovery", () => {
     await page.reload();
     await expect(page.getByTestId("recovery-waiting")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("recovery-countdown")).toHaveText(/^1[01]h \d+m$/);
+  });
+
+  test("home shows an open recovery, and it can be picked up again", async ({ page }) => {
+    await installConsoleMocks(page, { device: "trusted" });
+    await mockRecovery(page, { enabled: true, case: baseCase() });
+    await page.goto("/app");
+    const banner = page.getByTestId("home-recovery");
+    await expect(banner).toContainText("A wallet recovery was started", { timeout: 15_000 });
+    await banner.getByRole("button").first().click();
+    await page.getByTestId("recovery-resume").click();
+    await expect(page.getByRole("heading", { name: "Verify your ID" })).toBeVisible();
+  });
+
+  test("a stop that isn't complete is never reported as stopped", async ({ page }) => {
+    await installConsoleMocks(page, { device: "trusted" });
+    await mockRecovery(page, {
+      enabled: true,
+      stopFails: true,
+      case: baseCase({ status: "proposed", chains: [{ chainId: 8453, status: "proposed" }, { chainId: 137, status: "failed" }] }),
+    });
+    await page.goto("/app/settings/security/recovery");
+    await expect(page.getByTestId("recovery-networks")).toContainText("Not started", { timeout: 15_000 });
+    await page.getByTestId("recovery-stop").click();
+    await expect(page.getByText("couldn't stop it on every network", { exact: false })).toBeVisible();
+    await expect(page.getByTestId("recovery-case-card")).toContainText("Stopping this recovery");
+    await expect(page.getByText("Recovery stopped")).toHaveCount(0);
+  });
+
+  test("a finished recovery names the networks it missed", async ({ page }) => {
+    await installConsoleMocks(page, { device: "trusted" });
+    await mockRecovery(page, { enabled: true, case: baseCase({ status: "completed", completedAt: new Date().toISOString(), unrecoveredChains: [137] }) });
+    await page.goto("/app/recovery");
+    await expect(page.getByTestId("recovery-done")).toContainText("except on Polygon", { timeout: 15_000 });
   });
 
   test("email link stops a recovery without signing in", async ({ page }) => {

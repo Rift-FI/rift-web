@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
-import { ArrowUpRight, Eye, EyeOff, Landmark, LayoutGrid, Loader2, Plus, RefreshCw, X, Zap } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff, Landmark, LayoutGrid, Loader2, Plus, RefreshCw, ShieldAlert, X, Zap } from "lucide-react";
 import useAggregateBalance from "@/hooks/data/use-aggregate-balance";
 import type { SupportedCurrency } from "@/hooks/data/use-base-usdc-balance";
 import useCountryDetection from "@/hooks/data/use-country-detection";
@@ -19,6 +19,8 @@ import { Skeleton, formatMoney } from "@/v2/ui";
 import { QuickActions, usePrefersReducedMotion, type QuickActionItem } from "@/v2/ui/brand";
 import { CurrencyPicker, Flag } from "@/v2/ui/currency-picker";
 import { PaymentDrawer, PaymentListItem } from "@/v2/pages/payments/components";
+import { useOpenRecovery } from "@/v2/lib/walletRecovery";
+import { recoveryBanner } from "@/v2/pages/recovery/shared";
 
 type EventName = "SEND_BUTTON_CLICKED" | "RECEIVE_BUTTON_CLICKED" | "TOPUP_BUTTON_CLICKED" | "WITHDRAW_BUTTON_CLICKED";
 
@@ -145,6 +147,7 @@ export default function Home() {
   const { data: wcSessions } = useWalletConnectSessions();
   const { data: wcPending } = useWalletConnectRequests((wcSessions?.length ?? 0) > 0);
   const firstWc = wcPending?.[0];
+  const { data: recovery } = useOpenRecovery();
   const [inTransit, setInTransit] = useState<InTransitEntry[]>(() => getInTransit());
   const [pendingWithdrawals, setPendingWithdrawals] = useState<PendingWithdrawal[]>(() => getPendingWithdrawals());
   useEffect(() => {
@@ -220,7 +223,7 @@ export default function Home() {
     { icon: <LayoutGrid className="h-6 w-6" strokeWidth={2} />, label: "More", href: "/app/advanced", testId: "home-action-more", "aria-label": "More options" },
   ];
 
-  const hasNotices = zeroBalance || !!firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0;
+  const hasNotices = !!recovery || zeroBalance || !!firstWc || inTransit.length > 0 || pendingWithdrawals.length > 0;
 
   return (
     <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-5">
@@ -304,6 +307,11 @@ export default function Home() {
 
       {hasNotices && (
         <div className="mt-6 space-y-2">
+          {recovery && (
+            <div data-testid="home-recovery">
+              <Notice icon={<ShieldAlert className="h-[18px] w-[18px]" />} {...recoveryBanner(recovery)} onClick={() => navigate("/app/settings/security/recovery")} />
+            </div>
+          )}
           {zeroBalance && (
             <Notice
               icon={<Plus className="h-[18px] w-[18px]" />}
