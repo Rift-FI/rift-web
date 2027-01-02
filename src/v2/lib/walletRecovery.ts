@@ -46,7 +46,7 @@ export interface RecoveryCase {
   /** Networks this recovery doesn't hand to the new passkey. */
   unrecoveredChains?: number[];
   /** Only on kyc-check replies. */
-  kyc?: "not_started" | "pending" | "failed" | "id_mismatch" | "id_in_use" | "verified";
+  kyc?: "not_started" | "pending" | "failed" | "id_mismatch" | "id_in_use" | "needs_review" | "verified";
 }
 
 export interface RecoveryOverview {

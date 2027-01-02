@@ -49,7 +49,7 @@ async function signUpWithUnfocusedDocument(page: Page) {
   await page.getByText("Email address", { exact: true }).first().click();
   await page.getByPlaceholder("your-email@example.com").fill(EMAIL);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Verification Code" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Enter the code." })).toBeVisible({ timeout: 20_000 });
   await page.locator("input[data-input-otp]").fill("1234");
 }
 

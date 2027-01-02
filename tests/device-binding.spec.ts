@@ -157,6 +157,7 @@ test.describe("approve this device", () => {
     const state = await installConsoleMocks(page, { rich: true, device: "pending", deviceEnforced: true });
     await page.goto("/app/add-funds?tab=buy");
     await page.getByLabel("Amount").fill("1000");
+    await page.getByLabel("Phone number").fill("712345678");
     await expect(page.getByTestId("buy-quote")).toContainText("USDC", { timeout: 15_000 });
     await page.getByTestId("buy-continue").click();
     await expect(page.getByTestId("device-panel")).toBeVisible({ timeout: 15_000 });

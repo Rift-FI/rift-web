@@ -91,6 +91,15 @@ async function refuseNextGetOnce(page: Page) {
   });
 }
 
+/** Press and hold a "Hold to …" button until it confirms (1s). */
+async function hold(page: Page, button: Locator) {
+  await button.scrollIntoViewIfNeeded();
+  await button.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(1300);
+  await page.mouse.up();
+}
+
 async function otpSignUp(page: Page) {
   await page.addInitScript(() => {
     if (sessionStorage.getItem("__cleared")) return;
@@ -103,7 +112,7 @@ async function otpSignUp(page: Page) {
   await page.getByText("Email address", { exact: true }).first().click();
   await page.getByPlaceholder("your-email@example.com").fill(EMAIL);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Verification Code" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Enter the code." })).toBeVisible({ timeout: 20_000 });
   await page.locator("input[data-input-otp]").fill("1234");
 }
 
@@ -170,7 +179,7 @@ test.describe("onboarding", () => {
 
     await setup.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByTestId("passkey-setup")).toHaveCount(0);
-    await expect(page.getByText("Your account is ready")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pick your username" })).toBeVisible();
   });
 
   test("legacy login → 'same wallet, same address' migration screen → done", async ({ page }) => {
@@ -885,7 +894,7 @@ test.describe("devices", () => {
     await bootWallet(page, state, "/app/settings/devices");
     const row = page.getByTestId("device-row").filter({ hasText: "Chrome on Android" });
     await expect(row).toHaveAttribute("data-status", "pending", { timeout: 20_000 });
-    await row.getByTestId("approve-device").click();
+    await hold(page, row.getByTestId("approve-device"));
     await expect(row).toHaveAttribute("data-status", "trusted", { timeout: 20_000 });
     const challenge = state.requests.find((r) => r.path.endsWith("/v1/devices/dev_pixel/approve/challenge"));
     expect(challenge?.headers?.["x-rift-device"]).toMatch(/^dev_this\.\d{10}\.[A-Za-z0-9_-]+$/);
@@ -902,7 +911,7 @@ test.describe("statements", () => {
   test("download: challenge → passkey over hashToSign → file", async ({ page }) => {
     const state = newState();
     const { cred } = await bootWallet(page, state, "/app/settings");
-    await page.getByRole("button", { name: /Download statement/ }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: /^Statements/ }).click({ timeout: 20_000 });
     const sheet = page.getByTestId("statement-sheet");
     await sheet.getByRole("radio", { name: "CSV" }).click();
     const download = page.waitForEvent("download");
@@ -960,13 +969,13 @@ test.describe("WalletConnect", () => {
     const { cred } = await bootWallet(page, state, "/app/walletconnect");
 
     for (const label of ["sign message", "send transaction"]) {
-      const modal = page.locator("div.fixed", { hasText: "Transaction Request" }).last();
+      const modal = page.locator("div.fixed", { hasText: "Transaction request" }).last();
       await expect(modal).toContainText(`Uniswap wants to ${label}`, { timeout: 20_000 });
       // On phones the actions stay on screen (not under the tab bar or cut off).
-      await expect(modal.getByRole("button", { name: "Approve with passkey" })).toBeInViewport({ ratio: 1 });
+      await expect(modal.getByRole("button", { name: /Hold to approve/ })).toBeInViewport({ ratio: 1 });
       await expect(modal.getByRole("button", { name: "Reject" })).toBeInViewport({ ratio: 1 });
       if (label === "send transaction") await expect(page.getByTestId("wc-request-to")).toContainText("0x000000000000000000000000000000000000dEaD");
-      await modal.getByRole("button", { name: "Approve with passkey" }).click();
+      await hold(page, modal.getByRole("button", { name: /Hold to approve/ }));
       await expect(page.getByText(`Uniswap wants to ${label}`)).toHaveCount(0, { timeout: 20_000 });
     }
 
@@ -1019,7 +1028,7 @@ test.describe("approval requests", () => {
     const summary = page.getByTestId("approval-summary");
     await expect(summary).toContainText("25 USDC");
     await expect(summary).toContainText("Base");
-    await page.getByRole("button", { name: "Approve with passkey" }).click();
+    await hold(page, page.getByTestId("approval-approve"));
     await expect(page.getByRole("heading", { name: "Approved" })).toBeVisible({ timeout: 20_000 });
 
     expect(state.requests.some((r) => r.path.endsWith("/v1/approvals/apr_1/preview"))).toBe(true);
@@ -1032,6 +1041,7 @@ test.describe("approval requests", () => {
     await bootWallet(page, state, "/app");
 
     // Inbox nudge in the shell → inbox → open one → reject.
+    await page.getByTestId("handle-prompt-later").click();
     await page.getByTestId("pending-approvals-banner").click();
     await expect(page).toHaveURL(/\/app\/approvals$/);
     await page.getByRole("button", { name: /Send 25 USDC/ }).first().click();

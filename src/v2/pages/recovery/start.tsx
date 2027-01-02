@@ -27,6 +27,7 @@ const KYC_MESSAGES: Record<string, string> = {
   failed: "Your ID check didn't pass. Try again with a clear photo of your ID.",
   id_mismatch: "That ID doesn't match the one already on this account. Use the same ID you verified with before.",
   id_in_use: "That ID is already registered to another Rift account. Contact support.",
+  needs_review: "Your ID check passed. Someone at Rift will review this recovery, because your account had no ID on file before, or only a recent one. We'll message you when it's done.",
   not_started: "We haven't received your ID check yet.",
 };
 
@@ -208,7 +209,7 @@ function KycStep({ c, onUpdate }: { c: RecoveryCase; onUpdate: (c: RecoveryCase)
       const r = await checkRecoveryKyc(c.id);
       if (r.status !== "kyc_required") return onUpdate(r);
       if (r.kyc && (!quiet || r.kyc !== "not_started")) setMessage(KYC_MESSAGES[r.kyc] ?? null);
-      if (r.kyc === "failed" || r.kyc === "id_mismatch" || r.kyc === "id_in_use") setShowFlow(false);
+      if (r.kyc === "failed" || r.kyc === "id_mismatch" || r.kyc === "id_in_use" || r.kyc === "needs_review") setShowFlow(false);
     } catch (e: any) {
       if (!quiet) setMessage(recoveryErrorMessage(e));
     } finally {

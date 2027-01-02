@@ -105,7 +105,7 @@ async function signUpWithEmail(page: Page) {
   await page.getByText("Email address", { exact: true }).first().click();
   await page.getByPlaceholder("your-email@example.com").fill(EMAIL);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Verification Code" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Enter the code." })).toBeVisible({ timeout: 15_000 });
   // The OTP widget is a single hidden input; filling 4 digits auto-submits.
   await page.locator("input[data-input-otp]").fill(CODE);
 }
@@ -136,7 +136,7 @@ test.describe("OTP-first sign-up", () => {
     expect(login.body).toMatchObject({ email: EMAIL, otpCode: CODE });
 
     // Left the code step: the account-created screen took over.
-    await expect(page.getByRole("heading", { name: "Verification Code" })).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Enter the code." })).toHaveCount(0, { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => localStorage.getItem("token"))).toBe(
       "test-access-token"
     );
@@ -151,7 +151,7 @@ test.describe("OTP-first sign-up", () => {
       .toEqual(["/v1/one-time-codes", "/v1/auth/sign-up", "/v1/auth/sign-in"]);
     const login = calls.find((c) => c.path.endsWith("/v1/auth/sign-in"))!;
     expect(login.body).toMatchObject({ email: EMAIL, otpCode: CODE });
-    await expect(page.getByRole("heading", { name: "Verification Code" })).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Enter the code." })).toHaveCount(0, { timeout: 15_000 });
   });
 
   test("OTP lockout (429) shows the lockout message and does not log in", async ({ page }) => {
@@ -161,6 +161,6 @@ test.describe("OTP-first sign-up", () => {
     await expect(page.getByText(LOCKED_MESSAGE)).toBeVisible({ timeout: 15_000 });
     expect(paths(calls)).toEqual(["/v1/one-time-codes", "/v1/auth/sign-up"]);
     // Still on the code step so the user can request a new code.
-    await expect(page.getByRole("heading", { name: "Verification Code" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Enter the code." })).toBeVisible();
   });
 });

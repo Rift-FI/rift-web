@@ -141,6 +141,9 @@ test.describe("wallet recovery", () => {
     // KYC still under review → message; then it passes → passkey step.
     await page.getByTestId("recovery-kyc-check").click();
     await expect(page.getByTestId("recovery-kyc-message")).toContainText("being reviewed");
+    m.kycAnswer = baseCase({ kyc: "needs_review" });
+    await page.getByTestId("recovery-kyc-check").click();
+    await expect(page.getByTestId("recovery-kyc-message")).toContainText("Someone at Rift will review");
     m.kycAnswer = baseCase({ status: "passkey_required", kyc: "verified", kycVerifiedAt: new Date().toISOString() });
     m.case = m.kycAnswer;
     await page.getByTestId("recovery-kyc-check").click();
